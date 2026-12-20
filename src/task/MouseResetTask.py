@@ -1,4 +1,5 @@
 import math
+import sys
 
 from ok import TriggerTask, Logger
 from src.task.task_icons import task_icon
@@ -10,7 +11,7 @@ class MouseResetTask(TriggerTask):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.default_config = {'_enabled': True}
+        self.default_config = {'_enabled': sys.platform == 'win32'}
         self.trigger_interval = 10
         self.name = "🖱️ Prevent Wuthering Waves from moving the mouse"
         self.icon = task_icon('settings')
@@ -33,6 +34,8 @@ class MouseResetTask(TriggerTask):
 
     def mouse_reset(self):
         if not self.enabled or self.is_browser():
+            return
+        if sys.platform != 'win32' and 'win32api' not in sys.modules:
             return
         try:
             import win32api

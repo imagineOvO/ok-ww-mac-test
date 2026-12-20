@@ -78,3 +78,4 @@ repo/
 
 assets/result.json
 /.reviews/
+.DS_Store

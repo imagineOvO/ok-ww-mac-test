@@ -1,5 +1,6 @@
 import math
 import re
+import sys
 import time
 from datetime import datetime, timedelta
 from typing import List
@@ -19,8 +20,23 @@ logger = Logger.get_logger(__name__)
 number_re = re.compile(r'(\d+)')
 stamina_re = re.compile(r'(\d+)/(\d+)')
 LOGIN_TEXTS = ["登录", re.compile('Log|点击连接|Click to Connect', re.IGNORECASE), '登入']
-CONNECT_TEXT = re.compile(r'點擊連線|點擊連接|点击连接|Click\s+to\s+Connect', re.IGNORECASE)
+CONNECT_TEXT = re.compile(
+    r'點擊連線|点击连线|點擊連接|点击连接|點擊進入|点击进入|點擊開始|点击开始|'
+    r'點擊螢幕|点击屏幕|點擊任意|点击任意|'
+    r'Click\s+to\s+(?:Connect|Enter|Start)|Tap\s+to\s+(?:Connect|Enter|Start)',
+    re.IGNORECASE,
+)
+MACOS_START_SCREEN_TEXT = re.compile(r'开始游戏|開始遊戲|进入游戏|進入遊戲|Start\s+Game', re.IGNORECASE)
 LOGIN_CLICK_SETTLE_TIME = 4  # seconds; keep below AutoLoginTask trigger_interval (5) so triggers don't overlap
+
+
+def _lower_connect_boundary(task):
+    if getattr(task, 'out_of_ratio', lambda: False)():
+        w = getattr(task, 'width', 0) or getattr(getattr(getattr(task, 'executor', None), 'method', None), 'width', 0)
+        h = getattr(task, 'height', 0) or getattr(getattr(getattr(task, 'executor', None), 'method', None), 'height', 0)
+        if w > 0 and h > 0:
+            return Box(int(w * 0.25), int(h * 0.63), int(w * 0.50), int(h * 0.37), name='lower_connect')
+    return task.box_of_screen(0.37, 0.63, 0.63, 0.99, hcenter=True, vcenter=True)
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
 # 云游戏网页弹窗, 如 【云服务错误：1020】检测到您已长时间未进行操作，已和服务器断开连接。
 # 1020 弹窗按钮是"退出游戏", 4012 只有"确定"; 两者都会回到云游戏首页。
@@ -40,6 +56,24 @@ TEAM_SCREEN_FEATURES = ('team_start_challenge', 'team_close')
 BOOK_SCROLL_X = 0.973
 BOOK_SCROLL_BOTTOM = 0.8806
 BOOK_VISIBLE_ROWS = 4
+BOSS_BOOK_TAB_TEXTS = {
+    'moni': re.compile(r'模拟领域|模擬領域|Simulation\s*(?:Challenge|Training)', re.IGNORECASE),
+    'ningsu': re.compile(r'凝素领域|凝素領域|Forgery\s*Challenge', re.IGNORECASE),
+    'qiangdi': re.compile(r'强敌讨伐|強敵討伐|Boss\s*Challenge', re.IGNORECASE),
+    'zhange': re.compile(r'战歌重奏|戰歌重奏|Weekly\s*Challenge', re.IGNORECASE),
+    'wuyin': re.compile(r'无音清剿|無音清剿|Tacet\s*Suppression', re.IGNORECASE),
+    'canxiang': re.compile(r'残象聚落|殘象聚落|残象套件|殘象套件|Tacet\s*Discord\s*Nest', re.IGNORECASE),
+    'mengyan': re.compile(r'梦[魇魔]祓除|夢[魘魔]祓除|Nightmare\s*Purification', re.IGNORECASE),
+}
+_BOSS_BOOK_TAB_Y = {
+    'ningsu': 0.4,
+    'moni': 0.3,
+    'qiangdi': 0.49,
+    'wuyin': 0.73,
+    'zhange': 0.61,
+    'canxiang': 0.83,
+    'mengyan': 0.86,
+}
 
 
 class BaseWWTask(BaseTask):
@@ -850,21 +884,36 @@ class BaseWWTask(BaseTask):
                 self.sleep(30)
                 return False
 
-            if start := self.find_boxes(texts, boundary='bottom_right', match=["开始游戏", re.compile("进入游戏")]):
+            if start := self.find_boxes(texts, boundary='bottom_right', match=["开始游戏", "開始遊戲", re.compile("进入游戏|進入遊戲")]):
                 if not self.find_boxes(texts, boundary='bottom_right', match=LOGIN_TEXTS):
                     self.click(start)
                     self.log_info(self.tr('Click Start Game! {start}').format(start=start))
                     return False
+            lower_box = _lower_connect_boundary(self)
             if switch_login := self.find_one(Labels.switch_account, vertical_variance=0.1, threshold=0.7):
-                if boxes := self.find_boxes(texts, boundary=self.box_of_screen(0.37, 0.63, 0.63, 0.99, hcenter=True,
-                                                                               vcenter=True)):
-                    self.login_screen_visible = bool(self.find_boxes(boxes, match=CONNECT_TEXT))
+                if boxes := self.find_boxes(texts, boundary=lower_box):
+                    connect_matches = self.find_boxes(boxes, match=CONNECT_TEXT)
+                    self.login_screen_visible = bool(connect_matches)
                     # The side template may also match a HUD icon. Never click unrelated lower text.
                     if not self.login_screen_visible:
                         return False
                     self.log_info(self.tr('wait_login {switch_login} {boxes}').format(switch_login=switch_login, boxes=boxes))
-                    self.click_relative(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
+                    if getattr(self, 'out_of_ratio', lambda: False)():
+                        self.click(connect_matches[0], after_sleep=3)
+                    else:
+                        self.click_relative(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
                     return False
+            if sys.platform == 'darwin':
+                if connect_boxes := self.find_boxes(
+                    texts,
+                    boundary=lower_box,
+                    match=[CONNECT_TEXT, MACOS_START_SCREEN_TEXT],
+                ):
+                    if not self.find_boxes(texts, boundary=login_box, match="+86"):
+                        self.login_screen_visible = True
+                        self.log_info(f'wait_login macos connect fallback {connect_boxes}')
+                        self.click(connect_boxes[0], after_sleep=3)
+                        return False
 
     def in_team_and_world(self):
         return self.in_team()[
@@ -1049,6 +1098,14 @@ class BaseWWTask(BaseTask):
 
     @property
     def game_lang(self):
+        if sys.platform == 'darwin':
+            try:
+                mac_cfg = self.get_global_config('macOS Config')
+                override = mac_cfg.get('Game Language') if mac_cfg else None
+                if override in ('zh_CN', 'en_US', 'zh_TW'):
+                    return override
+            except Exception:
+                pass
         if '鸣潮' in self.hwnd_title or self.is_browser():
             return 'zh_CN'
         elif 'Wuthering' in self.hwnd_title:
@@ -1080,28 +1137,48 @@ class BaseWWTask(BaseTask):
         self.send_key_up('alt')
         self.sleep(0.5)
 
+    def _find_boss_book_tab_box(self, name):
+        pattern = BOSS_BOOK_TAB_TEXTS.get(name)
+        if pattern is None or self.width <= 0 or self.height <= 0:
+            return None
+        sidebar = Box(
+            int(self.width * 0.08),
+            int(self.height * 0.14),
+            int(self.width * 0.32),
+            int(self.height * 0.82),
+            name='boss_book_sidebar',
+        )
+        try:
+            texts = self.ocr(box=sidebar, log=self.debug)
+            matches = self.find_boxes(texts, match=pattern)
+        except Exception:
+            return None
+        return matches[0] if matches else None
+
     def open_boss_book(self, name, after_sleep=2):
         self.log_info(self.tr('open_boss_book {name}').format(name=name))
-        x = 0.24
-        self.sleep(0.4)
-        if name == 'ningsu':
-            y = 0.4
-        elif name == 'moni':
-            y = 0.3
-        elif name == 'qiangdi':
-            y = 0.49
-        elif name == 'wuyin':
-            y = 0.73
-        elif name == 'zhange':
-            y = 0.61
-        elif name == 'canxiang':
-            y = 0.83
-        elif name == 'mengyan':
-            self.click_relative(0.356, 0.882, after_sleep=after_sleep)
-            y = 0.86
-        else:
+        if name not in _BOSS_BOOK_TAB_Y:
             raise Exception(self.tr('unknown_lang {name}').format(name=name))
-        self.click_relative(x, y, after_sleep=after_sleep, name=name)
+        x = 0.24
+        y = _BOSS_BOOK_TAB_Y[name]
+        self.sleep(0.4)
+        scrolled_mengyan = False
+        if sys.platform == 'darwin' or self.out_of_ratio():
+            tab_box = self._find_boss_book_tab_box(name)
+            if tab_box is None and name == 'mengyan':
+                self.click_relative(0.356, 0.882, after_sleep=0.5)
+                scrolled_mengyan = True
+                tab_box = self._find_boss_book_tab_box(name)
+            if tab_box is not None:
+                self.log_info(f'open_boss_book OCR matched {name}: {tab_box}')
+                self.click(tab_box, after_sleep=after_sleep, name=name)
+                return
+        if name == 'mengyan' and not scrolled_mengyan:
+            self.click_relative(0.356, 0.882, after_sleep=after_sleep)
+        if self.out_of_ratio():
+            self.click_relative(x, y, vcenter=True, after_sleep=after_sleep, name=name)
+        else:
+            self.click_relative(x, y, after_sleep=after_sleep, name=name)
 
     def openF2Book(self, feature="gray_book_all_monsters"):
         if hasattr(self, 'reset_to_false'):

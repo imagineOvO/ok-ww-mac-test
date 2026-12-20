@@ -1,5 +1,6 @@
 import base64
 import json
+import sys
 from pathlib import Path
 
 from ok import Logger, og
@@ -51,6 +52,13 @@ def detect_game_package(game_exe_path):
     return None
 
 
+def _is_macos_game_bundle(game_exe_path):
+    if not game_exe_path:
+        return False
+    path_str = str(game_exe_path)
+    return path_str.endswith('.app') or '.app/' in path_str or Path(path_str).name == 'Client-Mac-Shipping'
+
+
 def get_game_launch_arguments():
     """Detect the launcher selection on each launch, alerting and using HD on failure."""
     device_manager = getattr(og, 'device_manager', None)
@@ -58,9 +66,15 @@ def get_game_launch_arguments():
         device = device_manager.get_preferred_device()
         if device and device.get('device') == 'windows':
             game_exe_path = device_manager.get_exe_path(device)
+            if _is_macos_game_bundle(game_exe_path):
+                return ''
             if game_exe_path and (package := detect_game_package(game_exe_path)):
                 logger.info(f'Detected game package {package} from launcher config')
                 return f'-krqlv={package}'
+            if sys.platform == 'darwin' and (
+                device.get('is_macos') or 'Client-Mac-Shipping' in (device.get('exe') or ())
+            ):
+                return ''
     logger.warning(GAME_ASSETS_QUALITY_ERROR)
     app = getattr(og, 'app', None)
     message = app.tr(GAME_ASSETS_QUALITY_ERROR) if app is not None else GAME_ASSETS_QUALITY_ERROR

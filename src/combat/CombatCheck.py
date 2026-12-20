@@ -1,10 +1,14 @@
 import re
+import sys
 import time
 
 import cv2
 import numpy as np
 
-import win32api
+try:
+    import win32api
+except ImportError:
+    win32api = None
 
 from ok import find_boxes_by_name, Logger, calculate_color_percentage, TaskDisabledException
 from ok import find_color_rectangles, get_mask_in_color_range, is_pure_black
@@ -30,6 +34,27 @@ RETARGET_SETTLE = 0.2
 RETARGET_CLICK_INTERVAL = 0.45
 # 串流血条的渐变/压缩会让同一条血条仅约 60% 像素落在颜色范围内。
 CLOUD_HEALTH_BAR_FILL = 0.6
+
+
+def _get_cursor_pos():
+    if win32api is not None:
+        return win32api.GetCursorPos()
+    if sys.platform == 'darwin':
+        import Quartz
+        event = Quartz.CGEventCreate(None)
+        point = Quartz.CGEventGetLocation(event)
+        return (int(round(point.x)), int(round(point.y)))
+    return None
+
+
+def _set_cursor_pos(pos):
+    if pos is None:
+        return
+    if win32api is not None:
+        win32api.SetCursorPos(pos)
+    elif sys.platform == 'darwin':
+        import Quartz
+        Quartz.CGWarpMouseCursorPosition((float(pos[0]), float(pos[1])))
 
 
 class CombatCheck(BaseWWTask):
@@ -254,16 +279,16 @@ class CombatCheck(BaseWWTask):
         # With the ChildSession interaction the game runs in a separate session: move()
         # already places that session's cursor, and the host cursor must stay untouched.
         on_host = type(self.executor.interaction).__name__ != 'ChildSessionInteraction'
-        old = win32api.GetCursorPos() if on_host else None
+        old = _get_cursor_pos() if on_host else None
         self.move(levitator.x, levitator.y)
         if on_host:
             abs_pos = self.executor.interaction.capture.get_abs_cords(levitator.x, levitator.y)
-            win32api.SetCursorPos(abs_pos)
+            _set_cursor_pos(abs_pos)
         self.sleep(0.1)
         self.send_key_up(self.key_config.get('Wheel Key'))
         self.sleep(0.2)
         if on_host:
-            win32api.SetCursorPos(old)
+            _set_cursor_pos(old)
         if not self.wait_feature('edge_levitator', threshold=0.6, time_out=1):
             if self.has_char(Roccia):
                 if self.find_one('levitator_roccia', threshold=0.6):

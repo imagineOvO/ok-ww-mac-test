@@ -32,7 +32,8 @@ class TestCalculatePcExePath(unittest.TestCase):
     def test_none_path_returns_none_when_no_installation_is_found(self):
         with patch.object(config, "_find_most_recently_run_pc_exe", return_value=None):
             with patch.object(config, "_find_pc_exe_from_registry", return_value=None):
-                result = config.calculate_pc_exe_path(None)
+                with patch.object(config, "_find_macos_game_app", return_value=None):
+                    result = config.calculate_pc_exe_path(None)
 
         self.assertIsNone(result)
 

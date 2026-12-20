@@ -1,6 +1,8 @@
 import os
 import re
-from pathlib import Path
+import subprocess
+import sys
+from pathlib import Path, PureWindowsPath
 
 from ok import Box, ConfigOption, Icon
 from ok.util.GlobalConfig import create_basic_options
@@ -113,9 +115,53 @@ def _find_pc_exe_near_registered_path(registered_path):
     return None
 
 
+def _find_macos_game_app(running_path=None):
+    if running_path:
+        path = Path(running_path)
+        for candidate in (path, *path.parents):
+            if candidate.suffix == '.app' and candidate.exists():
+                return str(candidate)
+        if path.exists():
+            return str(path)
+
+    candidates = [
+        Path('/Applications/WutheringWaves.app'),
+        Path.home() / 'Applications' / 'WutheringWaves.app',
+        Path('/Applications/鸣潮.app'),
+        Path.home() / 'Applications' / '鸣潮.app',
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+
+    for bundle_id in ('com.kurogame.wutheringwaves.global', 'com.kurogame.mingchao'):
+        try:
+            result = subprocess.run(
+                ['mdfind', f'kMDItemCFBundleIdentifier == "{bundle_id}"'],
+                capture_output=True, text=True, timeout=2, check=False,
+            )
+            for line in result.stdout.splitlines():
+                line = line.strip()
+                if line and Path(line).exists():
+                    return line
+        except Exception:
+            pass
+    return None
+
+
 def calculate_pc_exe_path(running_path):
     if running_path is None:
-        return _find_most_recently_run_pc_exe() or _find_pc_exe_from_registry()
+        return (
+            _find_most_recently_run_pc_exe()
+            or _find_pc_exe_from_registry()
+            or (_find_macos_game_app() if sys.platform == 'darwin' else None)
+        )
+    if '\\' in running_path and running_path.casefold().endswith('.exe'):
+        game_exe_folder = PureWindowsPath(running_path).parents[3]
+        return str(game_exe_folder / "Wuthering Waves.exe")
+    if sys.platform == 'darwin':
+        if app_path := _find_macos_game_app(running_path):
+            return app_path
     game_exe_folder = Path(running_path).parents[3]
     return str(game_exe_folder / "Wuthering Waves.exe")
 
@@ -333,3 +379,38 @@ config = {
     }
 
 }
+
+if sys.platform == 'darwin':
+    macos_config_option = ConfigOption('macOS Config', {
+        'Game Language': 'Auto',
+    }, config_type={
+        'Game Language': {
+            'type': 'drop_down',
+            'options': ['Auto', 'zh_CN', 'en_US', 'zh_TW'],
+        },
+    }, config_description={
+        'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
+    })
+    config['global_configs'].append(macos_config_option)
+    config['ocr']['params'] = {
+        'use_openvino': False,
+        'use_npu': False,
+    }
+    config['windows'] = {
+        'calculate_pc_exe_path': calculate_pc_exe_path,
+        'launch_arguments': get_game_launch_arguments,
+        'exe': ['Client-Mac-Shipping', 'WutheringWaves', 'Wuthering Waves', '鳴潮', '鸣潮', '명조:워더링 웨이브'],
+        'hwnd_class': None,
+        'top_hwnd_class': None,
+        'interaction': ['Quartz', 'Pynput'],
+        'capture_method': ['SCK', 'CGWindow'],
+        'check_hdr': False,
+        'force_no_hdr': False,
+        'check_auto_hdr': False,
+        'check_night_light': False,
+        'force_no_night_light': False,
+    }
+    config.pop('child_session', None)
+    from src.macos_support import install_macos_support
+
+    install_macos_support(config)

@@ -10,12 +10,19 @@ dependencies = [
     "dulwich==1.2.21",
     "mcp==2.3.0",
     "ok-script[ocr,qt]==3.0.27",
-    "ok-pyside-minimal==6.12.0.post2",
+    "ok-pyside-minimal>=6.12.0.post2",
     "onnxocr-ppocrv6>=0.0.1",
-    "ok-opencv-minimal==5.1.0.95",
+    "ok-opencv-minimal==5.1.0.95; sys_platform == 'win32'",
+    "opencv-python>=4.10.0; sys_platform != 'win32'",
     "OpenCC==1.2.0",
-    "openvino-minimal==2026.5.1",
-    "pyappify[standalone]==1.0.29"
+    "openvino-minimal==2026.5.1; sys_platform == 'win32'",
+    "onnxruntime>=1.19.0; sys_platform != 'win32'",
+    "pyappify[standalone]==1.0.29",
+    "pyobjc-framework-Cocoa>=10.3; sys_platform == 'darwin'",
+    "pyobjc-framework-Quartz>=10.3; sys_platform == 'darwin'",
+    "pyobjc-framework-ApplicationServices>=10.3; sys_platform == 'darwin'",
+    "pyobjc-framework-ScreenCaptureKit>=10.3; sys_platform == 'darwin'",
+    "pyobjc-framework-CoreMedia>=10.3; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]

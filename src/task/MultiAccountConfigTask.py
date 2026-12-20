@@ -1,6 +1,9 @@
 import re
 
-import win32api
+try:
+    import win32api
+except ImportError:
+    win32api = None
 
 from ok import PostMessageInteraction
 from ok.task.exceptions import TaskDisabledException, WaitFailedException
@@ -42,7 +45,8 @@ class MultiAccountConfigTask(MultiAccountDailyTask):
         # this method with capture-pixel coordinates. Keep both coordinates
         # identical so the native login dialog receives a real hover before
         # its background button messages (WM_MOUSEMOVE alone is insufficient).
-        if (getattr(self, '_login_cursor_active', False)
+        if (win32api is not None
+                and getattr(self, '_login_cursor_active', False)
                 and isinstance(x, (int, float)) and isinstance(y, (int, float))
                 and x >= 1 and y >= 1
                 and isinstance(self.executor.interaction, PostMessageInteraction)):

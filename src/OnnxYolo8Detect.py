@@ -41,9 +41,9 @@ class OnnxYolo8Detect:  # Renamed class
         available_providers = ort.get_available_providers()
         logger.info(f"Available ONNX Runtime providers: {available_providers}")
 
-        # Prioritize DirectML, then CUDA, then CPU
+        # Prioritize DirectML, then CUDA, then optional CoreML, then CPU
         providers = []
-        if og.use_dml and 'DmlExecutionProvider' in available_providers:
+        if getattr(og, 'use_dml', False) and 'DmlExecutionProvider' in available_providers:
             logger.info("Attempting to use DirectML Execution Provider.")
             providers.append(('DmlExecutionProvider', {'device_id': 0}))
             # DirectML does not support memory patterns or parallel execution.
@@ -52,6 +52,9 @@ class OnnxYolo8Detect:  # Renamed class
         elif 'CUDAExecutionProvider' in available_providers:
             logger.info("Attempting to use CUDA Execution Provider.")
             providers.append(('CUDAExecutionProvider', {'device_id': 0}))
+        elif os.environ.get('OK_WW_USE_COREML') == '1' and 'CoreMLExecutionProvider' in available_providers:
+            logger.info("Attempting to use CoreML Execution Provider.")
+            providers.append('CoreMLExecutionProvider')
 
         providers.append('CPUExecutionProvider')  # Always include CPU as a fallback
 
