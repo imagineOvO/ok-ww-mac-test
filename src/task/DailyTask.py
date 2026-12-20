@@ -35,7 +35,6 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         self.icon = task_icon('daily')
         self.group_name = 'Daily Activities'
         self.group_icon = task_icon('category-daily')
-        self.support_schedule_task = True
         self.support_tasks = ["Tacet Suppression", "Forgery Challenge", "Simulation Challenge", CULTIVATION_TARGET]
         self.default_config = {
             'Which to Farm': self.support_tasks[0],
@@ -172,7 +171,7 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         self.run_additional_tasks()
         if self.config.get(USE_ECHO_BOX_FOR_DAILY, False):
             self.complete_daily_with_echo_box()
-        self.log_info(self.tr('Daily Task Completed'), notify=True)
+        self.log_info(self.tr('Daily Task Completed'))
 
     def complete_daily_with_echo_box(self):
         """原日常领取完成后检查积分，必要时使用一个箱子，成功后复用原领取方法。

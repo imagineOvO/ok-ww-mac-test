@@ -4,7 +4,6 @@ import time
 from typing import Tuple
 
 import onnxruntime as ort  # Added onnxruntime
-# from openvino import Core  # Removed OpenVINO Core
 import cv2
 import numpy as np
 
@@ -41,18 +40,9 @@ class OnnxYolo8Detect:  # Renamed class
         available_providers = ort.get_available_providers()
         logger.info(f"Available ONNX Runtime providers: {available_providers}")
 
-        # Prioritize DirectML, then CUDA, then optional CoreML, then CPU
+        # Prioritize optional CoreML on macOS, then CPU
         providers = []
-        if getattr(og, 'use_dml', False) and 'DmlExecutionProvider' in available_providers:
-            logger.info("Attempting to use DirectML Execution Provider.")
-            providers.append(('DmlExecutionProvider', {'device_id': 0}))
-            # DirectML does not support memory patterns or parallel execution.
-            options.enable_mem_pattern = False
-            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        elif 'CUDAExecutionProvider' in available_providers:
-            logger.info("Attempting to use CUDA Execution Provider.")
-            providers.append(('CUDAExecutionProvider', {'device_id': 0}))
-        elif os.environ.get('OK_WW_USE_COREML') == '1' and 'CoreMLExecutionProvider' in available_providers:
+        if os.environ.get('OK_WW_USE_COREML') == '1' and 'CoreMLExecutionProvider' in available_providers:
             logger.info("Attempting to use CoreML Execution Provider.")
             providers.append('CoreMLExecutionProvider')
 

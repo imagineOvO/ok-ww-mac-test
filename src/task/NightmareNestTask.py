@@ -32,7 +32,6 @@ class NightmareNestTask(WWOneTimeTask, BaseCombatTask):
         self.group_name = 'Daily Activities'
         self.group_icon = task_icon('category-daily')
         self.description = "Auto Farm all Nightmare Nest"
-        self.support_schedule_task = True
         self.count_re = re.compile(r"(\d{1,2})/(\d{1,2})")
         self.queues = []
         self._capture_success = False

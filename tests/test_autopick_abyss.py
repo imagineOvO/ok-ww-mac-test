@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from ok import Box
@@ -10,9 +11,11 @@ from src.task.AutoPickTask import AutoPickTask
 class AutoPickAbyssTest(unittest.TestCase):
     def setUp(self):
         self.pick = AutoPickTask.__new__(AutoPickTask)
+        self.pick._app = SimpleNamespace(tr=lambda s: s)
         self.pick.scene = WWScene()
         self.pick.in_team_and_world = Mock(return_value=True)
         self.combat = BaseCombatTask.__new__(BaseCombatTask)
+        self.combat._app = SimpleNamespace(tr=lambda s: s)
         self.combat.scene = self.pick.scene
         self.combat._in_combat = False
         self.combat._abyss_combat_active = False
@@ -119,6 +122,7 @@ class AutoPickAbyssTest(unittest.TestCase):
     def test_other_combat_task_can_consume_shared_sighting(self):
         self.observe(100, True, True)
         other = BaseCombatTask.__new__(BaseCombatTask)
+        other._app = SimpleNamespace(tr=lambda s: s)
         other.scene = self.pick.scene
         other.find_abyss_start_marker = Mock(return_value=False)
         other.in_team = Mock(return_value=(True, 0, 3))

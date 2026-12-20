@@ -1,118 +1,15 @@
 import os
-import re
 import subprocess
 import sys
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 from ok import Box, ConfigOption, Icon
 from ok.util.GlobalConfig import create_basic_options
-from src.game_launcher import get_game_launch_arguments
 from src.task.process_feature import process_feature
 from src.task.redeem_codes import codes_active
 from src.task.task_icons import task_icon
 
 version = "dev"
-
-
-def _find_most_recently_run_pc_exe():
-    try:
-        import codecs
-        import struct
-        import winreg
-    except ImportError:
-        return None
-
-    user_assist_key = r"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist"
-    candidates = []
-    try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, user_assist_key) as root:
-            for index in range(winreg.QueryInfoKey(root)[0]):
-                guid = winreg.EnumKey(root, index)
-                try:
-                    with winreg.OpenKey(root, fr"{guid}\Count") as count_key:
-                        for value_index in range(winreg.QueryInfoKey(count_key)[1]):
-                            encoded_path, data, _ = winreg.EnumValue(count_key, value_index)
-                            path = os.path.expandvars(codecs.decode(encoded_path, "rot_13"))
-                            if not path.casefold().endswith(r"\wuthering waves.exe"):
-                                continue
-                            if not Path(path).is_file():
-                                continue
-                            last_run = struct.unpack_from("<Q", data, 60)[0] if len(data) >= 68 else 0
-                            candidates.append((last_run, path))
-                except OSError:
-                    continue
-    except OSError:
-        return None
-
-    return max(candidates, default=(0, None))[1]
-
-
-def _find_pc_exe_from_registry():
-    try:
-        import winreg
-    except ImportError:
-        return None
-
-    uninstall_key = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"
-    registry_views = (winreg.KEY_WOW64_64KEY, winreg.KEY_WOW64_32KEY)
-
-    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-        for view in registry_views:
-            try:
-                with winreg.OpenKey(root, uninstall_key, 0, winreg.KEY_READ | view) as key:
-                    subkey_count = winreg.QueryInfoKey(key)[0]
-                    for index in range(subkey_count):
-                        try:
-                            subkey_name = winreg.EnumKey(key, index)
-                            with winreg.OpenKey(key, subkey_name) as subkey:
-                                display_name = _read_registry_value(subkey, "DisplayName", winreg)
-                                if not _is_wuthering_waves_registry_entry(subkey_name, display_name):
-                                    continue
-                                for value_name in (
-                                        "InstallPath", "InstallLocation", "LauncherPath",
-                                        "DisplayIcon", "UninstallString"):
-                                    registered_path = _read_registry_value(subkey, value_name, winreg)
-                                    if game_exe := _find_pc_exe_near_registered_path(registered_path):
-                                        return game_exe
-                        except OSError:
-                            continue
-            except OSError:
-                continue
-    return None
-
-
-def _read_registry_value(key, name, winreg):
-    try:
-        return str(winreg.QueryValueEx(key, name)[0])
-    except OSError:
-        return ""
-
-
-def _is_wuthering_waves_registry_entry(subkey_name, display_name):
-    names = f"{subkey_name} {display_name}".casefold()
-    return "wuthering waves" in names or "鸣潮" in names or "鳴潮" in names
-
-
-def _find_pc_exe_near_registered_path(registered_path):
-    if not registered_path:
-        return None
-
-    path_text = os.path.expandvars(registered_path.strip().strip('"'))
-    exe_end = path_text.casefold().find(".exe")
-    if exe_end >= 0:
-        path_text = path_text[:exe_end + 4]
-
-    registered = Path(path_text)
-    install_folder = registered.parent if registered.suffix.casefold() == ".exe" else registered
-    candidates = (
-        install_folder / "Wuthering Waves.exe",
-        install_folder / "Wuthering Waves Game" / "Wuthering Waves.exe",
-        install_folder.parent / "Wuthering Waves Game" / "Wuthering Waves.exe",
-    )
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-    return None
 
 
 def _find_macos_game_app(running_path=None):
@@ -149,21 +46,8 @@ def _find_macos_game_app(running_path=None):
     return None
 
 
-def calculate_pc_exe_path(running_path):
-    if running_path is None:
-        return (
-            _find_most_recently_run_pc_exe()
-            or _find_pc_exe_from_registry()
-            or (_find_macos_game_app() if sys.platform == 'darwin' else None)
-        )
-    if '\\' in running_path and running_path.casefold().endswith('.exe'):
-        game_exe_folder = PureWindowsPath(running_path).parents[3]
-        return str(game_exe_folder / "Wuthering Waves.exe")
-    if sys.platform == 'darwin':
-        if app_path := _find_macos_game_app(running_path):
-            return app_path
-    game_exe_folder = Path(running_path).parents[3]
-    return str(game_exe_folder / "Wuthering Waves.exe")
+def calculate_pc_exe_path(running_path=None):
+    return _find_macos_game_app(running_path)
 
 
 def blur_area(width, height):
@@ -203,17 +87,21 @@ monthly_card_config_option = ConfigOption('Monthly Card Config', {
     'Monthly Card Time': 'Your computer\'s local time when the monthly card will popup, hour in (1-24)'
 })
 
-cloud_config_option = ConfigOption('Cloud Game', {
-    'Compat Mode': False,
-    'Screen Resolution': '1920x1080',
+macos_config_option = ConfigOption('macOS Config', {
+    'Game Language': 'Auto',
+    'Screen Aspect Ratio': 'Auto',
 }, config_type={
-    'Screen Resolution': {
+    'Game Language': {
         'type': 'drop_down',
-        'options': ['1920x1080', '1600x900', '1280x720'],
+        'options': ['Auto', 'zh_CN', 'en_US', 'zh_TW'],
+    },
+    'Screen Aspect Ratio': {
+        'type': 'drop_down',
+        'options': ['Auto', '16:10', '16:9'],
     },
 }, config_description={
-    'Compat Mode': 'Limit cloud ESC presses to 5 per 10 seconds and 3 per 15 seconds while returning to the main screen.',
-    'Screen Resolution': 'Browser viewport size. Restart OK-WW to apply.',
+    'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
+    'Screen Aspect Ratio': 'Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display.',
 })
 
 config = {
@@ -238,13 +126,13 @@ config = {
     'config_folder': 'configs',
     'blur_area': blur_area,
     'gui_icon': 'icons/icon.png',
-    'global_configs': [basic_config_option, key_config_option, char_config_option, monthly_card_config_option, cloud_config_option],
+    'global_configs': [basic_config_option, key_config_option, char_config_option, monthly_card_config_option, macos_config_option],
     'ocr': {
         'lib': 'onnxocr',
         'auto_simplify': True,
         'params': {
-            'use_openvino': True,
-            'use_npu': True,
+            'use_openvino': False,
+            'use_npu': False,
         }
     },
     'plugin': False,
@@ -258,8 +146,19 @@ config = {
         'default_vertical_variance': 0.002,
         'default_threshold': 0.8,
         'feature_processor': process_feature,
-        'vcenter_features': ['monthly_card', 'skip_dialog_check'],
+        'vcenter_features': [
+            'monthly_card', 'skip_dialog_check', 'claim_stamina_sign',
+            'gem_add_stamina', 'gray_confirm_exit_button', 'message_dialog',
+            'skip_dialog_confirm', 'skip_quest_confirm', 'skip_quest_confirm_new',
+            'login_close', 'echo_enhance_confirm',
+            'garden_confirm', 'garden_continue_game', 'garden_unpause',
+            'garden_new_stage', 'garden_not_interested', 'garden_not_interested_confirm',
+            'garden_get_gold', 'garden_get_purple', 'garden_get_skip',
+            'garden_get_confirm_gray', 'a_garden_restart', 'a_garden_back',
+        ],
         'hcenter_features': ['monthly_card', 'suisui_forte3', 'message_dialog', 'claim_stamina_sign',
+                             'gem_add_stamina', 'gray_confirm_exit_button', 'skip_dialog_confirm',
+                             'echo_enhance_confirm',
                              'skip_dialog_check', 'skip_quest_confirm', 'skip_quest_confirm_new',
                              'login_close', 'garden_confirm', 'garden_continue_game',
                              'garden_unpause', 'garden_get_gold', 'garden_get_purple', 'garden_get_skip',
@@ -267,40 +166,20 @@ config = {
                              'garden_get_confirm_gray', 'the_garden_max', 'garden_shop_close', 'garden_new_stage',
                              'a_garden_restart', 'suisui_forte2', 'e_forte', 'f_break_full']
     },
-    'windows': {  # required  when supporting windows game
-        'top_hwnd_class': [re.compile('CAgreementDlg'), re.compile('CLoginDlg_P_'),
-                           'CefBrowserWindow', 'Chrome_RenderWidgetHostHWND', '#32770',
-                           re.compile('CNativeLoginDlg'), 'Static', 'ComboBox', 'ComboLBox', 'Button'
-                           ],
+    # ok-script DeviceManager expects desktop window configuration under the 'windows' key.
+    'windows': {
         'calculate_pc_exe_path': calculate_pc_exe_path,
-        'launch_arguments': get_game_launch_arguments,
-        'exe': 'Client-Win64-Shipping.exe',
-        'hwnd_class': 'UnrealWindow',
-        'interaction': ['PostMessage', 'Pynput'],
-        'capture_method': ['WGC', 'WGC_HDR','BitBlt_RenderFull'],  # Windows版本支持的话, 优先使用WGC, 否则使用BitBlt_Full
+        'launch_arguments': lambda: '',
+        'exe': ['Client-Mac-Shipping', 'WutheringWaves', 'Wuthering Waves', '鳴潮', '鸣潮', '명조:워더링 웨이브'],
+        'hwnd_class': None,
+        'top_hwnd_class': None,
+        'interaction': ['Quartz'],
+        'capture_method': ['SCK', 'CGWindow'],
         'check_hdr': False,
         'force_no_hdr': False,
-        'check_auto_hdr': True,
-        'check_night_light': True,
+        'check_auto_hdr': False,
+        'check_night_light': False,
         'force_no_night_light': False,
-    },
-    # Optional: run the PC game in a Windows child session so tasks never move the
-    # user's own mouse or keyboard. Uses the 'windows' settings above to find the game.
-    'child_session': {
-        'resolution': (1920, 1080),
-        'nick': 'Wuthering Waves (Child Session)',
-    },
-    'browser': {
-        'url': 'https://mc.kurogames.com/cloud/#/',
-        'resolution': (1920, 1080),
-        # Chrome first: Edge ships with every Windows install, so listing it first would never pick
-        # the Chrome a user installed on purpose. Edge stays as the fallback.
-        'channels': ['chrome', 'msedge', 'chromium'],
-        'capture': 'webrtc',
-        # Keep SDR video in the compositor; direct video overlays clip WGC colors on HDR displays.
-        'args': ['--webrtc-ip-handling-policy=default', '--force-color-profile=srgb',
-                 '--disable-direct-composition'],
-        'nick': '云游戏(需要Win11并安装Chrome或Edge)',
     },
     'window_size': {
         'width': 1200,
@@ -310,7 +189,7 @@ config = {
     },
     'supported_resolution': {
         'ratio': '16:9',
-        'resize_to': [(2560, 1440), (1920, 1080), (1600, 900), (1280, 720)],
+        'resize_to': [(2560, 1600), (1920, 1200), (1280, 800), (2560, 1440), (1920, 1080), (1600, 900), (1280, 720)],
         'min_size': (1280, 720)
     },
     'links': {
@@ -370,47 +249,10 @@ config = {
         ["src.task.AutoLoginTask", "AutoLoginTask"],
         ["src.task.SkipDialogTask", "AutoDialogTask"],
         ["src.task.FastTravelTask", "FastTravelTask"],
-        ["src.task.MouseResetTask", "MouseResetTask"],
     ], 'scene': ["src.scene.WWScene", "WWScene"],
-    'update_pyappify': {
-        'to_version': '1.2.3',
-        'zip_url': 'https://github.com/ok-oldking/ok-wuthering-waves/releases/download/v3.5.30/ok-ww-win32.zip',
-        'sha256': '447207edbfb6944beb994347048e155df99775eb18c87dcae54dda125071c94a',
-    }
-
 }
 
 if sys.platform == 'darwin':
-    macos_config_option = ConfigOption('macOS Config', {
-        'Game Language': 'Auto',
-    }, config_type={
-        'Game Language': {
-            'type': 'drop_down',
-            'options': ['Auto', 'zh_CN', 'en_US', 'zh_TW'],
-        },
-    }, config_description={
-        'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
-    })
-    config['global_configs'].append(macos_config_option)
-    config['ocr']['params'] = {
-        'use_openvino': False,
-        'use_npu': False,
-    }
-    config['windows'] = {
-        'calculate_pc_exe_path': calculate_pc_exe_path,
-        'launch_arguments': get_game_launch_arguments,
-        'exe': ['Client-Mac-Shipping', 'WutheringWaves', 'Wuthering Waves', '鳴潮', '鸣潮', '명조:워더링 웨이브'],
-        'hwnd_class': None,
-        'top_hwnd_class': None,
-        'interaction': ['Quartz', 'Pynput'],
-        'capture_method': ['SCK', 'CGWindow'],
-        'check_hdr': False,
-        'force_no_hdr': False,
-        'check_auto_hdr': False,
-        'check_night_light': False,
-        'force_no_night_light': False,
-    }
-    config.pop('child_session', None)
     from src.macos_support import install_macos_support
 
     install_macos_support(config)

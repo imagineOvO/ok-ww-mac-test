@@ -1,9 +1,11 @@
 import time
 
-
+from ok import Logger
 from src.task.BaseCombatTask import BaseCombatTask
 from src.task.WWOneTimeTask import WWOneTimeTask
 from src.task.task_icons import task_icon
+
+logger = Logger.get_logger(__name__)
 
 
 class DiagnosisTask(WWOneTimeTask, BaseCombatTask):
@@ -18,7 +20,7 @@ class DiagnosisTask(WWOneTimeTask, BaseCombatTask):
     def run(self):
         super().run()
         if not self.in_team()[0]:
-            self.log_error(self.tr('must be in game world and in teams, please check you game resolution is 16:9'), notify=True)
+            self.log_error(self.tr('must be in game world and in teams, please check your game resolution is 16:9 or 16:10'), notify=True)
             return
         self.load_hotkey(force=True)
 

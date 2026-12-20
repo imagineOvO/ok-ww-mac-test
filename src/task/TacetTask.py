@@ -1,7 +1,7 @@
 from ok import Logger
 from ok.task.exceptions import WaitFailedException
 from src.task.BaseCombatTask import BaseCombatTask, CharRevivedException
-from src.task.BaseWWTask import RECHALLENGE_TEXT
+from src.task.BaseWWTask import EXIT_DOMAIN_TEXT, RECHALLENGE_TEXT
 from src.task.WWOneTimeTask import WWOneTimeTask
 from src.task.task_icons import task_icon
 
@@ -17,7 +17,6 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
         self.icon = task_icon('tacet')
         self.group_name = 'Daily Activities'
         self.group_icon = task_icon('category-daily')
-        self.support_schedule_task = True
         default_config = {
             'Which Tacet Suppression to Farm': 1,  # starts with 1
         }
@@ -115,7 +114,11 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
                 self.info_incr('used stamina', used)
                 self.sleep(4)
                 if not can_continue:
-                    self.click_relative(0.365, 0.853, hcenter=True)
+                    exit_button = self.find_exit_button()
+                    if exit_button:
+                        self.click(exit_button)
+                    else:
+                        self.click_relative(0.365, 0.853, hcenter=True)
                     self.wait_in_team_and_world(time_out=120)
                     return stamina_spent
                 self.rechallenge_tacet()
@@ -132,8 +135,14 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
             self.combat_once(target=True, wait_combat_time=5)
             self.walk_to_treasure()
 
+    def find_exit_button(self):
+        if getattr(self, '_executor', None) is None:
+            return None
+        buttons = self.ocr(0.24, 0.78, 0.52, 0.92, match=EXIT_DOMAIN_TEXT)
+        return buttons[0] if buttons else None
+
     def find_rechallenge_button(self):
-        buttons = self.ocr(0.54, 0.81, 0.72, 0.90, match=RECHALLENGE_TEXT)
+        buttons = self.ocr(0.52, 0.78, 0.76, 0.92, match=RECHALLENGE_TEXT)
         return buttons[0] if buttons else None
 
     def rechallenge_tacet(self):

@@ -1,7 +1,6 @@
 import re
 
 from ok import BaseTask
-from ok.device.interaction_methods.pynput import PynputInteraction
 
 from src.task.rahai_blocks import HEIGHT, WIDTH, canonical_frame, choose_move, clear_lines, preview_matches, read_board
 from src.task.task_icons import task_icon
@@ -155,11 +154,11 @@ class RahaiBlocksTask(BaseTask):
     def run(self):
         self.next_frame()
         if not self.hwnd or not self.hwnd.exists or canonical_frame(self.frame) is None:
-            raise RuntimeError("拉海洛方块需要 16:9 的 Windows PC 客户端。")
+            raise RuntimeError("拉海洛方块需要 16:9 的桌面客户端。")
         stages = self.wait_until(self._stage_list, time_out=5)
         if not stages:
             raise RuntimeError("请先打开简体中文的「拉海洛方块·逆转」活动关卡列表。")
-        interaction = PynputInteraction(self.executor.device_manager.capture_method, self.hwnd)
+        interaction = self.executor.interaction
         if not interaction.clickable():
             self.hwnd.bring_to_front()
             if not self.wait_until(interaction.clickable, time_out=3):
@@ -298,16 +297,10 @@ class RahaiBlocksTask(BaseTask):
                                  f"row={move.row}, col={move.col}")
             return release_at_target
         finally:
-            if interaction.clickable():
-                if not release_at_target:
-                    # No task sleep here: cancellation must still release the button.
-                    interaction.move(*point(source))
-                interaction.mouse_up()
-            else:
-                # PynputInteraction.mouse_up deliberately skips when not focused.
-                # Release our already-held button even if the focus changed.
-                from pynput import mouse
-                mouse.Controller().release(mouse.Button.left)
+            if interaction.clickable() and not release_at_target:
+                # No task sleep here: cancellation must still release the button.
+                interaction.move(*point(source))
+            interaction.mouse_up()
 
     def _play_board(self, interaction):
         misses = 0

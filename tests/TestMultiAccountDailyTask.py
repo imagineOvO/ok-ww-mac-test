@@ -1,11 +1,10 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from ok import Box
 from ok.task.exceptions import WaitFailedException
 
-import src.task.MultiAccountDailyTask as multi_account_module
 from src.task.BaseWWTask import BaseWWTask, LOGIN_TEXTS
 from src.task.MultiAccountDailyTask import (
     CONTINUE_PROMPT_PATTERN,
@@ -13,40 +12,6 @@ from src.task.MultiAccountDailyTask import (
     account_pattern,
     normalize_account_name,
 )
-
-
-class FakeComboTask:
-    """只提供 ComboBox 选号路径用到的方法；ocr/click 被调用即失败，确保不会走 OCR 点击。"""
-
-    class FakeExecutor:
-        def get_task_by_class(self, task_class):
-            return None
-
-    executor = FakeExecutor()
-    _is_done = MultiAccountDailyTask._is_done
-    _select_account_by_combo = MultiAccountDailyTask._select_account_by_combo
-
-    def __init__(self, done=()):
-        self.done_set = {normalize_account_name(name) for name in done}
-        self.all_accounts = set()
-
-    def _login_combo(self):
-        return 1
-
-    def ocr(self, *args, **kwargs):
-        raise AssertionError('ComboBox path must not use OCR')
-
-    def click(self, *args, **kwargs):
-        raise AssertionError('ComboBox path must not click account items')
-
-    def info_set(self, *args):
-        pass
-
-    def log_info(self, *args):
-        pass
-
-    def tr(self, message):
-        return message
 
 
 class TestMultiAccountDailyTask(unittest.TestCase):
@@ -123,45 +88,6 @@ class TestMultiAccountDailyTask(unittest.TestCase):
         self.assertEqual(selected, "cc****03@example.com.hk")
         self.assertEqual(task.clicked, ["cc****03@example.com.hk"])
 
-    def test_combo_selection_picks_first_undone_account_including_unmasked_names(self):
-        selected = []
-        items = ["aa****01@example.com", "Display Name", "bb****02@example.com"]
-        with patch.object(multi_account_module, 'combo_items', return_value=items), \
-                patch.object(multi_account_module, 'select_combo_item',
-                             side_effect=lambda combo, index: selected.append(index) or True):
-            task = FakeComboTask(done=["aa****01@example.com"])
-            account = MultiAccountDailyTask._select_account_by_combo(task, 1)
-
-        self.assertEqual(account, "Display Name")
-        self.assertEqual(selected, [1])
-        self.assertEqual(task.all_accounts, {normalize_account_name(name) for name in items})
-
-    def test_combo_selection_returns_none_when_every_account_is_done(self):
-        items = ["aa****01@example.com", "Display Name"]
-        with patch.object(multi_account_module, 'combo_items', return_value=items), \
-                patch.object(multi_account_module, 'select_combo_item') as select:
-            account = MultiAccountDailyTask._select_account_by_combo(FakeComboTask(done=items), 1)
-
-        self.assertIsNone(account)
-        select.assert_not_called()
-
-    def test_combo_selection_raises_when_selection_does_not_stick(self):
-        with patch.object(multi_account_module, 'combo_items', return_value=["aa****01@example.com"]), \
-                patch.object(multi_account_module, 'select_combo_item', return_value=False):
-            with self.assertRaises(Exception):
-                MultiAccountDailyTask._select_account_by_combo(FakeComboTask(), 1)
-
-    def test_select_and_login_ends_sweep_through_combo_without_ocr(self):
-        with patch.object(multi_account_module, 'combo_items', return_value=["aa****01@example.com"]):
-            task = FakeComboTask(done=["aa****01@example.com"])
-            self.assertIsNone(MultiAccountDailyTask._select_and_login_account(task))
-
-    def test_detect_current_account_prefers_combo_selection(self):
-        with patch.object(multi_account_module, 'combo_selected_item', return_value="Display Name"):
-            account = MultiAccountDailyTask._detect_current_account_from_login(FakeComboTask())
-
-        self.assertEqual(account, "Display Name")
-
 
 class TestKeyboardFallback(unittest.TestCase):
     accounts = ('aa****01@example.com', 'bb****02@example.com', 'cc****03@example.com.hk')
@@ -219,7 +145,6 @@ class TestAccountSweep(unittest.TestCase):
                 self.logs = []
 
             _is_done = MultiAccountDailyTask._is_done
-            _login_combo = lambda self: None
             _select_account_by_keyboard = lambda self: None
             _click_account_in_list = MultiAccountDailyTask._click_account_in_list
 
@@ -272,7 +197,6 @@ class TestAccountSweep(unittest.TestCase):
                 self.clicked = []
 
             _is_done = MultiAccountDailyTask._is_done
-            _login_combo = lambda self: None
             _select_account_by_keyboard = lambda self: None
             _click_account_in_list = MultiAccountDailyTask._click_account_in_list
 
@@ -313,11 +237,8 @@ class TestAccountSweep(unittest.TestCase):
 class TestLoginAfterSelection(unittest.TestCase):
     account = 'aa****01@example.com'
 
-    def make_task(self, child_session):
+    def make_task(self):
         task = Mock()
-        task.hwnd = SimpleNamespace(is_child_session=child_session, hwnd=101)
-        task.executor.get_task_by_class = Mock(return_value=None)
-        task._login_combo = Mock(return_value=None)
         task.find_account_drop_down = Mock(return_value=None)
         task.do_find_account_drop_down = Mock(return_value=None)
         task.wait_until = Mock(return_value=self.account)
@@ -328,7 +249,7 @@ class TestLoginAfterSelection(unittest.TestCase):
         return task
 
     def test_desktop_session_clicks_login_before_waiting_for_main(self):
-        task = self.make_task(child_session=False)
+        task = self.make_task()
 
         self.assertEqual(MultiAccountDailyTask._select_and_login_account(task), self.account)
 
@@ -336,21 +257,6 @@ class TestLoginAfterSelection(unittest.TestCase):
         task.ensure_main.assert_called_once_with(time_out=180)
         self.assertFalse(task.logged_in)
         task.update_capture.assert_not_called()
-
-    def test_child_session_leaves_login_to_ensure_main(self):
-        task = self.make_task(child_session=True)
-
-        self.assertEqual(MultiAccountDailyTask._select_and_login_account(task), self.account)
-
-        task._click_login_button.assert_not_called()
-        task.ensure_main.assert_called_once_with(time_out=180)
-        task.update_capture.assert_not_called()
-
-    def test_child_session_skips_host_combo_lookup(self):
-        task = SimpleNamespace(hwnd=SimpleNamespace(is_child_session=True, hwnd=101))
-        with patch.object(multi_account_module, 'find_login_combo') as find_combo:
-            self.assertIsNone(MultiAccountDailyTask._login_combo(task))
-        find_combo.assert_not_called()
 
     def test_login_button_click_uses_ocr_match_or_center_fallback(self):
         task = Mock()
@@ -377,7 +283,6 @@ class TestSwitchToLogin(unittest.TestCase):
         task.send_key = Mock()
         task.wait_feature = Mock(return_value=Box(1738, 998, 75, 47, name='esc_setting'))
         task.in_team_and_world = Mock(return_value=True)
-        task._login_combo = Mock(return_value=None)
         task.do_find_account_drop_down = Mock(return_value=None)
         task.box_of_screen = Mock(return_value=Box(352, 738, 896, 126, name='continue_prompt'))
         task.ocr = Mock(return_value=[])

@@ -1,5 +1,7 @@
 # EnhanceEchoTask.py
 import re
+import subprocess
+import sys
 import time
 import os
 
@@ -86,7 +88,13 @@ class EnhanceEchoTask(BaseWWTask, FindFeature):
                               notify=True)
                 if self.info_get('成功声骸数量') >= 1:
                     try:
-                        os.startfile(os.path.abspath("screenshots"))
+                        screenshots_dir = os.path.abspath("screenshots")
+                        if sys.platform == 'darwin':
+                            subprocess.Popen(['/usr/bin/open', screenshots_dir])
+                        elif hasattr(os, 'startfile'):
+                            os.startfile(screenshots_dir)
+                        else:
+                            subprocess.Popen(['xdg-open', screenshots_dir])
                     except Exception as e:
                         self.log_error(self.tr('Cannot open screenshot folder: {e}').format(e=e))
                 return

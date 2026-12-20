@@ -12,22 +12,42 @@ from ok import CannotFindException
 from ok.core.events import communicate
 import cv2
 
-from src import cloud_compat
 from src.Labels import Labels
 from src.scene.WWScene import WWScene
 
 logger = Logger.get_logger(__name__)
 number_re = re.compile(r'(\d+)')
 stamina_re = re.compile(r'(\d+)/(\d+)')
-LOGIN_TEXTS = ["登录", re.compile('Log|点击连接|Click to Connect', re.IGNORECASE), '登入']
+LOGIN_TEXTS = ["登录", re.compile('Log|点击[连联]接|Click to Connect', re.IGNORECASE), '登入']
 CONNECT_TEXT = re.compile(
-    r'點擊連線|点击连线|點擊連接|点击连接|點擊進入|点击进入|點擊開始|点击开始|'
-    r'點擊螢幕|点击屏幕|點擊任意|点击任意|'
-    r'Click\s+to\s+(?:Connect|Enter|Start)|Tap\s+to\s+(?:Connect|Enter|Start)',
+    r'點擊[連聯][線接]|点击[连联][线接]|點擊進入|点击进入|點擊開始|点击开始|'
+    r'點擊[螢熒屏]幕|点击[萤荧屏]幕|點擊任意|点击任意|'
+    r'Click\s+to\s+(?:Connect|Enter|Start)|Tap\s+to\s+(?:Connect|Enter|Start)|'
+    r'(?:クリック|タップ)して(?:接続|開始)|클릭하여\s*접속',
     re.IGNORECASE,
 )
 MACOS_START_SCREEN_TEXT = re.compile(r'开始游戏|開始遊戲|进入游戏|進入遊戲|Start\s+Game', re.IGNORECASE)
+START_SCREEN_BUILD_TEXT = re.compile(r'(?:OS|CN)_(?:Mac|Windows)_Product_\d|Product_\d+\.\d+\.\d+', re.IGNORECASE)
+START_SCREEN_STATUS_TEXT = re.compile(r'登[入录錄][状狀][态態]|Login\s*Status', re.IGNORECASE)
+START_SCREEN_SERVER_TEXT = re.compile(r'^(?:Asia|America|Europe|SEA|HMT(?:\([^)]*\))?)$', re.IGNORECASE)
 LOGIN_CLICK_SETTLE_TIME = 4  # seconds; keep below AutoLoginTask trigger_interval (5) so triggers don't overlap
+
+
+def _has_start_screen_markers(task, texts, lower_box):
+    if not texts:
+        return False
+    w = getattr(task, 'width', 0) or getattr(getattr(getattr(task, 'executor', None), 'method', None), 'width', 0)
+    h = getattr(task, 'height', 0) or getattr(getattr(getattr(task, 'executor', None), 'method', None), 'height', 0)
+    if w <= 0 or h <= 0:
+        return False
+    top_box = Box(0, 0, int(w), int(h * 0.25), name='start_screen_top')
+    if not task.find_boxes(texts, boundary=top_box, match=START_SCREEN_BUILD_TEXT):
+        return False
+    status_box = Box(int(w * 0.70), int(h * 0.85), int(w * 0.30), int(h * 0.15), name='start_screen_status')
+    return bool(
+        task.find_boxes(texts, boundary=status_box, match=START_SCREEN_STATUS_TEXT)
+        or task.find_boxes(texts, boundary=lower_box, match=START_SCREEN_SERVER_TEXT)
+    )
 
 
 def _lower_connect_boundary(task):
@@ -38,11 +58,13 @@ def _lower_connect_boundary(task):
             return Box(int(w * 0.25), int(h * 0.63), int(w * 0.50), int(h * 0.37), name='lower_connect')
     return task.box_of_screen(0.37, 0.63, 0.63, 0.99, hcenter=True, vcenter=True)
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
-# 云游戏网页弹窗, 如 【云服务错误：1020】检测到您已长时间未进行操作，已和服务器断开连接。
-# 1020 弹窗按钮是"退出游戏", 4012 只有"确定"; 两者都会回到云游戏首页。
-CLOUD_DISCONNECT_TEXTS = re.compile(r'云服务错误|服务器断开|断开连接')
-CLOUD_EXIT_GAME_TEXTS = re.compile(r'^(退出游戏|确定)$')
-CLOUD_RELOGIN_TIMEOUT = 600
+CLAIM_DIALOG_TITLE_TEXT = re.compile(r'領取獎勵|领取奖励|Claim\s*Reward|報酬を受け取る|보상\s*수령', re.IGNORECASE)
+CLAIM_DIALOG_BODY_TEXT = re.compile(r'結晶波片|结晶波片|Waveplate|結晶波長板|결정\s*웨이브', re.IGNORECASE)
+SINGLE_CLAIM_TEXT = re.compile(r'單倍領取|单倍领取|Single\s*Claim|通常受け取り|1배\s*수령', re.IGNORECASE)
+DOUBLE_CLAIM_TEXT = re.compile(r'雙倍領取|双倍领取|Double\s*Claim|2倍受け取り|2배\s*수령', re.IGNORECASE)
+DIALOG_CONFIRM_TEXT = re.compile(r'^\s*(?:確認|确认|Confirm|確定|确定|OK|はい|확인)\s*$', re.IGNORECASE)
+DIALOG_CANCEL_TEXT = re.compile(r'^\s*(?:取消|Cancel|いいえ|취소)\s*$', re.IGNORECASE)
+EXIT_DOMAIN_TEXT = re.compile(r'^\s*(?:退出副本|離開副本|离开副本|Exit|Leave)\s*$', re.IGNORECASE)
 f_white_color = {
     'r': (235, 255),  # Red range
     'g': (235, 255),  # Green range
@@ -458,7 +480,7 @@ class BaseWWTask(BaseTask):
             return True
 
     def get_stamina(self):
-        boxes = self.wait_ocr(0.49, 0.0, 0.92, 0.10, raise_if_not_found=False,
+        boxes = self.wait_ocr(0.49, 0.0, 0.92, 0.12, raise_if_not_found=False,
                               match=[number_re, stamina_re])
         if not boxes:
             self.screenshot('stamina_error')
@@ -495,8 +517,8 @@ class BaseWWTask(BaseTask):
             btn = self.click_dialog_left_button()
         if self.wait_feature('gem_add_stamina', horizontal_variance=0.4, vertical_variance=0.05,
                              time_out=2, settle_time=0.5):  # 看是否需要使用备用体力
-            self.click_relative(0.70, 0.71, hcenter=True, after_sleep=1)  # 点击确认
-            self.click_relative(0.70, 0.71, hcenter=True, after_sleep=1)
+            self.click_relative(0.70, 0.71, hcenter=True, vcenter=True, after_sleep=1)  # 点击确认
+            self.click_relative(0.70, 0.71, hcenter=True, vcenter=True, after_sleep=1)
             self.back(after_sleep=1)
             self.click(btn, after_sleep=1)
 
@@ -576,8 +598,60 @@ class BaseWWTask(BaseTask):
             logger.info(f"handle_claim_button found a claim reward")
             return True
 
+    def _dialog_ocr_box(self):
+        if hasattr(self, 'box_of_screen'):
+            return self.box_of_screen(0.18, 0.28, 0.82, 0.72, hcenter=True, vcenter=True, name='dialog_area')
+        w = getattr(self, 'width', 0) or 0
+        h = getattr(self, 'height', 0) or 0
+        return Box(int(w * 0.18), int(h * 0.28), int(w * 0.64), int(h * 0.44), name='dialog_area')
+
+    def _dialog_button_ocr_box(self):
+        if hasattr(self, 'box_of_screen'):
+            return self.box_of_screen(0.18, 0.52, 0.82, 0.76, hcenter=True, vcenter=True, name='dialog_buttons')
+        w = getattr(self, 'width', 0) or 0
+        h = getattr(self, 'height', 0) or 0
+        return Box(int(w * 0.18), int(h * 0.52), int(w * 0.64), int(h * 0.24), name='dialog_buttons')
+
+    def _find_dialog_button_by_ocr(self, side: str):
+        try:
+            texts = self.ocr(box=self._dialog_button_ocr_box())
+        except Exception:
+            return None
+        if not texts:
+            return None
+        w = getattr(self, 'width', 0) or 0
+        if side == 'right':
+            patterns = (DOUBLE_CLAIM_TEXT, DIALOG_CONFIRM_TEXT)
+            candidates = [b for b in texts if w <= 0 or (b.x + b.width * 0.5) >= w * 0.48]
+        else:
+            patterns = (SINGLE_CLAIM_TEXT, DIALOG_CANCEL_TEXT)
+            candidates = [b for b in texts if w <= 0 or (b.x + b.width * 0.5) <= w * 0.52]
+        for pattern in patterns:
+            matches = self.find_boxes(candidates, match=pattern)
+            if matches:
+                return matches[0]
+        return None
+
     def has_claim_stamina(self):
-        return not self.in_team()[0] and self.find_one('claim_stamina_sign')
+        if self.in_team()[0]:
+            return False
+        if hit := self.find_one('claim_stamina_sign'):
+            return hit
+        try:
+            texts = self.ocr(box=self._dialog_ocr_box())
+        except Exception:
+            return False
+        if not texts:
+            return False
+        title_hit = self.find_boxes(texts, match=CLAIM_DIALOG_TITLE_TEXT)
+        body_hit = self.find_boxes(texts, match=CLAIM_DIALOG_BODY_TEXT)
+        single_hit = self.find_boxes(texts, match=SINGLE_CLAIM_TEXT)
+        double_hit = self.find_boxes(texts, match=DOUBLE_CLAIM_TEXT)
+        if (title_hit or body_hit) and (single_hit or double_hit):
+            return (title_hit or body_hit or double_hit or single_hit)[0]
+        if single_hit and double_hit:
+            return double_hit[0]
+        return False
 
     def has_claim(self):
         return not self.in_team()[0] and self.find_one('claim_cancel_button_hcenter_vcenter', horizontal_variance=0.05,
@@ -744,10 +818,14 @@ class BaseWWTask(BaseTask):
             Labels.confirm_btn_hcenter_vcenter,
             Labels.confirm_btn_highlight_hcenter_vcenter,
         ])
-        if not confirm:
+        if confirm is not None:
+            target = confirm.copy(x_offset=-confirm.width // 2)
+        else:
+            target = self._find_dialog_button_by_ocr('right')
+        if not target:
             raise CannotFindException(self.tr("can't find dialog right button"))
-        self.click(confirm, after_sleep=2)
-        return confirm
+        self.click(target, after_sleep=2)
+        return target
 
     def esc_cancel(self, send_esc=True):
         if send_esc:
@@ -760,27 +838,19 @@ class BaseWWTask(BaseTask):
             Labels.cancel_button_hcenter_vcenter,
             Labels.cancel_button_highlight_hcenter_vcenter,
         ])
-        if not cancel:
+        if cancel is not None:
+            target = cancel.copy(x_offset=cancel.width // 2)
+        else:
+            target = self._find_dialog_button_by_ocr('left')
+        if not target:
             raise CannotFindException(self.tr("can't find dialog left button"))
-        self.click(cancel, after_sleep=2)
-        return cancel
+        self.click(target, after_sleep=2)
+        return target
 
     def back(self, *args, after_sleep=0, returning_to_main=False, **kwargs):
-        if cloud_compat.compat_enabled() and self.is_browser():
-            if self._cloud_back_brake is None:
-                self._cloud_back_brake = cloud_compat.BackBrake()
-            brake = self._cloud_back_brake
-            if not brake.allow(returning_to_main):
-                if not brake.warned:
-                    self.log_warning(self.tr('Cloud ESC rate limit reached. Waiting before retrying.'))
-                    brake.warned = True
-                self.sleep(0.5)
-                return False
         return super().back(*args, after_sleep=after_sleep, **kwargs)
 
     def ensure_main(self, esc=True, time_out=30):
-        if getattr(self, '_cloud_back_brake', None):
-            self._cloud_back_brake.start_return()
         self.info_set('current task', f'wait main esc={esc}')
         self.login_screen_visible = False
         if not self.logged_in:
@@ -808,35 +878,10 @@ class BaseWWTask(BaseTask):
             return False
         if self.handle_monthly_card():
             return False
-        if self.handle_cloud_disconnect():
-            return self.in_team_and_world()
         if esc:
             self.log_debug('main esc')
             self.back(after_sleep=2, returning_to_main=True)
             return False
-
-    def find_cloud_disconnect(self):
-        """云游戏断线弹窗: 返回 '退出游戏' 按钮, 否则 None。"""
-        if not self.is_browser():
-            return None
-        texts = self.ocr(box=self.box_of_screen(0.2, 0.25, 0.8, 0.75, hcenter=True, vcenter=True),
-                         name='cloud_disconnect', log=self.debug)
-        if not self.find_boxes(texts, match=CLOUD_DISCONNECT_TEXTS):
-            return None
-        return self.find_boxes(texts, match=CLOUD_EXIT_GAME_TEXTS) or None
-
-    def handle_cloud_disconnect(self):
-        """云游戏断线(如长时间无操作的 1020/4012 错误)后退出到云游戏首页, 再点进入游戏重新登录。"""
-        exit_game = self.find_cloud_disconnect()
-        if not exit_game:
-            return False
-        self.log_info(self.tr('Cloud game disconnected, re-entering the game'), notify=True)
-        self.click(exit_game[0], after_sleep=3)
-        self.logged_in = False
-        # wait_login 在云游戏首页点击"进入游戏", 进游戏后处理登录/月卡, 回到大世界后返回 True
-        self.wait_until(self.wait_login, time_out=CLOUD_RELOGIN_TIMEOUT, raise_if_not_found=True,
-                        settle_time=1)
-        return True
 
     def wait_login(self):
         self.login_screen_visible = False
@@ -890,30 +935,42 @@ class BaseWWTask(BaseTask):
                     self.log_info(self.tr('Click Start Game! {start}').format(start=start))
                     return False
             lower_box = _lower_connect_boundary(self)
+            has_phone_login = bool(self.find_boxes(texts, boundary=login_box, match=re.compile(r'\+86')))
             if switch_login := self.find_one(Labels.switch_account, vertical_variance=0.1, threshold=0.7):
-                if boxes := self.find_boxes(texts, boundary=lower_box):
-                    connect_matches = self.find_boxes(boxes, match=CONNECT_TEXT)
-                    self.login_screen_visible = bool(connect_matches)
-                    # The side template may also match a HUD icon. Never click unrelated lower text.
-                    if not self.login_screen_visible:
+                boxes = self.find_boxes(texts, boundary=lower_box)
+                connect_matches = self.find_boxes(boxes, match=CONNECT_TEXT) if boxes else None
+                static_start_screen = _has_start_screen_markers(self, texts, lower_box)
+                if connect_matches or static_start_screen:
+                    if has_phone_login:
                         return False
-                    self.log_info(self.tr('wait_login {switch_login} {boxes}').format(switch_login=switch_login, boxes=boxes))
-                    if getattr(self, 'out_of_ratio', lambda: False)():
-                        self.click(connect_matches[0], after_sleep=3)
-                    else:
-                        self.click_relative(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
+                    self.login_screen_visible = True
+                    self.log_info(
+                        self.tr('wait_login {switch_login} {boxes}').format(
+                            switch_login=switch_login,
+                            boxes=connect_matches or boxes,
+                        )
+                    )
+                    self.click_relative(0.5, 0.5, after_sleep=3)
                     return False
-            if sys.platform == 'darwin':
-                if connect_boxes := self.find_boxes(
-                    texts,
-                    boundary=lower_box,
-                    match=[CONNECT_TEXT, MACOS_START_SCREEN_TEXT],
-                ):
-                    if not self.find_boxes(texts, boundary=login_box, match="+86"):
-                        self.login_screen_visible = True
-                        self.log_info(f'wait_login macos connect fallback {connect_boxes}')
-                        self.click(connect_boxes[0], after_sleep=3)
-                        return False
+                # The side template may also match a HUD icon. Never click unrelated lower text.
+                self.login_screen_visible = False
+                return False
+            if not has_phone_login:
+                if connect_boxes := self.find_boxes(texts, boundary=lower_box, match=CONNECT_TEXT):
+                    self.login_screen_visible = True
+                    self.log_info(f'wait_login start screen connect prompt {connect_boxes}')
+                    self.click_relative(0.5, 0.5, after_sleep=3)
+                    return False
+                if start_boxes := self.find_boxes(texts, boundary=lower_box, match=MACOS_START_SCREEN_TEXT):
+                    self.login_screen_visible = True
+                    self.log_info(f'wait_login start screen button {start_boxes}')
+                    self.click(start_boxes[0], after_sleep=3)
+                    return False
+                if _has_start_screen_markers(self, texts, lower_box):
+                    self.login_screen_visible = True
+                    self.log_info('wait_login start screen detected via build/status markers')
+                    self.click_relative(0.5, 0.5, after_sleep=3)
+                    return False
 
     def in_team_and_world(self):
         return self.in_team()[
@@ -1106,7 +1163,7 @@ class BaseWWTask(BaseTask):
                     return override
             except Exception:
                 pass
-        if '鸣潮' in self.hwnd_title or self.is_browser():
+        if '鸣潮' in self.hwnd_title:
             return 'zh_CN'
         elif 'Wuthering' in self.hwnd_title:
             return 'en_US'
@@ -1258,7 +1315,7 @@ class BaseWWTask(BaseTask):
             )
             skip_dialog_check = self.find_one(
                 'skip_dialog_check',
-                box=self.box_of_screen(0.35, 0.45, 0.55, 0.65),
+                box=self.box_of_screen(0.35, 0.45, 0.55, 0.65, hcenter=True, vcenter=True),
                 template=wide_check_template,
             )
         if not skip_dialog_check:
@@ -1318,7 +1375,21 @@ class BaseWWTask(BaseTask):
         return bar.y / self.height
 
     def _book_proceed_buttons(self, frame=None):
-        buttons = self.find_feature('boss_proceed', box=self.box_of_screen(0.9113, 0.229, 0.9613, 0.861),
+        executor = getattr(self, '_executor', None)
+        method = getattr(executor, 'method', None) if executor is not None else None
+        if method is not None and getattr(self, 'out_of_ratio', lambda: False)():
+            w = frame.shape[1] if frame is not None else getattr(self, 'width', 0)
+            h = frame.shape[0] if frame is not None else getattr(self, 'height', 0)
+            search_box = Box(
+                int(w * 0.9113),
+                int(h * 0.18),
+                int(w * 0.05),
+                int(h * 0.74),
+                name='boss_proceed_area',
+            )
+        else:
+            search_box = self.box_of_screen(0.9113, 0.229, 0.9613, 0.861)
+        buttons = self.find_feature('boss_proceed', box=search_box,
                                     threshold=0.8, frame=frame)
         return sorted(buttons, key=lambda button: button.y)
 

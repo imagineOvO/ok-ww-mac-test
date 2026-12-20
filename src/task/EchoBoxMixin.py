@@ -1,7 +1,6 @@
 import re
 
-from ok import Box, PostMessageInteraction, TaskDisabledException
-from ok.device.interaction_methods.pynput import PynputInteraction
+from ok import Box, TaskDisabledException
 
 
 class EchoBoxResultUncertain(RuntimeError):
@@ -114,27 +113,16 @@ class EchoBoxMixin:
         return True
 
     def _echo_box_scroll_sidebar(self, x, y):
-        """按住后台分类栏使其接收滚动；普通滚轮会落到真实指针所在的说明区。"""
+        """Scroll the category sidebar while keeping the game window focused."""
         self._echo_box_check_scroll_focus()
         self.move(x, y)
         self.sleep(0.2)
-        interaction = self.executor.interaction
-        if isinstance(interaction, PostMessageInteraction):
-            try:
-                interaction.mouse_down(x, y)
-                self.sleep(0.2)
-                self.scroll(x, y, -4)
-                self.sleep(0.3)
-            finally:
-                # 直接释放库的后台按键，确保用户停止或异常时也不会留下按住状态。
-                interaction.mouse_up()
-        else:
-            self._echo_box_check_scroll_focus()
-            self.scroll(x, y, -1)
+        self._echo_box_check_scroll_focus()
+        self.scroll(x, y, -1)
 
     def _echo_box_check_scroll_focus(self):
         interaction = self.executor.interaction
-        if isinstance(interaction, PynputInteraction) and not interaction.clickable():
+        if hasattr(interaction, 'clickable') and not interaction.clickable():
             raise RuntimeError(self.tr('Keep the game in the foreground while scrolling the Bag categories.'))
 
     def is_special_inventory(self):

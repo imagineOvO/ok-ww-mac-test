@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -6,59 +5,41 @@ from unittest.mock import patch
 import config
 
 
-class TestCalculatePcExePath(unittest.TestCase):
+class TestMacOSConfig(unittest.TestCase):
 
-    def test_none_path_uses_most_recently_run_executable(self):
-        expected = r"C:\Games\Wuthering Waves.exe"
-
-        with patch.object(config, "_find_most_recently_run_pc_exe", return_value=expected) as find:
-            with patch.object(config, "_find_pc_exe_from_registry") as find_registry:
-                result = config.calculate_pc_exe_path(None)
-
-        find.assert_called_once_with()
-        find_registry.assert_not_called()
+    def test_calculate_pc_exe_path_delegates_to_macos_app_lookup(self):
+        expected = "/Applications/WutheringWaves.app"
+        with patch.object(config, "_find_macos_game_app", return_value=expected) as find:
+            result = config.calculate_pc_exe_path(None)
+        find.assert_called_once_with(None)
         self.assertEqual(expected, result)
 
-    def test_none_path_falls_back_to_registry_lookup(self):
-        expected = r"C:\Games\Wuthering Waves.exe"
+    def test_calculate_pc_exe_path_returns_none_when_not_found(self):
+        with patch.object(config, "_find_macos_game_app", return_value=None):
+            self.assertIsNone(config.calculate_pc_exe_path(None))
 
-        with patch.object(config, "_find_most_recently_run_pc_exe", return_value=None):
-            with patch.object(config, "_find_pc_exe_from_registry", return_value=expected) as find:
-                result = config.calculate_pc_exe_path(None)
+    def test_calculate_pc_exe_path_resolves_app_bundle_from_running_binary(self):
+        expected_app = Path('/Applications/WutheringWaves.app')
+        if not expected_app.exists():
+            self.skipTest('/Applications/WutheringWaves.app is not installed on this host')
+        inner = expected_app / 'Contents' / 'MacOS' / 'Client-Mac-Shipping'
+        self.assertEqual(str(expected_app), config.calculate_pc_exe_path(str(inner)))
 
-        find.assert_called_once_with()
-        self.assertEqual(expected, result)
-
-    def test_none_path_returns_none_when_no_installation_is_found(self):
-        with patch.object(config, "_find_most_recently_run_pc_exe", return_value=None):
-            with patch.object(config, "_find_pc_exe_from_registry", return_value=None):
-                with patch.object(config, "_find_macos_game_app", return_value=None):
-                    result = config.calculate_pc_exe_path(None)
-
-        self.assertIsNone(result)
-
-    def test_running_path_still_derives_game_executable(self):
-        running_path = (
-            r"C:\Games\Wuthering Waves Game\Client\Binaries"
-            r"\Win64\Client-Win64-Shipping.exe"
-        )
-
-        result = config.calculate_pc_exe_path(running_path)
-
-        self.assertEqual(r"C:\Games\Wuthering Waves Game\Wuthering Waves.exe", result)
-
-    def test_registered_launcher_path_finds_sibling_game_folder(self):
-        with tempfile.TemporaryDirectory() as temp:
-            install_root = Path(temp)
-            launcher = install_root / "Wuthering Waves bilibili" / "launcher.exe"
-            game_exe = install_root / "Wuthering Waves Game" / "Wuthering Waves.exe"
-            launcher.parent.mkdir()
-            game_exe.parent.mkdir()
-            game_exe.touch()
-
-            result = config._find_pc_exe_near_registered_path(str(launcher))
-
-        self.assertEqual(str(game_exe), result)
+    def test_config_contains_only_macos_backends_and_no_windows_or_cloud_entries(self):
+        cfg = config.config
+        self.assertEqual(cfg['windows']['capture_method'], ['SCK', 'CGWindow'])
+        self.assertEqual(cfg['windows']['interaction'], ['Quartz'])
+        self.assertFalse(cfg['windows']['check_auto_hdr'])
+        self.assertFalse(cfg['windows']['check_night_light'])
+        self.assertEqual(cfg['ocr']['params'], {'use_openvino': False, 'use_npu': False})
+        self.assertNotIn('browser', cfg)
+        self.assertNotIn('child_session', cfg)
+        self.assertNotIn('update_pyappify', cfg)
+        trigger_classes = [entry[1] for entry in cfg['trigger_tasks']]
+        self.assertNotIn('MouseResetTask', trigger_classes)
+        global_names = [opt.name for opt in cfg['global_configs']]
+        self.assertIn('macOS Config', global_names)
+        self.assertNotIn('Cloud Game', global_names)
 
 
 if __name__ == "__main__":

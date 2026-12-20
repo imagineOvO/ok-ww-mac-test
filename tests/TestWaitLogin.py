@@ -139,11 +139,11 @@ class TestWaitLogin(unittest.TestCase):
                 self.assertFalse(task.logged_in)
 
     def test_connect_screen_retries_without_pressing_escape(self):
-        for prompt in ('点击连接', '點擊連線', '點擊連接', 'Click to Connect'):
+        for prompt in ('点击连接', '點擊連線', '點擊連接', '点击联线', '點擊聯線', '点击联接', '点击萤幕', 'Click to Connect'):
             with self.subTest(prompt=prompt):
                 task = self.switch_screen(prompt)
                 self.assertFalse(BaseWWTask.is_main(task))
-                task.click_relative.assert_called_once_with(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
+                task.click_relative.assert_called_once_with(0.5, 0.5, after_sleep=3)
                 task.back.assert_not_called()
 
     def test_login_timeout_only_queues_exit_for_exit_after_task(self):

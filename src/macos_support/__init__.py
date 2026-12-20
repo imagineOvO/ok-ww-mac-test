@@ -115,6 +115,9 @@ class _MacUser32Shim:
         return 4
 
 
+# NOTE: ok-script 3.0.27's RunBar (F9-F12) and DiagnosisPage import `ctypes.windll`
+# at module load time. This tiny adapter backs those hotkey hooks with native Cocoa
+# NSEvent monitors so ok-script works on macOS without modifying site-packages.
 class _MacWinDllShim:
     def __init__(self):
         self.user32 = _MacUser32Shim()
@@ -144,8 +147,6 @@ def _resolve_mac_app_bundle(game_cmd: str):
 def _patch_process_helpers():
     import ok.util.process as ok_process
     import ok.core.start_controller as ok_start_controller
-    import ok.device.DeviceManager as ok_device_manager
-    import ok.device.interaction_methods.pynput as ok_pynput
 
     orig_execute = ok_process.execute
     orig_kill_exe = ok_process.kill_exe
@@ -182,12 +183,12 @@ def _patch_process_helpers():
 
     ok_process.is_admin = mac_is_admin
     ok_start_controller.is_admin = mac_is_admin
-    ok_pynput.is_admin = mac_is_admin
 
     ok_process.execute = mac_execute
     ok_start_controller.execute = mac_execute
 
     ok_process.kill_exe = mac_kill_exe
+    import ok.device.DeviceManager as ok_device_manager
     ok_device_manager.kill_exe = mac_kill_exe
 
 
@@ -225,15 +226,14 @@ def _patch_window_and_capture():
 
 def _patch_device_manager():
     import ok.device.DeviceManager as ok_device_manager
-    from ok.device.interaction_methods.pynput import PynputInteraction
     from src.macos_support.interaction import QuartzInteraction
-
-    PynputInteraction.keep_on_top = True
 
     DM = ok_device_manager.DeviceManager
     orig_init = DM.__init__
-    orig_set_interaction = DM.set_interaction
     orig_update_pc_device = DM.update_pc_device
+
+    def _disabled_adb(_self):
+        raise RuntimeError('ADB is disabled on macOS')
 
     def mac_dm_init(self, app_config, exit_event=None, global_config=None):
         prev_flag = ok_device_manager.IS_WINDOWS
@@ -242,18 +242,42 @@ def _patch_device_manager():
             orig_init(self, app_config, exit_event=exit_event, global_config=global_config)
         finally:
             ok_device_manager.IS_WINDOWS = prev_flag
-        if getattr(self, 'win_interaction_class', None) in ('Quartz', None):
-            self.win_interaction_class = QuartzInteraction
+
+        # Disable all non-macOS device backends (ADB, emulators, browser/cloud, child session).
+        self.adb_capture_config = None
+        self.browser_config = None
+        self.child_session_config = None
+        self.in_child_session = False
+        if getattr(self, 'handler', None) is not None:
+            self.handler.name = 'RefreshMacOS'
+            if getattr(self.handler, 'thread', None) is not None:
+                self.handler.thread.name = 'RefreshMacOS'
+
+        self.win_interaction_class = QuartzInteraction
+        configured_captures = (self.windows_capture_config or {}).get('capture_method') or ['SCK', 'CGWindow']
+        if isinstance(configured_captures, str):
+            configured_captures = [configured_captures]
+        if self.config.get('capture') not in configured_captures:
+            self.config['capture'] = configured_captures[0]
+        if self.config.get('interaction') != 'Quartz':
+            self.config['interaction'] = 'Quartz'
+
+    def mac_available_capture_methods(self, device=None):
+        configured = (self.windows_capture_config or {}).get('capture_method') or ['SCK', 'CGWindow']
+        methods = configured if isinstance(configured, list) else [configured]
+        return [ok_device_manager.method_name(item) for item in methods if item]
+
+    def mac_available_interaction_methods(self, device=None):
+        return ['Quartz']
 
     def mac_set_interaction(self, interaction):
         interaction_name = interaction.__name__ if isinstance(interaction, type) else interaction
-        if interaction_name == 'Quartz':
-            if self._active_interaction() != 'Quartz':
-                self.config['interaction'] = 'Quartz'
-                self.win_interaction_class = QuartzInteraction
-                self.start()
-            return
-        return orig_set_interaction(self, interaction)
+        if interaction_name != 'Quartz':
+            logger.info(f'Ignoring non-macOS interaction {interaction_name!r}; using Quartz')
+        if self._active_interaction() != 'Quartz' or self.win_interaction_class is not QuartzInteraction:
+            self.config['interaction'] = 'Quartz'
+            self.win_interaction_class = QuartzInteraction
+            self.start()
 
     def mac_update_pc_device(self):
         imei = orig_update_pc_device(self)
@@ -262,6 +286,14 @@ def _patch_device_manager():
         return imei
 
     DM.__init__ = mac_dm_init
+    DM.adb = property(_disabled_adb)
+    DM.refresh_emulators = lambda self, current=False: None
+    DM.refresh_phones = lambda self, current=False: None
+    DM.update_browser_device = lambda self: None
+    DM.adb_connect = lambda self, addr, try_connect=True: None
+    DM.try_kill_adb = lambda self, e=None: None
+    DM.available_capture_methods = mac_available_capture_methods
+    DM.available_interaction_methods = mac_available_interaction_methods
     DM.set_interaction = mac_set_interaction
     DM.update_pc_device = mac_update_pc_device
 
@@ -274,7 +306,6 @@ def _patch_start_controller():
     SC = ok_sc.StartController
     orig_check_device_error = SC.check_device_error
     orig_start_device = SC.start_device
-    orig_launch_arguments = SC._launch_arguments
 
     def mac_check_device_error(self):
         device = og.device_manager.get_preferred_device() if getattr(og, 'device_manager', None) else None
@@ -291,40 +322,249 @@ def _patch_start_controller():
                 return False
         return orig_start_device(self, initial_refresh_done=initial_refresh_done)
 
-    def mac_launch_arguments(self, device):
-        if device and device.get('device') == 'windows':
-            launch_arguments = (self.config.get('windows') or {}).get('launch_arguments')
-            if callable(launch_arguments):
-                val = launch_arguments()
-                return val or ''
-            return launch_arguments or ''
-        return orig_launch_arguments(self, device)
-
     SC.check_device_error = mac_check_device_error
     SC.start_device = mac_start_device
-    SC._launch_arguments = mac_launch_arguments
+    SC._launch_arguments = lambda self, device: ''
+    SC.check_auto_hdr = lambda self: None
+    SC._start_gpu_driver_post_processing_check = lambda self: None
+    SC.check_gpu_driver_post_processing = lambda self: None
+    SC.resize_to_requested_size = lambda self: None
 
 
-def _patch_qt_main_window():
-    import ok.ui.qt.MainWindow as ok_mw
-    from ok.ui.qt.kit import KitWindow
+def _patch_resolution_check():
+    import time
+    import ok.core.start_controller as ok_sc
+    import ok.task.TaskExecutor as ok_te
+    from ok import og
+    from ok.core.events import communicate
+    from ok.core.notifications import alert_error, alert_info
+    from ok.device.capture import BaseWindowsCaptureMethod
+    from src.macos_support.aspect_ratio import (
+        get_configured_aspect_ratio,
+        is_supported_macos_resolution,
+    )
 
-    MW = ok_mw.MainWindow
-    orig_init = MW.__init__
+    TE = ok_te.TaskExecutor
+    SC = ok_sc.StartController
 
-    def mac_mw_init(self, *args, **kwargs):
-        orig_init(self, *args, **kwargs)
-        ensure_cocoa_hotkey_monitor()
+    def mac_check_frame_and_resolution(self, supported_ratio, min_size, time_out=8.0, frame=None):
+        if supported_ratio is None or min_size is None:
+            return True, '0x0'
+        logger.info('start check_frame_and_resolution (macOS)')
+        self.device_manager.update_resolution_for_hwnd()
+        start = time.time()
+        while frame is None and (time.time() - start) < time_out:
+            frame = self.method.get_frame()
+            time.sleep(0.1)
+        if frame is None:
+            logger.error(f'check_frame_and_resolution failed can not get frame after {time_out} {time.time() - start}')
+            return False, '0x0'
+        height, width = frame.shape[:2]
+        configured = get_configured_aspect_ratio(getattr(og, 'global_config', None))
+        support, expected_label = is_supported_macos_resolution(
+            width, height, configured=configured, min_size=min_size
+        )
+        if not support:
+            logger.error(f'resolution error {width}x{height} expected={expected_label} (setting={configured})')
+            communicate.screenshot.emit(frame, "resolution_error", False, None)
+        return support, f"{width}x{height}"
 
-    def mac_native_event(self, event_type, message):
-        return KitWindow.nativeEvent(self, event_type, message)
+    def mac_check_resolution(self, frame=None):
+        error = None
+        supported_resolution = self.config.get('supported_resolution', {})
+        supported_ratio = supported_resolution.get('ratio')
+        min_size = supported_resolution.get('min_size')
+        resize_to = supported_resolution.get('resize_to')
+        force_ratio = supported_resolution.get('force_ratio')
+        capture_method = og.device_manager.capture_method
+        is_windows_capture = isinstance(capture_method, BaseWindowsCaptureMethod)
+        auto_resize_enabled = (
+            not is_windows_capture
+            or og.global_config.get_config('Basic Options').get('Auto Resize Game Window', True)
+        )
+        supported, resolution = og.executor.check_frame_and_resolution(supported_ratio, min_size, frame=frame)
+        if not supported:
+            resize_success = False
+            if resize_to and is_windows_capture and auto_resize_enabled:
+                if chosen := self.configured_resize_size():
+                    resize_to = [chosen] + [size for size in resize_to if tuple(size) != chosen]
+                resize_success = capture_method.hwnd_window.try_resize_to(resize_to)
+            if not resize_success:
+                configured = get_configured_aspect_ratio(getattr(og, 'global_config', None))
+                _, expected_label = is_supported_macos_resolution(0, 0, configured=configured, min_size=min_size)
+                error = self.tr(
+                    'Resolution {resolution} check failed, some tasks might not work correctly!'
+                ).format(resolution=resolution)
+                if expected_label:
+                    error += self.tr(', the supported ratio is {supported_ratio}').format(
+                        supported_ratio=expected_label
+                    )
+                if min_size:
+                    error += self.tr(', the supported min resolution is {min_size}').format(
+                        min_size=f'{min_size[0]}x{min_size[1]}'
+                    )
+        if error:
+            from src.macos_support.notifications import TASK_RUN_TRACKER
+            TASK_RUN_TRACKER.record_prestart_caution(error)
+        if error and not auto_resize_enabled:
+            logger.info(f'check_resolution: {error}')
+            alert_info(error)
+            return None
+        if force_ratio:
+            return error
+        elif error:
+            alert_error(error, tray=True)
 
-    def mac_system_accent(self, color_type_name='Accent'):
-        return None
+    TE.check_frame_and_resolution = mac_check_frame_and_resolution
+    SC.check_resolution = mac_check_resolution
 
-    MW.__init__ = mac_mw_init
-    MW.nativeEvent = mac_native_event
-    MW._system_accent = mac_system_accent
+
+_TASK_DONE_CONNECTED = False
+
+
+def _patch_notifications_and_task_completion():
+    global _TASK_DONE_CONNECTED
+    import ok.notification.manager as ok_nm
+    import ok.task.TaskExecutor as ok_te
+    import ok.task.task as ok_task
+    from ok.core.events import communicate
+    from src.macos_support.notifications import (
+        MacOSSystemNotifier,
+        TASK_RUN_TRACKER,
+        is_caution_info_message,
+    )
+
+    NM = ok_nm.NotificationManager
+    orig_nm_init = NM.__init__
+
+    def mac_nm_init(self, *args, **kwargs):
+        orig_nm_init(self, *args, **kwargs)
+        if not isinstance(getattr(self, 'system_notifier', None), MacOSSystemNotifier):
+            self.system_notifier = MacOSSystemNotifier(
+                app_name=self.app_name,
+                fallback_notifier=getattr(self, 'system_notifier', None),
+            )
+
+    NM.__init__ = mac_nm_init
+
+    BT = ok_task.BaseTask
+    orig_log_warning = BT.log_warning
+    orig_log_error = BT.log_error
+    orig_log_info = BT.log_info
+
+    def mac_log_warning(self, message, *args, **kwargs):
+        try:
+            TASK_RUN_TRACKER.record_caution(str(message))
+        except Exception:
+            pass
+        return orig_log_warning(self, message, *args, **kwargs)
+
+    def mac_log_error(self, message, exception=None, *args, **kwargs):
+        try:
+            text = str(message)
+            if exception is not None:
+                exc_detail = str(exception.args[0]) if getattr(exception, 'args', None) else str(exception)
+                if exc_detail and exc_detail not in text:
+                    text = f'{text}: {exc_detail}'
+            TASK_RUN_TRACKER.record_caution(text)
+        except Exception:
+            pass
+        return orig_log_error(self, message, exception=exception, *args, **kwargs)
+
+    def mac_log_info(self, message, *args, **kwargs):
+        try:
+            msg = str(message)
+            if is_caution_info_message(msg):
+                TASK_RUN_TRACKER.record_caution(msg)
+        except Exception:
+            pass
+        return orig_log_info(self, message, *args, **kwargs)
+
+    BT.log_warning = mac_log_warning
+    BT.log_error = mac_log_error
+    BT.log_info = mac_log_info
+
+    TE = ok_te.TaskExecutor
+    orig_prepare = TE._prepare_task_for_run
+    orig_finish = TE._finish_task
+
+    def mac_prepare_task_for_run(self, is_trigger_task):
+        if not is_trigger_task and self.current_task is not None:
+            TASK_RUN_TRACKER.begin(self.current_task)
+        return orig_prepare(self, is_trigger_task)
+
+    def mac_finish_task(self, task, is_trigger_task):
+        if not is_trigger_task:
+            TASK_RUN_TRACKER.archive_if_active(task)
+        return orig_finish(self, task, is_trigger_task)
+
+    TE._prepare_task_for_run = mac_prepare_task_for_run
+    TE._finish_task = mac_finish_task
+
+    if not _TASK_DONE_CONNECTED:
+        def _on_task_done(task):
+            finished, caution = TASK_RUN_TRACKER.finish_normal(task)
+            f_title, f_body, _f_tone = finished
+            logger.info(f'Task finished notification: {f_title} | {f_body.replace(chr(10), " / ")}')
+            communicate.notification.emit(f_body, f_title, False, True, None, None, None)
+            if caution is not None:
+                c_title, c_body, _c_tone = caution
+                logger.info(f'Task caution notification: {c_title} | {c_body.replace(chr(10), " / ")}')
+                communicate.notification.emit(c_body, c_title, False, True, None, None, None)
+
+        communicate.task_done.connect(_on_task_done)
+        _TASK_DONE_CONNECTED = True
+
+    try:
+        import ok as ok_pkg
+        from src.macos_support.notifications import enrich_disrupted_notification
+        if hasattr(ok_pkg, 'HeadlessApp'):
+            HA = ok_pkg.HeadlessApp
+            orig_ha_notify = HA.show_notification
+
+            def mac_ha_notify(self, message, title=None, error=False, tray=False,
+                              _show_tab=None, params=None, images=None):
+                translated_message = self.tr(message)
+                if params:
+                    try:
+                        translated_message = translated_message.format(**params)
+                    except Exception:
+                        pass
+                translated_title = self.tr(title) if title else ''
+                enriched = enrich_disrupted_notification(
+                    message, title, error,
+                    translated_message=translated_message,
+                    translated_title=translated_title,
+                )
+                if enriched is not None:
+                    e_title, e_body, e_tone = enriched
+                    if self.notification_manager is not None:
+                        self.notification_manager.notify_system(
+                            e_title, e_body, error=(error or e_tone in ('warning', 'danger')), tray=True,
+                        )
+                        self.notification_manager.submit(e_title, e_body, images)
+                    return
+                pending_tone = TASK_RUN_TRACKER.pop_toast_tone(title or '', message or '')
+                if pending_tone is None and (translated_title != (title or '') or translated_message != (message or '')):
+                    pending_tone = TASK_RUN_TRACKER.pop_toast_tone(translated_title, translated_message)
+                if pending_tone in ('success', 'warning', 'danger'):
+                    if self.notification_manager is not None:
+                        self.notification_manager.notify_system(
+                            translated_title,
+                            translated_message,
+                            error=(error or pending_tone in ('warning', 'danger')),
+                            tray=tray,
+                        )
+                        self.notification_manager.submit(translated_title, translated_message, images)
+                    return
+                return orig_ha_notify(
+                    self, message, title=title, error=error, tray=tray,
+                    _show_tab=_show_tab, params=params, images=images,
+                )
+
+            HA.show_notification = mac_ha_notify
+    except Exception as error:
+        logger.debug(f'Skipped HeadlessApp notification patch: {error}')
 
 
 def _patch_screenshot_fonts():
@@ -364,12 +604,13 @@ def _patch_windows_schedule():
 
 
 def install_macos_support(config=None):
-    """Wire macOS capture, window tracking, input, and Qt guards into ok-script."""
+    """Wire macOS capture, window tracking, input, and Qt UI patches into ok-script."""
     global _INSTALLED
     if sys.platform != 'darwin' or _INSTALLED:
         return
     _INSTALLED = True
 
+    os.environ.setdefault('OK_DISABLE_PYAPPIFY', '1')
     _install_windll_shim()
     _patch_screenshot_fonts()
     _patch_windows_schedule()
@@ -377,5 +618,8 @@ def install_macos_support(config=None):
     _patch_window_and_capture()
     _patch_device_manager()
     _patch_start_controller()
-    _patch_qt_main_window()
+    _patch_resolution_check()
+    _patch_notifications_and_task_completion()
+    from src.macos_support.qt_ui import install_macos_qt_ui_patches
+    install_macos_qt_ui_patches()
     logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction)')

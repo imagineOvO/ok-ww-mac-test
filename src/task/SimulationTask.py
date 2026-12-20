@@ -16,7 +16,6 @@ class SimulationTask(DomainTask):
         self.group_name = 'Daily Activities'
         self.group_icon = task_icon('category-daily')
         self.description = 'Farms the selected Simulation Challenge. Must be able to teleport (F2).'
-        self.support_schedule_task = True
         self.default_config = {
             'Material Selection': 'Shell Credit',
         }

@@ -96,11 +96,16 @@ def _crop_frame_for_window(frame: np.ndarray, hwnd_window) -> np.ndarray:
         return _crop_title_bar(frame, ratio)
     if hwnd_window is not None and not getattr(hwnd_window, 'is_fullscreen', False):
         scaling = float(getattr(hwnd_window, 'scaling', 1.0) or 1.0)
-        crop_px = detect_title_bar_px(frame, scaling)
+        win_w = float(getattr(hwnd_window, 'window_width', 0.0) or 0.0)
+        if win_w > 0.0 and frame.shape[1] > 0:
+            effective_scale = float(frame.shape[1]) / win_w
+        else:
+            effective_scale = scaling
+        crop_px = detect_title_bar_px(frame, effective_scale)
         if 0 < crop_px < frame.shape[0] - 10:
             report_pt = getattr(hwnd_window, 'report_title_bar_pt', None)
-            if callable(report_pt):
-                report_pt(crop_px / scaling)
+            if callable(report_pt) and effective_scale > 0.0:
+                report_pt(crop_px / effective_scale)
             return np.ascontiguousarray(frame[crop_px:])
     return frame
 
@@ -264,7 +269,8 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
         raw_w = int(round(rect.size.width * scaling))
         raw_h = int(round(rect.size.height * scaling))
         if raw_w <= 0 or raw_h <= 0:
-            return 1280, 720
+            from src.macos_support.aspect_ratio import get_configured_aspect_ratio
+            return (1280, 720) if get_configured_aspect_ratio() == '16:9' else (1280, 800)
         if raw_w > MAX_CAPTURE_WIDTH:
             ratio = float(MAX_CAPTURE_WIDTH) / float(raw_w)
             return MAX_CAPTURE_WIDTH, max(1, int(round(raw_h * ratio)))

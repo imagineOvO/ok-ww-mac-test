@@ -10,7 +10,6 @@ import numpy as np
 import Quartz
 
 import config
-from src import game_launcher
 from src.OnnxYolo8Detect import OnnxYolo8Detect
 from src.macos_support.capture import (
     MacSCKCaptureMethod,
@@ -45,20 +44,6 @@ class TestMacOSSupport(unittest.TestCase):
             self.skipTest('/Applications/WutheringWaves.app is not installed on this host')
         found = config.calculate_pc_exe_path(None)
         self.assertEqual(str(expected_app), found)
-
-    def test_game_launcher_skips_windows_alert_for_macos_bundle(self):
-        device_manager = Mock()
-        device_manager.get_preferred_device.return_value = {
-            'device': 'windows',
-            'is_macos': True,
-            'exe': ['Client-Mac-Shipping', 'WutheringWaves'],
-        }
-        device_manager.get_exe_path.return_value = '/Applications/WutheringWaves.app'
-        with patch.object(game_launcher, 'og', Mock(device_manager=device_manager)), \
-                patch.object(game_launcher, 'alert_error') as alert:
-            args = game_launcher.get_game_launch_arguments()
-        self.assertEqual('', args)
-        alert.assert_not_called()
 
     def test_compute_client_geometry_and_retina_get_abs_cords(self):
         client_x, client_y, client_w, client_h, title_bar_pt = compute_client_geometry(100, 50, 1280, 748)
@@ -434,6 +419,7 @@ class TestMacOSSupport(unittest.TestCase):
             log_debug=lambda *args, **kwargs: None,
             tr=lambda msg: msg,
             click=Mock(),
+            click_relative=Mock(),
         )
         task.out_of_ratio = lambda: False
         task.box_of_screen = BaseWWTask.box_of_screen.__get__(task)
@@ -442,7 +428,8 @@ class TestMacOSSupport(unittest.TestCase):
         result = BaseWWTask.wait_login(task)
         self.assertFalse(result)
         self.assertTrue(task.login_screen_visible)
-        task.click.assert_called_once_with(connect_box, after_sleep=3)
+        task.click_relative.assert_called_once_with(0.5, 0.5, after_sleep=3)
+        task.click.assert_not_called()
 
     def test_open_boss_book_uses_ocr_to_click_wuyin_not_canxiang(self):
         from types import SimpleNamespace
@@ -497,10 +484,19 @@ class TestMacOSSupport(unittest.TestCase):
 
     def test_macos_wait_login_clicks_simplified_opencc_and_bottom_start_on_16_10(self):
         from types import SimpleNamespace
+        from opencc import OpenCC
         from ok import Box
         from src.task.BaseWWTask import BaseWWTask
 
-        for label in ('点击连线', '点击进入', '进入游戏'):
+        opencc_connect = OpenCC('t2s').convert(OpenCC('jp2t').convert('點擊連線'))
+        self.assertEqual('点击联线', opencc_connect)
+
+        for label, expect_button_click in (
+            (opencc_connect, False),
+            ('点击连线', False),
+            ('点击进入', False),
+            ('进入游戏', True),
+        ):
             with self.subTest(label=label):
                 target_box = Box(1160, 1510, 240, 44, name=label)
                 task = SimpleNamespace(
@@ -535,7 +531,77 @@ class TestMacOSSupport(unittest.TestCase):
                 result = BaseWWTask.wait_login(task)
                 self.assertFalse(result)
                 self.assertTrue(task.login_screen_visible)
-                task.click.assert_called_once_with(target_box, after_sleep=3)
+                if expect_button_click:
+                    task.click.assert_called_once_with(target_box, after_sleep=3)
+                    task.click_relative.assert_not_called()
+                else:
+                    task.click_relative.assert_called_once_with(0.5, 0.5, after_sleep=3)
+                    task.click.assert_not_called()
+
+    def test_macos_wait_login_detects_faded_start_screen_via_static_markers(self):
+        from types import SimpleNamespace
+        from ok import Box
+        from src.task.BaseWWTask import BaseWWTask
+
+        def make_task(ocr_boxes, switch_account_hit=None):
+            task = SimpleNamespace(
+                logged_in=False,
+                debug=False,
+                login_screen_visible=False,
+                width=2560,
+                height=1607,
+                screen_width=2560,
+                screen_height=1607,
+                executor=SimpleNamespace(
+                    method=SimpleNamespace(width=2560, height=1607),
+                    device_manager=SimpleNamespace(supported_ratio=16 / 9),
+                ),
+                in_team_and_world=lambda: False,
+                handle_monthly_card=lambda: False,
+                find_one=lambda name, **kwargs: switch_account_hit if name == 'switch_account' else None,
+                get_box_by_name=lambda _name: Box(1800, 1300, 760, 307, name=_name),
+                ocr=lambda log=False: list(ocr_boxes),
+                sleep=lambda _t: None,
+                log_info=lambda *args, **kwargs: None,
+                log_debug=lambda *args, **kwargs: None,
+                tr=lambda msg: msg,
+                click=Mock(),
+                click_relative=Mock(),
+            )
+            task.out_of_ratio = lambda: True
+            task.box_of_screen_scaled = BaseWWTask.box_of_screen_scaled.__get__(task)
+            task.box_of_screen = BaseWWTask.box_of_screen.__get__(task)
+            task.find_boxes = BaseWWTask.find_boxes.__get__(task)
+            return task
+
+        markers = [
+            Box(1613, 116, 835, 35, name='OS_Mac_Product_3.8.0_9278539_3.8.17_9847674*'),
+            Box(1235, 1255, 88, 48, name='Asia'),
+            Box(2397, 1565, 160, 34, name='登入状态:0'),
+        ]
+        # Without switch_account match
+        task = make_task(markers, switch_account_hit=None)
+        self.assertFalse(BaseWWTask.wait_login(task))
+        self.assertTrue(task.login_screen_visible)
+        task.click_relative.assert_called_once_with(0.5, 0.5, after_sleep=3)
+
+        # With switch_account match
+        task_sw = make_task(markers, switch_account_hit=Box(2395, 741, 57, 56, name='switch_account'))
+        self.assertFalse(BaseWWTask.wait_login(task_sw))
+        self.assertTrue(task_sw.login_screen_visible)
+        task_sw.click_relative.assert_called_once_with(0.5, 0.5, after_sleep=3)
+
+        # Phone login (+86) must never be clicked
+        task_phone = make_task(markers + [Box(1100, 800, 200, 40, name='+86 手机号')])
+        self.assertFalse(BaseWWTask.wait_login(task_phone))
+        self.assertFalse(task_phone.login_screen_visible)
+        task_phone.click_relative.assert_not_called()
+
+        # Unrelated text must not trigger click
+        task_other = make_task([Box(1235, 1255, 88, 48, name='side ui')])
+        self.assertFalse(BaseWWTask.wait_login(task_other))
+        self.assertFalse(task_other.login_screen_visible)
+        task_other.click_relative.assert_not_called()
 
     def test_macos_wait_login_ignores_upper_connect_and_unrelated_lower_text(self):
         from types import SimpleNamespace
@@ -578,6 +644,867 @@ class TestMacOSSupport(unittest.TestCase):
                 self.assertFalse(task.login_screen_visible)
                 task.click.assert_not_called()
                 task.click_relative.assert_not_called()
+
+    def test_macos_qt_fusion_style_and_multiselection_no_overlap_or_clipping(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication, QCheckBox, QRadioButton, QVBoxLayout, QWidget, QWidgetItem
+        from ok.ui.qt.tasks.config_editors import MultiSelectionEditor
+
+        app = QApplication.instance() or QApplication([])
+        app.setStyle('Fusion')
+        self.assertEqual(app.style().objectName().lower(), 'fusion')
+
+        probe_host = QWidget()
+        probe_layout = QVBoxLayout(probe_host)
+        probe_widgets = [
+            QCheckBox('檢查每週樂園'),
+            QCheckBox('夢魘拔除'),
+            QCheckBox('殘象聚落'),
+            QRadioButton('SCK'),
+        ]
+        for widget in probe_widgets:
+            probe_layout.addWidget(widget)
+        probe_host.show()
+        app.processEvents()
+        for widget in probe_widgets:
+            item = QWidgetItem(widget)
+            self.assertEqual(item.sizeHint(), widget.sizeHint())
+        probe_host.deleteLater()
+
+        cases = [
+            (
+                ['檢查每週樂園', '自動刷所有夢魘巢穴', '已棄置聲骸超過1000時融合', '傳送並刷取4C聲骸'],
+                'Additional Tasks',
+            ),
+            (
+                ['Check Weekly Garden', 'Auto Farm All Nightmare Nests', 'Merge Discarded Echoes Over 1000', 'Teleport and Farm 4C Echo'],
+                'Additional Tasks',
+            ),
+            (
+                ['夢魘拔除', '殘象聚落'],
+                'Farm Target',
+            ),
+        ]
+        for options, key in cases:
+            with self.subTest(options=options):
+                cfg = {key: list(options)}
+                editor = MultiSelectionEditor({}, options, cfg, key)
+                editor.resize(780, 140)
+                editor.show()
+                app.processEvents()
+                editor.layout().activate()
+                holder = editor.control
+                holder.layout().activate()
+                boxes = editor.check_boxes
+                for i, box in enumerate(boxes):
+                    geo = box.geometry()
+                    hint = box.sizeHint()
+                    self.assertGreaterEqual(geo.width(), hint.width(), f'Clipped width on {box.text()}')
+                    self.assertLessEqual(geo.right(), holder.rect().right(), f'Right overflow on {box.text()}')
+                    self.assertLessEqual(geo.bottom(), holder.rect().bottom(), f'Bottom overflow on {box.text()}')
+                    for other in boxes[i + 1:]:
+                        ogeo = other.geometry()
+                        self.assertFalse(
+                            geo.intersects(ogeo),
+                            f'Overlap between {box.text()} ({geo}) and {other.text()} ({ogeo})',
+                        )
+                        same_row = min(geo.bottom(), ogeo.bottom()) >= max(geo.top(), ogeo.top())
+                        if same_row:
+                            gap = max(ogeo.left() - geo.right() - 1, geo.left() - ogeo.right() - 1)
+                            self.assertGreaterEqual(gap, 12, f'Insufficient horizontal gap ({gap}px) between {box.text()} and {other.text()}')
+                        else:
+                            vgap = max(ogeo.top() - geo.bottom() - 1, geo.top() - ogeo.bottom() - 1)
+                            self.assertGreaterEqual(vgap, 8, f'Insufficient vertical gap ({vgap}px) between {box.text()} and {other.text()}')
+                editor.deleteLater()
+
+    def test_macos_navigation_spacing_and_windows_features_disabled(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication
+        from ok import OK
+        from ok.ui.qt.kit.navigation import NavigationView
+        from ok.ui.qt.shell.connection import device_label
+        from ok.util.GlobalConfig import (
+            GlobalConfig,
+            register_basic_options,
+            create_notification_options,
+        )
+
+        QApplication.instance() or QApplication([])
+
+        self.assertEqual(os.environ.get('OK_DISABLE_PYAPPIFY'), '1')
+        self.assertTrue(device_label({'device': 'windows', 'nick': 'WutheringWaves'}).startswith('macOS'))
+
+        nav = NavigationView()
+        nav.add_section('run', 'Run')
+        _box, box_layout, _header = nav._sections['run']
+        self.assertGreaterEqual(box_layout.spacing(), 6)
+        self.assertGreaterEqual(nav._bottom.spacing(), 6)
+        nav.deleteLater()
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            gc = GlobalConfig([])
+            basic = register_basic_options(gc, enable_blur=True, resize_to=[(1280, 720)])
+            basic_opt = gc.config_options['Basic Options']
+            for key in (
+                'Auto Resize Game Window',
+                'Resize Game Window To',
+                'Mute Game while in Background',
+                'Launch with DX11',
+                'Kill Launcher After Start',
+                'Create Start Menu Shortcut',
+                'Create Desktop Shortcut',
+            ):
+                self.assertTrue(basic_opt.config_type.get(key, {}).get('hidden'), f'{key} should be hidden on macOS')
+            self.assertFalse(basic['Auto Resize Game Window'])
+            self.assertFalse(basic['Mute Game while in Background'])
+            self.assertFalse(basic['Launch with DX11'])
+
+            notif_opt = create_notification_options()
+            for key in (
+                'QQ Desktop Notification (Not Reliable)',
+                'QQ Desktop Nickname',
+                'WeChat Desktop Notification (Not Reliable)',
+                'WeChat Desktop Nickname',
+            ):
+                self.assertTrue(notif_opt.config_type.get(key, {}).get('hidden'), f'{key} should be hidden on macOS')
+
+            headless_cfg = dict(config.config)
+            headless_cfg.pop('gui', None)
+            headless_cfg['use_gui'] = False
+            headless_cfg['check_mutex'] = False
+            headless_cfg['config_folder'] = tmpdir
+            old_cwd = os.getcwd()
+            os.chdir(Path(__file__).resolve().parents[1])
+            ok_app = None
+            try:
+                ok_app = OK(headless_cfg)
+                dm = ok_app.device_manager
+                self.assertIsNone(dm.adb_capture_config)
+                self.assertIsNone(dm.browser_config)
+                self.assertIsNone(dm.child_session_config)
+                self.assertEqual(dm.available_capture_methods({'device': 'windows'}), ['SCK', 'CGWindow'])
+                self.assertEqual(dm.available_interaction_methods({'device': 'windows'}), ['Quartz'])
+                self.assertIs(dm.win_interaction_class, QuartzInteraction)
+                self.assertIsNone(dm.refresh_emulators())
+                self.assertIsNone(dm.refresh_phones())
+                self.assertIsNone(dm.update_browser_device())
+                with self.assertRaises(RuntimeError):
+                    _ = dm.adb
+            finally:
+                if ok_app is not None:
+                    ok_app.quit()
+                os.chdir(old_cwd)
+
+    def test_macos_aspect_ratio_config_and_resolution_validation(self):
+        from src.macos_support.aspect_ratio import is_supported_macos_resolution
+
+        mac_opt = config.macos_config_option
+        self.assertEqual(mac_opt.default_config.get('Screen Aspect Ratio'), 'Auto')
+        self.assertEqual(
+            mac_opt.config_type['Screen Aspect Ratio']['options'],
+            ['Auto', '16:10', '16:9'],
+        )
+
+        # Auto accepts both MacBook ~16:10 and external 16:9 displays
+        for w, h in (
+            (2940, 1846), (2560, 1607), (1280, 800), (1280, 832),
+            (3024, 1964), (2560, 1664),
+            (1920, 1080), (2560, 1440), (1280, 720),
+        ):
+            with self.subTest(setting='Auto', size=(w, h)):
+                ok, label = is_supported_macos_resolution(w, h, configured='Auto')
+                self.assertTrue(ok)
+                self.assertEqual(label, '16:10 / 16:9')
+
+        for w, h in ((800, 500), (2560, 1080), (1024, 768)):
+            with self.subTest(setting='Auto_reject', size=(w, h)):
+                ok, _ = is_supported_macos_resolution(w, h, configured='Auto')
+                self.assertFalse(ok)
+
+        # Explicit 16:10
+        for w, h in ((2940, 1846), (2560, 1607), (1280, 800), (1280, 832)):
+            ok, label = is_supported_macos_resolution(w, h, configured='16:10')
+            self.assertTrue(ok)
+            self.assertEqual(label, '16:10')
+        self.assertFalse(is_supported_macos_resolution(1920, 1080, configured='16:10')[0])
+
+        # Explicit 16:9
+        for w, h in ((1920, 1080), (2560, 1440), (1280, 720)):
+            ok, label = is_supported_macos_resolution(w, h, configured='16:9')
+            self.assertTrue(ok)
+            self.assertEqual(label, '16:9')
+        self.assertFalse(is_supported_macos_resolution(2560, 1607, configured='16:9')[0])
+        self.assertFalse(is_supported_macos_resolution(1280, 800, configured='16:9')[0])
+
+    def test_compute_client_geometry_strips_windowed_title_bar_for_16_10_and_16_9(self):
+        from src.macos_support.macos_window import compute_client_geometry
+
+        with patch('src.macos_support.macos_window._is_fullscreen_rect', return_value=False):
+            # Windowed 1280x832 -> 1280x800 client (32pt title bar)
+            for setting in ('Auto', '16:10'):
+                cx, cy, cw, ch, tb = compute_client_geometry(100, 50, 1280, 832, aspect_ratio=setting)
+                self.assertEqual((cx, cy, cw, ch, tb), (100, 82, 1280, 800, 32))
+
+            # Borderless 1280x800 -> no crop
+            cx, cy, cw, ch, tb = compute_client_geometry(0, 0, 1280, 800, aspect_ratio='Auto')
+            self.assertEqual((cx, cy, cw, ch, tb), (0, 0, 1280, 800, 0))
+
+            # Windowed 1280x748 -> 1280x720 client (28pt title bar)
+            for setting in ('Auto', '16:9'):
+                cx, cy, cw, ch, tb = compute_client_geometry(100, 50, 1280, 748, aspect_ratio=setting)
+                self.assertEqual((cx, cy, cw, ch, tb), (100, 78, 1280, 720, 28))
+
+            # Borderless 1280x720 -> no crop
+            cx, cy, cw, ch, tb = compute_client_geometry(0, 0, 1280, 720, aspect_ratio='Auto')
+            self.assertEqual((cx, cy, cw, ch, tb), (0, 0, 1280, 720, 0))
+
+        # Fullscreen never strips a title bar
+        with patch('src.macos_support.macos_window._is_fullscreen_rect', return_value=True):
+            cx, cy, cw, ch, tb = compute_client_geometry(0, 0, 1470, 923, aspect_ratio='Auto')
+            self.assertEqual((cx, cy, cw, ch, tb), (0, 0, 1470, 923, 0))
+
+    def test_vcenter_features_include_reward_and_modal_dialogs(self):
+        vcenter = set(config.config['template_matching']['vcenter_features'])
+        for feat in (
+            'claim_stamina_sign',
+            'gem_add_stamina',
+            'gray_confirm_exit_button',
+            'message_dialog',
+            'skip_dialog_confirm',
+            'skip_quest_confirm',
+            'skip_quest_confirm_new',
+            'login_close',
+            'echo_enhance_confirm',
+        ):
+            self.assertIn(feat, vcenter, f'{feat} must be in vcenter_features for 16:10 centering')
+
+    def test_has_claim_stamina_ocr_fallback_traditional_and_simplified(self):
+        from types import SimpleNamespace
+        from ok import Box
+        from src.task.BaseWWTask import BaseWWTask
+
+        for title, single, double in (
+            ('領取獎勵', '單倍領取', '雙倍領取'),
+            ('领取奖励', '单倍领取', '双倍领取'),
+        ):
+            with self.subTest(title=title):
+                ocr_boxes = [
+                    Box(592, 523, 187, 56, name=title),
+                    Box(843, 959, 170, 56, name=single),
+                    Box(1664, 959, 171, 53, name=double),
+                ]
+                task = SimpleNamespace(
+                    width=2560,
+                    height=1607,
+                    in_team=lambda: (False, None, None),
+                    find_one=lambda _name: None,
+                    ocr=lambda box=None: ocr_boxes,
+                )
+                task.find_boxes = BaseWWTask.find_boxes.__get__(task)
+                task._dialog_ocr_box = BaseWWTask._dialog_ocr_box.__get__(task)
+                hit = BaseWWTask.has_claim_stamina(task)
+                self.assertTrue(hit)
+
+    def test_click_dialog_buttons_ocr_fallback_and_raises_when_missing(self):
+        from types import SimpleNamespace
+        from ok import Box, CannotFindException
+        from src.task.BaseWWTask import BaseWWTask
+
+        for single, double in (('單倍領取', '雙倍領取'), ('单倍领取', '双倍领取')):
+            with self.subTest(double=double):
+                single_box = Box(843, 959, 170, 56, name=single)
+                double_box = Box(1664, 959, 171, 53, name=double)
+                task = SimpleNamespace(
+                    width=2560,
+                    height=1607,
+                    find_one=lambda _names: None,
+                    ocr=lambda box=None: [single_box, double_box],
+                    click=Mock(),
+                    tr=lambda msg: msg,
+                )
+                task.find_boxes = BaseWWTask.find_boxes.__get__(task)
+                task._dialog_button_ocr_box = BaseWWTask._dialog_button_ocr_box.__get__(task)
+                task._find_dialog_button_by_ocr = BaseWWTask._find_dialog_button_by_ocr.__get__(task)
+
+                right_target = BaseWWTask.click_dialog_right_button(task)
+                self.assertIs(right_target, double_box)
+                task.click.assert_called_with(double_box, after_sleep=2)
+
+                left_target = BaseWWTask.click_dialog_left_button(task)
+                self.assertIs(left_target, single_box)
+                task.click.assert_called_with(single_box, after_sleep=2)
+
+        # Missing both template and OCR raises CannotFindException
+        empty_task = SimpleNamespace(
+            width=2560,
+            height=1607,
+            find_one=lambda _names: None,
+            ocr=lambda box=None: [],
+            click=Mock(),
+            tr=lambda msg: msg,
+        )
+        empty_task.find_boxes = BaseWWTask.find_boxes.__get__(empty_task)
+        empty_task._dialog_button_ocr_box = BaseWWTask._dialog_button_ocr_box.__get__(empty_task)
+        empty_task._find_dialog_button_by_ocr = BaseWWTask._find_dialog_button_by_ocr.__get__(empty_task)
+        with self.assertRaises(CannotFindException):
+            BaseWWTask.click_dialog_right_button(empty_task)
+        with self.assertRaises(CannotFindException):
+            BaseWWTask.click_dialog_left_button(empty_task)
+
+    def test_use_stamina_selects_double_or_single_reward(self):
+        from types import SimpleNamespace
+        from src.task.BaseWWTask import BaseWWTask
+
+        cases = (
+            # (current, back_up, must_use, expect_side, expect_can_continue, expect_used)
+            (240, 357, 0, 'right', True, 120),
+            (60, 357, 0, 'left', False, 60),
+            (60, 357, 180, 'right', True, 120),
+        )
+        for current, back_up, must_use, expect_side, expect_cont, expect_used in cases:
+            with self.subTest(current=current, back_up=back_up, must_use=must_use):
+                task = SimpleNamespace(
+                    sleep=lambda _t: None,
+                    get_stamina=lambda: (current, back_up, current + back_up),
+                    click_dialog_right_button=Mock(return_value='right_btn'),
+                    click_dialog_left_button=Mock(return_value='left_btn'),
+                    wait_feature=lambda *args, **kwargs: None,
+                    click_relative=Mock(),
+                    back=Mock(),
+                    click=Mock(),
+                )
+                can_continue, used = BaseWWTask.use_stamina(task, once=60, must_use=must_use)
+                self.assertEqual((can_continue, used), (expect_cont, expect_used))
+                if expect_side == 'right':
+                    task.click_dialog_right_button.assert_called_once()
+                    task.click_dialog_left_button.assert_not_called()
+                else:
+                    task.click_dialog_left_button.assert_called_once()
+                    task.click_dialog_right_button.assert_not_called()
+
+    def test_format_duration_localized(self):
+        from src.macos_support.notifications import format_duration
+
+        self.assertEqual(format_duration(0, 'en_US'), '0s')
+        self.assertEqual(format_duration(45.4, 'en_US'), '45s')
+        self.assertEqual(format_duration(125, 'en_US'), '2m 5s')
+        self.assertEqual(format_duration(3725, 'en_US'), '1h 02m 05s')
+
+        self.assertEqual(format_duration(45, 'zh_TW'), '45秒')
+        self.assertEqual(format_duration(125, 'zh_TW'), '2分5秒')
+        self.assertEqual(format_duration(3725, 'zh_TW'), '1小時02分05秒')
+
+        self.assertEqual(format_duration(45, 'zh_CN'), '45秒')
+        self.assertEqual(format_duration(125, 'zh_CN'), '2分5秒')
+        self.assertEqual(format_duration(3725, 'zh_CN'), '1小时02分05秒')
+
+    def test_build_task_completion_notification_locales_and_cautions(self):
+        from src.macos_support.notifications import (
+            build_task_caution_notification,
+            build_task_finished_notification,
+        )
+
+        # Normal finished notification: ONLY status + time taken (no cautions line)
+        title, body, tone = build_task_finished_notification('Daily Task', 95, locale_name='en_US')
+        self.assertEqual(tone, 'success')
+        self.assertEqual(title, 'Daily Task Finished')
+        self.assertEqual(body, 'Time taken: 1m 35s')
+        self.assertNotIn('Caution', body)
+
+        title, body, tone = build_task_finished_notification('每日任務', 95, locale_name='zh_TW')
+        self.assertEqual(tone, 'success')
+        self.assertEqual(title, '每日任務 已完成')
+        self.assertEqual(body, '耗時：1分35秒')
+        self.assertNotIn('注意事項', body)
+
+        title, body, tone = build_task_finished_notification('每日任务', 95, locale_name='zh_CN')
+        self.assertEqual(tone, 'success')
+        self.assertEqual(title, '每日任务 已完成')
+        self.assertEqual(body, '耗时：1分35秒')
+        self.assertNotIn('注意事项', body)
+
+        # Caution notification is None when there was no disruption
+        self.assertIsNone(build_task_caution_notification('Daily Task', 95, [], locale_name='en_US'))
+        self.assertIsNone(build_task_caution_notification('Daily Task', 95, ['   '], reason='', locale_name='zh_TW'))
+
+        # Sub-task disruption cautions (reason=None): deduplication + >4 cap
+        cautions = ['w1', 'w2', 'w1', 'w3', 'w4', 'w5', 'w6']
+        caution_res = build_task_caution_notification('Tacet', 60, cautions, locale_name='en_US')
+        self.assertIsNotNone(caution_res)
+        title, body, tone = caution_res
+        self.assertEqual(tone, 'warning')
+        self.assertEqual(title, 'Caution · Tacet Disruption')
+        self.assertIn('Disruptions during run (6):', body)
+        self.assertIn('w1 (×2)', body)
+        self.assertIn('w4', body)
+        self.assertNotIn('w5', body)
+        self.assertIn('+2 more', body)
+
+        title_tw, body_tw, tone_tw = build_task_caution_notification('無音區', 60, cautions, locale_name='zh_TW')
+        self.assertEqual(tone_tw, 'warning')
+        self.assertEqual(title_tw, '注意 · 無音區 執行異常')
+        self.assertIn('…另有 2 項', body_tw)
+
+        # Disrupted finish (reason set): danger/warning with elapsed time, reason, and extra cautions
+        err_res = build_task_caution_notification(
+            'Daily Task', 12, ['boom', 'death recovered'], reason='boom', error=True, locale_name='en_US',
+        )
+        self.assertIsNotNone(err_res)
+        title_err, body_err, tone_err = err_res
+        self.assertEqual(tone_err, 'danger')
+        self.assertEqual(title_err, 'Caution · Daily Task Disrupted')
+        self.assertIn('Time taken: 12s', body_err)
+        self.assertIn('Reason: boom', body_err)
+        self.assertIn('death recovered', body_err)
+        self.assertEqual(body_err.count('boom'), 1)
+
+        stop_res = build_task_caution_notification(
+            '每日任務', 25, [], reason='任務已停止', error=False, locale_name='zh_TW',
+        )
+        self.assertEqual(stop_res[2], 'warning')
+        self.assertEqual(stop_res[0], '注意 · 每日任務 已中斷')
+        self.assertIn('耗時：25秒', stop_res[1])
+        self.assertIn('原因：任務已停止', stop_res[1])
+
+    def test_task_run_tracker_lifecycle_and_prestart_cautions(self):
+        from types import SimpleNamespace
+        from src.macos_support.notifications import TaskRunTracker, is_caution_info_message
+
+        # Normal farming end/fallback states are NOT treated as disruptions
+        self.assertFalse(is_caution_info_message('not enough stamina'))
+        self.assertFalse(is_caution_info_message('体力不足'))
+        self.assertFalse(is_caution_info_message('體力不足'))
+        self.assertFalse(is_caution_info_message('no echo collected, re-teleport'))
+        self.assertFalse(is_caution_info_message('fighting wave 2'))
+
+        # Genuine disruptions ARE tracked
+        self.assertTrue(is_caution_info_message('farm_tacet: death recovered, re-enter from F2 book'))
+        self.assertTrue(is_caution_info_message('exceeded recovery retries (3), stop farming'))
+        self.assertTrue(is_caution_info_message('nightmare nest unreachable'))
+        self.assertTrue(is_caution_info_message('Cultivation Target requires Simplified Chinese'))
+        self.assertTrue(is_caution_info_message('Resolution 1024x768 check failed'))
+
+        tracker = TaskRunTracker()
+        task = SimpleNamespace(name='Tacet Suppression', start_time=0, info={})
+
+        # Clean run: finished tuple only, caution is None
+        tracker.begin(task, now=50.0)
+        finished_clean, caution_clean = tracker.finish_normal(task, now=110.0, locale_name='en_US')
+        self.assertEqual(finished_clean, ('Tacet Suppression Finished', 'Time taken: 1m 0s', 'success'))
+        self.assertIsNone(caution_clean)
+        self.assertEqual(tracker.pop_toast_tone(finished_clean[0], finished_clean[1]), 'success')
+
+        # Run with disruptions: TWO separate notifications
+        tracker.record_prestart_caution('stale warning', now=100.0)
+        tracker.record_prestart_caution('recent resolution warning', now=115.0)
+        tracker.begin(task, now=120.0)
+        tracker.record_caution('first caution')
+        tracker.record_caution('second caution')
+
+        finished, caution = tracker.finish_normal(task, now=185.0, locale_name='en_US')
+        self.assertEqual(finished, ('Tacet Suppression Finished', 'Time taken: 1m 5s', 'success'))
+        self.assertNotIn('Caution', finished[1])
+        self.assertIsNotNone(caution)
+        c_title, c_body, c_tone = caution
+        self.assertEqual(c_tone, 'warning')
+        self.assertEqual(c_title, 'Caution · Tacet Suppression Disruption')
+        self.assertIn('recent resolution warning', c_body)
+        self.assertNotIn('stale warning', c_body)
+        self.assertIn('first caution', c_body)
+        self.assertIn('second caution', c_body)
+        self.assertEqual(tracker.pop_toast_tone(c_title, c_body), 'warning')
+        self.assertIsNone(tracker.pop_toast_tone(c_title, c_body))
+
+        # Disrupted mid-run (stopped)
+        tracker.begin(task, now=200.0)
+        tracker.record_caution('window unfocused')
+        disrupted = tracker.finish_disrupted(task, reason=None, error=False, now=210.0, locale_name='en_US')
+        self.assertEqual(disrupted[2], 'warning')
+        self.assertIn('Disrupted', disrupted[0])
+        self.assertIn('Task stopped', disrupted[1])
+        self.assertIn('window unfocused', disrupted[1])
+        self.assertIsNone(tracker.get_active_task_if_named('Tacet Suppression'))
+
+    def test_macos_system_notifier_argv_and_fallback(self):
+        from types import SimpleNamespace
+        from src.macos_support.notifications import MacOSSystemNotifier
+
+        captured = []
+
+        def ok_runner(cmd):
+            captured.append(cmd)
+            return SimpleNamespace(returncode=0, stderr='')
+
+        notifier = MacOSSystemNotifier(app_name='OK-WW', runner=ok_runner, async_dispatch=False)
+        body = '耗時：1分20秒\n注意事項："test" & 體力不足'
+        self.assertTrue(notifier.show('每日任務 已完成', body, error=False))
+        self.assertEqual(captured[-1][0], '/usr/bin/osascript')
+        self.assertEqual(captured[-1][1], '-e')
+        self.assertEqual(captured[-1][3], 'OK-WW · 每日任務 已完成')
+        self.assertEqual(captured[-1][4], body)
+        self.assertEqual(captured[-1][5], 'Glass')
+
+        self.assertTrue(notifier.show('OK-WW 錯誤', 'failed', error=True))
+        self.assertEqual(captured[-1][3], 'OK-WW 錯誤')
+        self.assertEqual(captured[-1][5], 'Basso')
+
+        # Fallback invoked on non-zero return code and on exception
+        fallback = Mock()
+        fallback.show.return_value = True
+        fail_notifier = MacOSSystemNotifier(
+            app_name='OK-WW',
+            fallback_notifier=fallback,
+            runner=lambda _cmd: SimpleNamespace(returncode=1, stderr='boom'),
+            async_dispatch=False,
+        )
+        self.assertTrue(fail_notifier.show('Title', 'Msg', error=False))
+        fallback.show.assert_called_once_with('Title', 'Msg', False)
+
+        fallback.reset_mock()
+
+        def raising_runner(_cmd):
+            raise OSError('no osascript')
+
+        exc_notifier = MacOSSystemNotifier(
+            app_name='OK-WW',
+            fallback_notifier=fallback,
+            runner=raising_runner,
+            async_dispatch=False,
+        )
+        self.assertTrue(exc_notifier.show('Title', 'Msg', error=True))
+        fallback.show.assert_called_once_with('Title', 'Msg', True)
+
+    def test_task_done_emits_completion_notification_and_manager_wraps_notifier(self):
+        from types import SimpleNamespace
+        from ok.core.events import communicate
+        from ok.notification.manager import NotificationManager
+        from ok.task.TaskExecutor import TaskExecutor
+        from ok.task.task import BaseTask
+        from src.macos_support.notifications import MacOSSystemNotifier, TASK_RUN_TRACKER
+
+        # NotificationManager wraps system_notifier with MacOSSystemNotifier
+        from ok.util.GlobalConfig import GlobalConfig, NOTIFICATION_OPTION_NAME
+        from ok.util.handler import ExitEvent
+        gc = GlobalConfig([])
+        gc.config_options[NOTIFICATION_OPTION_NAME] = gc.config_options.get(NOTIFICATION_OPTION_NAME) or SimpleNamespace(
+            default_config={}, name=NOTIFICATION_OPTION_NAME,
+        )
+        gc.get_config = lambda _name: {}
+        nm = NotificationManager(
+            gc, SimpleNamespace(ocr_lib=None), ExitEvent(), app_name='OK-WW',
+        )
+        try:
+            self.assertIsInstance(nm.system_notifier, MacOSSystemNotifier)
+        finally:
+            nm.stop()
+
+        # End-to-end: _prepare_task_for_run -> log_warning -> task_done -> communicate.notification
+        emitted = []
+
+        def capture_notification(message, title, error, tray, show_tab, params, images):
+            emitted.append((title, message, error, tray))
+
+        fake_task = SimpleNamespace(
+            name='Tacet Suppression',
+            start_time=0,
+            info={},
+            logger=Mock(),
+            info_set=lambda *args, **kwargs: None,
+            _write_log_images=lambda *args, **kwargs: None,
+        )
+        fake_executor = SimpleNamespace(current_task=fake_task, interaction=None)
+
+        communicate.notification.connect(capture_notification)
+        try:
+            # 1) Clean run emits ONLY 1 notification (finished + duration, no cautions)
+            TaskExecutor._prepare_task_for_run(fake_executor, False)
+            communicate.task_done.emit(fake_task)
+
+            self.assertEqual(len(emitted), 1)
+            f_title, f_message, f_error, f_tray = emitted[0]
+            self.assertFalse(f_error)
+            self.assertTrue(f_tray)
+            self.assertIn('Tacet Suppression', f_title)
+            self.assertNotIn('Caution', f_message)
+            self.assertNotIn('注意事項', f_message)
+            TASK_RUN_TRACKER.pop_toast_tone(f_title, f_message)
+
+            # 2) Run with disruption emits 2 SEPARATE notifications (finished, then caution)
+            emitted.clear()
+            TaskExecutor._prepare_task_for_run(fake_executor, False)
+            BaseTask.log_warning(fake_task, 'recovery triggered')
+            communicate.task_done.emit(fake_task)
+        finally:
+            communicate.notification.disconnect(capture_notification)
+            TASK_RUN_TRACKER.clear_if_active(fake_task)
+
+        self.assertEqual(len(emitted), 2)
+        f_title, f_message, f_error, f_tray = emitted[0]
+        c_title, c_message, c_error, c_tray = emitted[1]
+        self.assertFalse(f_error)
+        self.assertTrue(f_tray)
+        self.assertIn('Tacet Suppression', f_title)
+        self.assertNotIn('recovery triggered', f_message)
+        self.assertFalse(c_error)
+        self.assertTrue(c_tray)
+        self.assertIn('recovery triggered', c_message)
+        TASK_RUN_TRACKER.pop_toast_tone(f_title, f_message)
+        TASK_RUN_TRACKER.pop_toast_tone(c_title, c_message)
+
+    def test_macos_tray_menu_idle_working_paused_queued_and_launcher(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        import time
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QApplication, QMenu, QWidget
+        from src.macos_support.tray_menu import MacOSTrayMenuController
+
+        QApplication.instance() or QApplication([])
+
+        def make_task(name, visible=True, running=False, enabled=False, paused=False, start_time=0.0):
+            return SimpleNamespace(
+                name=name,
+                visible=visible,
+                running=running,
+                enabled=enabled,
+                paused=paused,
+                start_time=start_time,
+                icon=None,
+                group_name='Daily Activities',
+                first_run_alert=None,
+                config={},
+                pause=Mock(),
+                unpause=Mock(),
+                disable=Mock(),
+            )
+
+        daily = make_task('📅 Daily Task')
+        tacet = make_task('🌊 Tacet Suppression')
+        hidden = make_task('Hidden Task', visible=False)
+        fake_executor = SimpleNamespace(
+            onetime_tasks=[daily, tacet, hidden],
+            trigger_tasks=[],
+            current_task=None,
+        )
+
+        class FakeMainWindow(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.title = 'OK-WW'
+                self.executor = fake_executor
+                self.tray = None
+                self.tray_quit = Mock()
+                self.show_task = Mock()
+
+        mw = FakeMainWindow()
+        menu = QMenu(mw)
+        with patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='zh_TW'), \
+             patch('ok.ui.qt.tasks.tasks_page.start_pending', return_value=False):
+            ctrl = MacOSTrayMenuController(mw, menu=menu)
+
+            # 1) Idle state in zh_TW
+            texts = [a.text() for a in menu.actions() if not a.isSeparator()]
+            self.assertIn('OK-WW', texts)
+            self.assertIn('目前無執行中的任務', texts)
+            self.assertIn('開始手動任務', texts)
+            self.assertIn('顯示主視窗', texts)
+            self.assertIn('退出', texts)
+
+            self.assertEqual(len(ctrl._submenus), 1)
+            sub_actions = ctrl._submenus[0].actions()
+            sub_texts = [a.text() for a in sub_actions]
+            self.assertEqual(sub_texts, ['Daily Task', 'Tacet Suppression'])
+
+            # Launching an on-demand task from submenu calls start_task
+            with patch('ok.ui.qt.tasks.tasks_page.start_task') as mock_start:
+                sub_actions[0].trigger()
+                mock_start.assert_called_once_with(daily, mw)
+
+            # 2) Running state: shows elapsed time, Pause, Stop, and checks active task in submenu
+            daily.running = True
+            daily.enabled = True
+            daily.start_time = time.time() - 75
+            fake_executor.current_task = daily
+            ctrl.rebuild()
+
+            actions_by_text = {a.text(): a for a in menu.actions() if not a.isSeparator()}
+            self.assertTrue(any(t.startswith('執行中：Daily Task（1分') for t in actions_by_text))
+            self.assertIn('暫停任務', actions_by_text)
+            self.assertIn('停止任務', actions_by_text)
+            sub_actions = ctrl._submenus[0].actions()
+            self.assertTrue(sub_actions[0].isChecked())
+            self.assertIn('執行中', sub_actions[0].text())
+
+            actions_by_text['暫停任務'].trigger()
+            daily.pause.assert_called_once()
+
+            # 3) Paused state: shows Resume and Stop
+            daily.paused = True
+            ctrl.rebuild()
+            actions_by_text = {a.text(): a for a in menu.actions() if not a.isSeparator()}
+            self.assertIn('已暫停：Daily Task', actions_by_text)
+            self.assertIn('繼續任務', actions_by_text)
+            actions_by_text['繼續任務'].trigger()
+            daily.unpause.assert_called_once()
+
+            actions_by_text = {a.text(): a for a in menu.actions() if not a.isSeparator()}
+            with patch('ok.ui.qt.tasks.tasks_page.stop_task') as mock_stop:
+                actions_by_text['停止任務'].trigger()
+                mock_stop.assert_called_once_with(daily)
+
+            # 4) Queued state (en_US): shows queued label + Cancel
+            daily.running = False
+            daily.paused = False
+            daily.enabled = True
+            fake_executor.current_task = None
+            with patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='en_US'):
+                ctrl.rebuild()
+                en_texts = {a.text(): a for a in menu.actions() if not a.isSeparator()}
+                self.assertIn('Queued: Daily Task', en_texts)
+                self.assertIn('Cancel Queued Task', en_texts)
+                self.assertIn('Start On-Demand Task', en_texts)
+                self.assertIn('Show OK-WW', en_texts)
+                self.assertIn('Exit', en_texts)
+
+        mw.deleteLater()
+
+    def test_task_run_tracker_archived_state_survives_finish_before_disrupted_notification(self):
+        from types import SimpleNamespace
+        from src.macos_support.notifications import TASK_RUN_TRACKER, enrich_disrupted_notification
+
+        # 1) Mid-run stop (TaskDisabledException) path: _finish_task runs before 'Stopped' notification
+        task_stop = SimpleNamespace(name='Tacet Suppression', start_time=0, info={})
+        with patch('src.macos_support.notifications.time.monotonic', return_value=100.0):
+            TASK_RUN_TRACKER.begin(task_stop)
+            TASK_RUN_TRACKER.record_caution('recovery triggered')
+        with patch('src.macos_support.notifications.time.monotonic', return_value=112.0):
+            TASK_RUN_TRACKER.archive_if_active(task_stop)
+
+        with patch('src.macos_support.notifications.time.monotonic', return_value=113.0), \
+                patch('src.macos_support.notifications.get_ui_locale_name', return_value='en_US'):
+            enriched = enrich_disrupted_notification('Stopped', task_stop.name, False)
+            self.assertIsNotNone(enriched)
+            e_title, e_body, e_tone = enriched
+            self.assertEqual(e_tone, 'warning')
+            self.assertIn('Tacet Suppression', e_title)
+            self.assertIn('recovery triggered', e_body)
+            self.assertIn('12', e_body)
+            # Subsequent call returns None (archived entry was consumed)
+            self.assertIsNone(enrich_disrupted_notification('Stopped', task_stop.name, False))
+
+        # 2) Async crash + immediate next task start path: enriches task1 without affecting task2
+        task1 = SimpleNamespace(name='Daily Task', start_time=0, info={})
+        task2 = SimpleNamespace(name='Forgery Challenge', start_time=0, info={})
+        with patch('src.macos_support.notifications.time.monotonic', return_value=200.0):
+            TASK_RUN_TRACKER.begin(task1)
+            TASK_RUN_TRACKER.record_caution('first caution')
+        with patch('src.macos_support.notifications.time.monotonic', return_value=215.0):
+            TASK_RUN_TRACKER.archive_if_active(task1)
+        with patch('src.macos_support.notifications.time.monotonic', return_value=216.0):
+            TASK_RUN_TRACKER.begin(task2)
+            TASK_RUN_TRACKER.record_caution('second caution')
+        try:
+            with patch('src.macos_support.notifications.time.monotonic', return_value=217.0), \
+                    patch('src.macos_support.notifications.get_ui_locale_name', return_value='en_US'):
+                enriched1 = enrich_disrupted_notification('boom', task1.name, True)
+                self.assertIsNotNone(enriched1)
+                t1_title, t1_body, t1_tone = enriched1
+                self.assertEqual(t1_tone, 'danger')
+                self.assertIn('Daily Task', t1_title)
+                self.assertIn('first caution', t1_body)
+                self.assertIn('boom', t1_body)
+                self.assertNotIn('second caution', t1_body)
+                # Active task2 is still tracked intact
+                self.assertIs(TASK_RUN_TRACKER.get_active_task_if_named('Forgery Challenge'), task2)
+        finally:
+            TASK_RUN_TRACKER.clear_if_active(task2)
+
+        # 3) Archive TTL expiry
+        task_expired = SimpleNamespace(name='Simulation Challenge', start_time=0, info={})
+        TASK_RUN_TRACKER.begin(task_expired, now=100.0)
+        TASK_RUN_TRACKER.archive_if_active(task_expired, now=100.0)
+        self.assertIsNone(TASK_RUN_TRACKER.get_active_task_if_named(task_expired.name, now=106.0))
+        TASK_RUN_TRACKER.clear_if_active(task_expired)
+
+    def test_echo_tasks_open_screenshots_via_macos_open_not_startfile(self):
+        from unittest.mock import PropertyMock
+        from src.task.ChangeEchoTask import ChangeEchoTask
+        from src.task.EnhanceEchoTask import EnhanceEchoTask
+
+        expected_dir = os.path.abspath('screenshots')
+
+        change_task = ChangeEchoTask.__new__(ChangeEchoTask)
+        change_task.info_set = Mock()
+        change_task.find_echo_enhance = Mock(return_value=object())
+        change_task.is_0_level = Mock(return_value=False)
+        change_task.info_get = Mock(side_effect=lambda k: 1 if k == '成功声骸数量' else 0)
+        change_task.log_info = Mock()
+        change_task.log_error = Mock()
+        change_task.tr = lambda s: s
+
+        enhance_task = EnhanceEchoTask.__new__(EnhanceEchoTask)
+        enhance_task.info_set = Mock()
+        enhance_task.find_echo_enhance = Mock(return_value=object())
+        enhance_task.select_0_level_echo = Mock(return_value=False)
+        enhance_task.info_get = Mock(side_effect=lambda k: 1 if k == '成功声骸数量' else 0)
+        enhance_task.log_info = Mock()
+        enhance_task.log_error = Mock()
+        enhance_task.tr = lambda s: s
+
+        with patch.object(ChangeEchoTask, 'debug', new_callable=PropertyMock, return_value=False), \
+                patch.object(EnhanceEchoTask, 'debug', new_callable=PropertyMock, return_value=False), \
+                patch('subprocess.Popen') as mock_popen, \
+                patch('src.task.EnhanceEchoTask.clear_folder'):
+            change_task.run()
+            enhance_task.run()
+            self.assertEqual(mock_popen.call_count, 2)
+            for call in mock_popen.call_args_list:
+                self.assertEqual(call.args, (['/usr/bin/open', expected_dir],))
+            change_task.log_error.assert_not_called()
+            enhance_task.log_error.assert_not_called()
+
+    def test_headless_show_notification_pops_caution_tone_and_sets_error_flag(self):
+        from types import SimpleNamespace
+        import ok as ok_pkg
+        from src.macos_support.notifications import TASK_RUN_TRACKER
+
+        self.assertTrue(hasattr(ok_pkg, 'HeadlessApp'))
+        title = 'Caution · Daily Task Disruption'
+        body = 'Disruptions during run (1):\n• recovery triggered'
+        TASK_RUN_TRACKER.register_toast_tone(title, body, 'warning')
+        fake_nm = Mock()
+        fake_app = SimpleNamespace(
+            tr=lambda s: s,
+            notification_manager=fake_nm,
+        )
+        ok_pkg.HeadlessApp.show_notification(fake_app, body, title=title, error=False, tray=True)
+        fake_nm.notify_system.assert_called_once_with(title, body, error=True, tray=True)
+        fake_nm.submit.assert_called_once_with(title, body, None)
+        self.assertIsNone(TASK_RUN_TRACKER.pop_toast_tone(title, body))
+
+    def test_crop_frame_for_window_uses_effective_scale_on_downscaled_retina(self):
+        from src.macos_support.capture import _crop_frame_for_window
+
+        # 1440pt wide 2x Retina window downscaled to 2560px (effective scale = 2560/1440 ~= 1.7778)
+        frame = np.zeros((1650, 2560, 3), dtype=np.uint8)
+        frame[:50, :, :] = 240  # uniform 50px title bar ~= 28.125pt at effective scale
+        rng = np.random.default_rng(42)
+        frame[50:, :, :] = rng.integers(0, 255, size=(1600, 2560, 3), dtype=np.uint8)
+
+        reported = []
+        fake_hwnd = Mock()
+        fake_hwnd.is_fullscreen = False
+        fake_hwnd.scaling = 2.0
+        fake_hwnd.window_width = 1440
+        fake_hwnd.frame_aspect_ratio = 0.0
+        fake_hwnd.report_title_bar_pt.side_effect = reported.append
+
+        with patch('src.macos_support.capture._title_bar_ratio', return_value=0.0):
+            cropped = _crop_frame_for_window(frame, fake_hwnd)
+
+        self.assertEqual(cropped.shape[0], 1600)
+        self.assertEqual(len(reported), 1)
+        self.assertGreaterEqual(reported[0], 27.5)
+        self.assertLessEqual(reported[0], 28.8)
 
 
 if __name__ == '__main__':

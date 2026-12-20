@@ -15,6 +15,7 @@ from ok.core.notifications import alert_info
 from ok.device.capture_methods.base import BaseWindowsCaptureMethod
 from ok.util.GlobalConfig import basic_options
 from ok.util.logger import Logger
+from src.macos_support.aspect_ratio import candidate_height_ratios, get_configured_aspect_ratio
 
 logger = Logger.get_logger(__name__)
 
@@ -185,12 +186,12 @@ def _is_fullscreen_rect(win_x, win_y, win_w, win_h):
         return False
 
 
-def compute_client_geometry(win_x, win_y, win_w, win_h, detected_title_bar_pt=None):
+def compute_client_geometry(win_x, win_y, win_w, win_h, detected_title_bar_pt=None, aspect_ratio=None):
     """Return ``(client_x, client_y, client_w, client_h, title_bar_pt)`` in logical points.
 
-    In macOS windowed mode (e.g. 1280x748 for a 1280x720 16:9 client area),
-    ``kCGWindowBounds`` includes the top title bar. Strip it so the client
-    rectangle matches the playable viewport.
+    In macOS windowed mode (e.g. 1280x832 for a 1280x800 16:10 client area, or
+    1280x748 for a 1280x720 16:9 client area), ``kCGWindowBounds`` includes the
+    top title bar. Strip it so the client rectangle matches the playable viewport.
     """
     win_w_i = int(round(win_w))
     win_h_i = int(round(win_h))
@@ -200,10 +201,14 @@ def compute_client_geometry(win_x, win_y, win_w, win_h, detected_title_bar_pt=No
     elif detected_title_bar_pt is not None and 0 <= float(detected_title_bar_pt) <= 56:
         title_bar_pt = int(round(float(detected_title_bar_pt)))
     elif win_w_i >= 640 and win_h_i > 0:
-        expected_16_9_h = round(win_w_i * 9 / 16)
-        diff = win_h_i - expected_16_9_h
-        if _TITLE_BAR_MIN_PT <= diff <= _TITLE_BAR_MAX_PT:
-            title_bar_pt = diff
+        is_exact_borderless = any(abs(win_h_i - round(win_w_i * r)) <= 2 for r in (10.0 / 16.0, 9.0 / 16.0))
+        if not is_exact_borderless:
+            for height_ratio in candidate_height_ratios(aspect_ratio):
+                expected_h = round(win_w_i * height_ratio)
+                diff = win_h_i - expected_h
+                if _TITLE_BAR_MIN_PT <= diff <= _TITLE_BAR_MAX_PT:
+                    title_bar_pt = diff
+                    break
     client_x = int(round(win_x))
     client_y = int(round(win_y + title_bar_pt))
     client_w = win_w_i
@@ -262,13 +267,13 @@ def get_exe_by_hwnd(hwnd):
     return title, exe_name or owner, exe_path
 
 
-def get_window_bounds(hwnd, detected_title_bar_pt=None):
+def get_window_bounds(hwnd, detected_title_bar_pt=None, aspect_ratio=None):
     entry = _find_window_dict(hwnd, on_screen_only=False)
     if entry is None:
         return 0, 0, 0, 0, 0, 0, 1.0
     _, _, _, _, win_x, win_y, win_w, win_h = _window_entry_meta(entry)
     client_x, client_y, client_w, client_h, _ = compute_client_geometry(
-        win_x, win_y, win_w, win_h, detected_title_bar_pt=detected_title_bar_pt
+        win_x, win_y, win_w, win_h, detected_title_bar_pt=detected_title_bar_pt, aspect_ratio=aspect_ratio
     )
     scaling = _display_scale_for_rect(win_x, win_y, win_w, win_h)
     return client_x, client_y, int(round(win_w)), int(round(win_h)), client_w, client_h, scaling
@@ -509,7 +514,7 @@ def find_all_visible_windows():
 
 
 def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_name=None,
-              selected_hwnd=0, top_hwnd_class=None, last_hwnd=0):
+              selected_hwnd=0, top_hwnd_class=None, last_hwnd=0, aspect_ratio=None):
     candidates = []
     for on_screen_only in (True, False):
         for entry in _list_windows(on_screen_only=on_screen_only):
@@ -524,7 +529,7 @@ def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_n
             if title and not _match_text(win_title, title) and not _match_text(owner, title):
                 continue
             client_x, client_y, client_w, client_h, _ = compute_client_geometry(
-                win_x, win_y, win_w, win_h
+                win_x, win_y, win_w, win_h, aspect_ratio=aspect_ratio
             )
             area = client_w * client_h
             candidates.append(
@@ -872,8 +877,9 @@ class MacHwndWindow:
                 visible = self.is_foreground()
                 raw_w_i, raw_h_i = int(round(raw_w)), int(round(raw_h))
                 detected_pt = self._detected_title_bar_map.get((int(self.hwnd), raw_w_i, raw_h_i))
+                aspect_ratio = get_configured_aspect_ratio(self.global_config)
                 x, y, window_width, window_height, client_width, client_height, scaling = get_window_bounds(
-                    self.hwnd, detected_title_bar_pt=detected_pt
+                    self.hwnd, detected_title_bar_pt=detected_pt, aspect_ratio=aspect_ratio
                 )
                 self.title_bar_pt = max(0, window_height - client_height)
                 width, height = client_width, client_height
