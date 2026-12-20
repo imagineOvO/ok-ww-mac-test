@@ -1,3 +1,133 @@
+# ok-ww-mac (macOS Apple Silicon 版)
+
+[English Guide](MACOS.md) | 中文
+
+### 简介
+
+在保留 [原版 ok-ww](https://github.com/ok-oldking/ok-wuthering-waves) 核心自动化功能的基础上，**为 macOS (Apple Silicon) 提供原生适配**：替换屏幕捕获与键鼠控制后端、适配 MacBook `16:10` 与外接 `16:9` 显示比例、接入原生 macOS 通知中心与菜单栏任务控制、精简 Windows 专属功能，并增加 Apple Silicon CI 与 `.dmg` 自动打包发布。
+
+单个 `.dmg` 构建同时支持国际服（`/Applications/WutheringWaves.app`）与国服（`/Applications/鸣潮.app`）Mac App Store 客户端，并内置全部语言包（`zh_CN`、`zh_TW`、`en_US`、`ja_JP`、`ko_KR`、`es_ES`）。
+
+代码变更：https://github.com/imagineOvO/ok-ww-mac/compare/b382a7f5...master
+
+详细英文说明与权限配置：[MACOS.md](MACOS.md)
+
+### 新功能与 macOS 适配
+
+#### 原生 macOS 屏幕捕获与前台键鼠控制
+
+- 使用 `ScreenCaptureKit`（`SCK`，隐藏光标、sRGB BGR）作为默认截图后端，并提供 `CGWindow`（`CGWindowListCreateImage`）作为回退方案。
+- 使用 `Quartz` HID（`CGEvent`）前台键鼠注入，支持修饰键状态保持（如 `Alt+Click`）与 `AXUIElement` 窗口管理。
+- 自动剥离 macOS 窗口标题栏并将 2× Retina 截图缩放回逻辑坐标；针对超过 2560px 宽的降采样 Retina 窗口使用实际像素/点比例计算标题栏高度。
+- 支持通过 Cocoa 全局监听响应启停热键（`F9`–`F12`）。
+
+#### MacBook 16:10 与外接 16:9 双比例 & 识别增强
+
+- 新增 `Settings → macOS Config → Screen Aspect Ratio`（`Auto` / `16:10` / `16:9`），保留 `16:9` 坐标缩放基准的同时兼容 MacBook `16:10`（窗口/全屏）和外接 `16:9` 显示器。
+- 修复领取奖励弹窗与双倍领取按钮识别（支持 `雙倍領取` / `双倍领取` OCR 回退与波片余额判断），将弹窗/模态框模板加入 `vcenter_features` 与 `hcenter_features`。
+- 修复繁体中文（`zh_TW`）OpenCC `jp2t+t2s` 转换后的启动页识别（`点击联线` / `点击联接`）以及淡出启动画面特征检测，安全点击屏幕中央进入游戏。
+- 修复索拉指南 Boss 列表识别，准确点击 `無音清剿` 而非下方 `殘象套件`。
+
+#### 原生通知中心与菜单栏任务控制
+
+- 通过 `osascript` 接入 macOS 原生通知中心，**将正常完成通知与中断警告分开推送**：
+  - 正常完成通知：仅显示任务完成状态与耗时（`Glass` 提示音）。
+  - 中断警告通知：仅在出现警告、错误或中途停止时单独弹出（`Basso` 提示音）。
+- 通过 `TaskRunTracker` 归档刚结束的未消费任务状态，避免异步崩溃或 `TaskDisabledException` 时丢失中断警告详情。
+- 升级 macOS 菜单栏（托盘）菜单：实时显示当前运行中 / 暂停 / 排队任务与耗时，支持暂停、继续、停止/取消，并提供 `Start On-Demand Task`（开始手动任务）子菜单。
+
+#### macOS 界面优化与精简
+
+- 使用 Qt `Fusion` 样式及 macOS 系统字体（`PingFang TC` / `PingFang SC` / `Menlo`），修复侧边栏按钮重叠、多选框文字裁剪和弹窗文本换行问题。
+- 移除 macOS 不适用或冲突的 Windows 专属功能与脚本（Win32 捕获/输入、ADB/模拟器、云游戏/浏览器模式、OpenVINO、Windows 计划任务、QQ/微信桌面通知等），并将 `ChangeEchoTask` / `EnhanceEchoTask` 中的 `os.startfile()` 替换为 `/usr/bin/open`。
+- 新增 `tests/conftest.py` 并在 `run_test.py` 启动时安装 macOS `windll` 垫片，支持独立运行任意测试文件。
+
+#### macOS CI 与 `.dmg` 自动化打包
+
+- 将 `.github/workflows/test.yml` 改造为 `macOS CI & DMG Release`（`runs-on: macos-latest`）：
+  - `1 · Test`：语法检查、47 个单元/集成测试批量 `pytest`、19 个 `TaskTestCase` 独立进程 `run_test.py` 测试、无界面 GUI 冒烟检查。
+  - `2 · Build macOS DMG`：通过 `.github/scripts/build_macos_dmg.py` 构建自包含 arm64 `OK-WW.app`（独立 CPython 3.12 + 原生 Mach-O 启动器 + `AppIcon.icns` + ad-hoc 签名），打包压缩 `ok-ww-macos-arm64-<version>.dmg` 与 `.sha256` 并只读挂载验证。
+  - `3 · Publish GitHub Release`：推送 `v*` 标签时校验 `.dmg` SHA-256 并自动发布 GitHub Release。
+
+### 提交记录 (Commits)
+
+以下为本仓库相对于上游基线 `512112b7` 的全部提交（最新在前）：
+
+| Commit | 说明 |
+| --- | --- |
+| [`fa10c003`](https://github.com/imagineOvO/ok-ww-mac/commit/fa10c003) | Add macOS arm64 DMG packager and release workflow（`.github/scripts/build_macos_dmg.py`、`test.yml`、`OK_WW_APP_VERSION` 覆盖、`tests/test_build_macos_dmg.py`） |
+| [`cb4df354`](https://github.com/imagineOvO/ok-ww-mac/commit/cb4df354) | Update GitHub Actions to macOS Apple Silicon CI（移除 11 个 Windows/上游工作流，替换为 macOS CI，`run_test.py` 添加 macOS shim，修复 `TestChar.py` 时钟精度平局） |
+| [`8a5eb6eb`](https://github.com/imagineOvO/ok-ww-mac/commit/8a5eb6eb) | Merge upstream `ok-oldking/ok-wuthering-waves` (up to `b382a7f5`) and update `ok-script` to `3.0.29`（同步上游复活/梦魇巢穴/培养目标/声骸强化重构/战令修复并保留 macOS 改动） |
+| [`f0969d17`](https://github.com/imagineOvO/ok-ww-mac/commit/f0969d17) | Streamline macOS support: UI polish, 16:10/16:9 & reward fixes, notifications, tray launcher, and audit fixes（新增 `qt_ui.py`、`aspect_ratio.py`、`notifications.py`、`tray_menu.py`、`conftest.py`，清理 Windows/ADB 功能，修复双倍领取与启动页识别及 `/usr/bin/open`） |
+| [`01786e5d`](https://github.com/imagineOvO/ok-ww-mac/commit/01786e5d) | Add native macOS support（新增 `ScreenCaptureKit`/`CGWindow` 捕获、`Quartz` HID 输入、`MacHwndWindow`、权限检查、`16:10` 与 `zh_TW` 适配、`MACOS.md`、`TestMacOSSupport.py`） |
+
+### 运行方法
+
+#### DMG 安装运行（推荐）
+
+1. 从 [Releases](https://github.com/imagineOvO/ok-ww-mac/releases)（或最新 [Actions](https://github.com/imagineOvO/ok-ww-mac/actions) 构建产物 `ok-ww-macos-arm64-dmg`）下载 `ok-ww-macos-arm64-*.dmg`。
+2. 打开 `.dmg`，将 `OK-WW.app` 拖入 `/Applications`。
+3. 首次启动由于是 ad-hoc 签名，若被 Gatekeeper 拦截，可右键点击应用选择「打开」，或在终端执行：
+   ```bash
+   xattr -cr /Applications/OK-WW.app
+   ```
+4. 在 **系统设置 → 隐私与安全性** 中为 `OK-WW` 开启 **录屏与系统录音** 与 **辅助功能** 权限（用户配置、日志与缓存保存在 `~/Library/Application Support/OK-WW`）。
+
+#### CLI 运行
+
+```bash
+# 使用打包后的 .app：启动后自动执行日常任务并在完成后退出
+/Applications/OK-WW.app/Contents/MacOS/OK-WW -t DailyTask -e
+
+# 或从源码虚拟环境运行：
+.venv/bin/python main.py -t DailyTask -e
+```
+
+*   `-t` 或 `--task`：启动后自动执行指定任务，可填写任务类名（如 `DailyTask`）或任务名称。
+*   `-e` 或 `--exit`：任务执行完毕后自动退出程序。
+
+#### 源码运行
+
+推荐使用 [`uv`](https://docs.astral.sh/uv/) 与 **Python 3.12**：
+
+```bash
+uv venv --python 3.12 .venv
+uv pip install --python .venv/bin/python -e .
+.venv/bin/python main.py
+```
+
+#### 本地构建 DMG
+
+```bash
+.venv/bin/python .github/scripts/build_macos_dmg.py --output-dir dist --verify-dmg
+```
+
+### 小贴士
+
+- **前台运行模式**：由于 macOS 不支持向未聚焦的 Metal/Unreal 3D 窗口发送后台输入，运行时需保持《鸣潮》在前台；可随时通过热键（`F9`–`F12`）或菜单栏图标暂停/停止任务。
+- **单构建支持双服**：国服与国际服共用同一个 `.dmg`，无需区分 China/Global 版本；若游戏界面为简体/繁体中文，请在 **Settings → macOS Config → Game Language** 中手动指定。
+- **显示比例与色彩**：支持 MacBook `16:10` 与外接 `16:9` 显示器（**Settings → macOS Config → Screen Aspect Ratio**）；若识别异常，请尝试关闭 HDR、夜览（Night Shift）或原彩显示（True Tone）。
+
+### 免责声明
+
+本软件是一个外部工具，旨在自动化《鸣潮》的部分游戏流程。它完全通过模拟常规用户界面与游戏交互，无内存读取、无文件修改，仅供个人学习交流使用，不得用于任何商业或营利性目的。开发者团队拥有本项目的最终解释权，因使用本软件产生的任何问题均与本项目及开发者无关。
+
+请注意，根据库洛官方的《鸣潮》公平运营声明：
+
+```
+严禁利用任何第三方工具破坏游戏体验。
+我们将严厉打击使用外挂、加速器、作弊软件、宏脚本等违规工具的行为，这些行为包括但不限于自动挂机、技能加速、无敌模式、瞬移、修改游戏数据等操作。
+一经查证，我们将视违规情况和次数，采取包括但不限于扣除违规收益、冻结或永久封禁游戏账号等措施。
+```
+
+**使用本软件即表示您已阅读、理解并同意以上声明，并自愿承担一切潜在风险。**
+
+------
+
+# 原版 ok-ww 的 README
+
+------
+
 <div align="center">
   <h1 align="center">
     <img src="icons/icon.png" width="200" alt="ok-ww logo"/>
@@ -24,7 +154,7 @@
 
 <p align="center"><strong>官方网站：</strong> <a href="https://ok-script.com/ok-ww">https://ok-script.com/ok-ww</a></p>
 
-### [English](docs/en/index.md) | 中文说明 | [繁體中文](docs/zh-TW/index.md) | [日本語](docs/ja/index.md) | [macOS (Apple Silicon)](MACOS.md)
+### [English](docs/en/index.md) | 中文说明 | [繁體中文](docs/zh-TW/index.md) | [日本語](docs/ja/index.md)
 
 **演示与教程:** [![YouTube](https://img.shields.io/badge/YouTube-%23FF0000.svg?style=for-the-badge&logo=YouTube&logoColor=white)](https://youtu.be/h6P1KWjdnB4)
 
