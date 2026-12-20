@@ -9,7 +9,7 @@ from src.task.process_feature import process_feature
 from src.task.redeem_codes import codes_active
 from src.task.task_icons import task_icon
 
-version = "dev"
+version = os.environ.get("OK_WW_APP_VERSION") or "dev"
 
 
 def _find_macos_game_app(running_path=None):

@@ -1,22 +1,29 @@
-name: macOS CI
+name: macOS CI & DMG Release
 
 on:
   push:
     branches: [master, main]
+    tags:
+      - 'v*'
   pull_request:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Optional DMG version label (defaults to tag or dev-<sha>)
+        required: false
+        type: string
 
 concurrency:
   group: macos-ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: macOS Apple Silicon Tests
+    name: 1 · Test
     runs-on: macos-latest
     timeout-minutes: 20
 
@@ -97,3 +104,121 @@ jobs:
           from src.macos_support.tray_menu import MacOSTrayMenuController
           print('macOS CI smoke check OK')
           "
+
+  package:
+    name: 2 · Build macOS DMG
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      dmg_name: ${{ steps.hash.outputs.dmg_name }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      is_release: ${{ steps.meta.outputs.is_release }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          lfs: true
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Install Python 3.12
+        run: uv python install 3.12
+
+      - name: Resolve build version
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            BUILD_VERSION="$INPUT_VERSION"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            BUILD_VERSION="$GITHUB_REF_NAME"
+          else
+            BUILD_VERSION="dev-${GITHUB_SHA:0:8}"
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* && "$BUILD_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            IS_RELEASE="true"
+          else
+            IS_RELEASE="false"
+          fi
+          echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "Build version: $BUILD_VERSION (is_release=$IS_RELEASE)"
+
+      - name: Build and verify macOS .dmg
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          uv run --python 3.12 --no-project .github/scripts/build_macos_dmg.py \
+            --version "$BUILD_VERSION" \
+            --output-dir dist \
+            --verify-dmg
+
+      - name: Record DMG hash
+        id: hash
+        shell: bash
+        run: |
+          DMG_PATH=$(ls dist/*.dmg | head -n 1)
+          DMG_NAME=$(basename "$DMG_PATH")
+          SHA256=$(awk '{print $1}' "${DMG_PATH}.sha256")
+          echo "dmg_name=$DMG_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "DMG: $DMG_NAME ($SHA256)"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ok-ww-macos-arm64-dmg
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: 3 · Publish GitHub Release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download DMG artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ok-ww-macos-arm64-dmg
+          path: dist
+
+      - name: Verify DMG SHA-256
+        shell: bash
+        env:
+          DMG_NAME: ${{ needs.package.outputs.dmg_name }}
+          EXPECTED_SHA: ${{ needs.package.outputs.sha256 }}
+        run: |
+          [ -n "$EXPECTED_SHA" ] || { echo "::error::The package job recorded no DMG hash."; exit 1; }
+          ACTUAL_SHA=$(sha256sum "dist/$DMG_NAME" | awk '{print $1}')
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::$DMG_NAME is $ACTUAL_SHA, expected $EXPECTED_SHA"
+            exit 1
+          fi
+          echo "Verified $DMG_NAME SHA-256: $ACTUAL_SHA"
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ needs.package.outputs.is_release != 'true' }}
+          files: dist/*
