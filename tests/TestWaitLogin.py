@@ -130,13 +130,42 @@ class TestWaitLogin(unittest.TestCase):
         return task
 
     def test_switch_account_needs_a_lower_connect_prompt(self):
-        for text, top in [('side ui', 950), ('點擊連線', 110)]:
+        for text, top in [('side ui', 950), ('點擊連線', 110), ('点击联线', 110)]:
             with self.subTest(text=text, top=top):
                 task = self.switch_screen(text, top)
                 self.assertFalse(task.wait_login())
                 task.click_relative.assert_not_called()
                 self.assertFalse(task.login_screen_visible)
                 self.assertFalse(task.logged_in)
+
+    def test_traditional_connect_prompt_after_ocr_simplification(self):
+        # The OCR pipeline converts Traditional Chinese before wait_login sees it.
+        for prompt in ('點撃連線', '點擊連線', '點擊連接'):
+            with self.subTest(prompt=prompt):
+                task = self.switch_screen(prompt)
+                task.executor.config = {'ocr': {'auto_simplify': True}}
+                task.executor.locale = 'zh_TW'
+                task.executor.ocr_po_translation = None
+                task.executor.text_fix = {}
+                BaseWWTask.fix_texts(task, task.frames[0])
+                self.assertFalse(task.wait_login())
+                self.assertTrue(task.login_screen_visible)
+                task.click_relative.assert_called_once()
+
+    def test_simplified_connect_prompt_still_requires_account_icon(self):
+        # macOS fallback clicks lower Connect prompts even if switch_account does not match,
+        # while upper Connect text must still be ignored.
+        lower_task = self.switch_screen('点击联线', top=950)
+        lower_task.find_one = lambda *args, **kwargs: None
+        self.assertFalse(lower_task.wait_login())
+        lower_task.click_relative.assert_called_once_with(0.5, 0.5, after_sleep=3)
+        self.assertTrue(lower_task.login_screen_visible)
+
+        upper_task = self.switch_screen('点击联线', top=110)
+        upper_task.find_one = lambda *args, **kwargs: None
+        self.assertFalse(upper_task.wait_login())
+        upper_task.click_relative.assert_not_called()
+        self.assertFalse(upper_task.login_screen_visible)
 
     def test_connect_screen_retries_without_pressing_escape(self):
         for prompt in ('点击连接', '點擊連線', '點擊連接', '点击联线', '點擊聯線', '点击联接', '点击萤幕', 'Click to Connect'):

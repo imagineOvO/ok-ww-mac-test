@@ -19,6 +19,7 @@ logger = Logger.get_logger(__name__)
 number_re = re.compile(r'(\d+)')
 stamina_re = re.compile(r'(\d+)/(\d+)')
 LOGIN_TEXTS = ["登录", re.compile('Log|点击[连联]接|Click to Connect', re.IGNORECASE), '登入']
+# OCR auto_simplify can turn 連線 and 連接 into 联线 and 联接.
 CONNECT_TEXT = re.compile(
     r'點擊[連聯][線接]|点击[连联][线接]|點擊進入|点击进入|點擊開始|点击开始|'
     r'點擊[螢熒屏]幕|点击[萤荧屏]幕|點擊任意|点击任意|'
@@ -1237,7 +1238,7 @@ class BaseWWTask(BaseTask):
         else:
             self.click_relative(x, y, after_sleep=after_sleep, name=name)
 
-    def openF2Book(self, feature="gray_book_all_monsters"):
+    def openF2Book(self, feature="gray_book_all_monsters", *, select_tab=True):
         if hasattr(self, 'reset_to_false'):
             self.reset_to_false('opening book')
         self.ensure_main()
@@ -1259,7 +1260,8 @@ class BaseWWTask(BaseTask):
             self.log_error(self.tr("can't find gray_book_boss, make sure f2 is the hotkey for book"), notify=True)
             raise Exception(self.tr("can't find gray_book_boss, make sure f2 is the hotkey for book"))
         self.sleep(2)
-        self.click_box(gray_book_boss, after_sleep=1.5)
+        if select_tab:
+            self.click_box(gray_book_boss, after_sleep=1.5)
         return gray_book_boss
 
     def click_traval_button(self):
