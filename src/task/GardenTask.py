@@ -13,6 +13,7 @@ logger = Logger.get_logger(__name__)
 
 class GardenTask(WWOneTimeTask, BaseWWTask):
     GARDEN_TARGET_POINTS = re.compile('6000')
+    GARDEN_CONFIRM_TEXT = re.compile(r'^(?:确[认定]|確[認定]|Confirm)$', re.IGNORECASE)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -47,13 +48,13 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                 if target.name == 'garden_get_skip':
                     self.sleep(1)
                     self.log_info(self.tr('click garden_get_confirm'))
-                    if gold := self.find_one('garden_get_gold', horizontal_variance=0.9):
+                    if gold := self.find_one('garden_get_gold', horizontal_variance=0.9, vertical_variance=0.15):
                         self.click(gold, after_sleep=1)
-                    elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9):
+                    elif purple := self.find_one('garden_get_purple', horizontal_variance=0.9, vertical_variance=0.15):
                         self.click(purple, after_sleep=1)
                     else:
-                        self.click(0.5, 0.2, after_sleep=1)
-                    self.click(self.get_box_by_name('garden_get_confirm_gray'), after_sleep=1)
+                        self.click(0.5, 0.45, after_sleep=1)
+                    self._click_garden_get_confirm(target)
                     continue
                 elif target.name == 'garden_not_interested':
                     not_interested = self.find_feature('garden_not_interested', vertical_variance=0.4)
@@ -111,6 +112,8 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
                 continue
             if feature_name == 'garden_not_interested':
                 matches.extend(self.find_feature(feature_name, vertical_variance=0.4))
+            elif feature_name == 'garden_get_skip':
+                matches.extend(self.find_feature(feature_name, vertical_variance=0.15))
             else:
                 matches.extend(self.find_feature(feature_name))
         for priority_feature in self.garden_priority_features:
@@ -121,6 +124,35 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
             if priority_matches:
                 return max(priority_matches, key=lambda box: box.confidence)
         return max(matches, key=lambda box: box.confidence, default=None)
+
+    def _click_garden_get_confirm(self, skip_box=None):
+        confirm_matches = self.ocr(0.62, 0.72, 0.92, 0.94, match=self.GARDEN_CONFIRM_TEXT)
+        if confirm_matches:
+            self.click(confirm_matches[0], after_sleep=1)
+            return True
+
+        confirm_box = self.find_one(
+            'garden_get_confirm_gray',
+            horizontal_variance=0.08,
+            vertical_variance=0.15,
+            threshold=0.7,
+        )
+        if confirm_box:
+            width = getattr(self, 'width', 0)
+            click_x = int(confirm_box.x + confirm_box.width * 2)
+            if width > 0:
+                click_x = min(click_x, int(width * 0.88))
+            click_y = int(confirm_box.y + confirm_box.height / 2)
+            self.click(click_x, click_y, after_sleep=1)
+            return True
+
+        width = getattr(self, 'width', 0)
+        if skip_box is not None and width > 0:
+            self.click(int(width * 0.77), int(skip_box.y + skip_box.height / 2), after_sleep=1)
+            return True
+
+        self.click(self.get_box_by_name('garden_get_confirm_gray'), after_sleep=1)
+        return True
 
     def _choose_first_blessing(self):
         """At Garden Entrance, choose first blessing"""

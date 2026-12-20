@@ -1,6 +1,6 @@
 import time
 
-from src.char.BaseChar import BaseChar
+from src.char.BaseChar import BaseChar, SwitchPriority
 
 
 class Aemeath(BaseChar):
@@ -14,25 +14,41 @@ class Aemeath(BaseChar):
         self.enhance_e_cast_this_turn = False
         self.lib2_cast_this_turn = False
         self.must_cast_lib2_this_turn = False
+        self.skipped_turns_without_intro = 0
+
+    def reset_state(self):
+        super().reset_state()
+        self.skipped_turns_without_intro = 0
+
+    def get_switch_priority(self, current_char=None, has_intro=False, target_low_con=False):
+        if has_intro and current_char and current_char.is_sub_dps:
+            return SwitchPriority.MUST
+        return super().get_switch_priority(current_char, has_intro, target_low_con)
 
     def lib2_available(self):
         return bool(self.task.find_one('aemeath_lib2', threshold=0.7))
 
     def waits_for_intro(self):
-        # 有副C(爱达千、爱达穗、爱琳莫)时只在变奏入场输出，两个队友都不是副C时由爱弥斯站场输出
+        # 有副C(爱达千、爱达穗、爱琳莫)时优先等待变奏入场，没有副C时直接站场输出
+        if self.task is None:
+            return True
         teammates = [char for char in getattr(self.task, 'chars', []) if char and char is not self]
-        return len(teammates) != 2 or any(char.is_sub_dps for char in teammates)
+        if not teammates:
+            return True
+        return any(char.is_sub_dps for char in teammates)
 
     def do_perform(self):
         self.enhance_e_cast_this_turn = False
         self.lib2_cast_this_turn = False
         self.must_cast_lib2_this_turn = self.has_all_buff() and self.has_intro
-        if not self.must_cast_lib2_this_turn and self.waits_for_intro():
+        if not self.has_intro and self.waits_for_intro() and self.skipped_turns_without_intro == 0:
+            self.skipped_turns_without_intro += 1
             while self.has_long_action():
                 if self.handle_heavy():
                     self.sleep(0.3)
             return self.switch_next_char()
-        elif self.has_intro:
+        self.skipped_turns_without_intro = 0
+        if self.has_intro:
             self.continues_normal_attack(2.1)
 
         self.perform_everything()
@@ -113,4 +129,5 @@ class Aemeath(BaseChar):
         return False
 
     def on_combat_end(self, chars):
+        self.skipped_turns_without_intro = 0
         self.switch_other_char()

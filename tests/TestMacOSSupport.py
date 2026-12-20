@@ -1506,6 +1506,75 @@ class TestMacOSSupport(unittest.TestCase):
         self.assertGreaterEqual(reported[0], 27.5)
         self.assertLessEqual(reported[0], 28.8)
 
+    def test_garden_get_skip_picks_card_center_and_clicks_confirm_via_ocr_and_fallbacks(self):
+        from ok import Box
+        from src.task.GardenTask import GardenTask
+
+        # Bottom-bar garden templates must not be vertically centered on 16:10
+        vcenter = set(config.config['template_matching']['vcenter_features'])
+        self.assertNotIn('garden_get_skip', vcenter)
+        self.assertNotIn('garden_get_confirm_gray', vcenter)
+
+        task = GardenTask.__new__(GardenTask)
+        task.garden_features = ['garden_get_skip', 'garden_get_confirm_gray']
+        task.garden_priority_features = ['garden_get_skip']
+        task.feature_exists = lambda _name: True
+        task.tr = lambda s: s
+        task.log_info = Mock()
+        task.info_set = Mock()
+        task.sleep = Mock()
+        task.click = Mock()
+        task.ocr = Mock()
+        task.find_one = Mock()
+        task.get_box_by_name = Mock(return_value=Box(877, 668, 29, 39, name='garden_get_confirm_gray'))
+
+        # 1) find_best_garden_feature uses vertical_variance=0.15 for garden_get_skip
+        skip_box = Box(663, 667, 33, 42, name='garden_get_skip', confidence=0.865)
+        task.find_feature = Mock(return_value=[skip_box])
+        found = task.find_best_garden_feature()
+        self.assertIs(found, skip_box)
+        task.find_feature.assert_called_once_with('garden_get_skip', vertical_variance=0.15)
+
+        # 2) _click_garden_get_confirm prefers OCR match (確認 / 确认 / Confirm)
+        for text in ('確認', '确认', '確定', 'Confirm'):
+            task.click.reset_mock()
+            confirm_ocr = Box(960, 670, 49, 31, name=text)
+            task.ocr.return_value = [confirm_ocr]
+            self.assertTrue(task._click_garden_get_confirm(skip_box))
+            task.click.assert_called_once_with(confirm_ocr, after_sleep=1)
+            self.assertEqual(task.ocr.call_args.args, (0.62, 0.72, 0.92, 0.94))
+
+        # 3) Fallback 1: template match shifted inward inside the confirm button
+        task.click.reset_mock()
+        task.ocr.return_value = []
+        tpl_box = Box(877, 668, 29, 39, name='garden_get_confirm_gray')
+        task.find_one.return_value = tpl_box
+        with patch.object(GardenTask, 'width', new=1276, create=True):
+            self.assertTrue(task._click_garden_get_confirm(skip_box))
+        task.find_one.assert_called_once_with(
+            'garden_get_confirm_gray', horizontal_variance=0.08, vertical_variance=0.15, threshold=0.7,
+        )
+        task.click.assert_called_once_with(877 + 58, 668 + 19, after_sleep=1)
+
+        # 4) Fallback 2: same horizontal row as skip_box at 0.77 * width
+        task.click.reset_mock()
+        task.find_one.return_value = None
+        with patch.object(GardenTask, 'width', new=1276, create=True):
+            self.assertTrue(task._click_garden_get_confirm(skip_box))
+        task.click.assert_called_once_with(int(1276 * 0.77), int(skip_box.y + skip_box.height / 2), after_sleep=1)
+
+        # 5) Card fallback in run() clicks (0.5, 0.45), not (0.5, 0.2)
+        task.click.reset_mock()
+        task.find_one.return_value = None
+        task.ensure_main = Mock()
+        task.open_garden_weekly_page = Mock()
+        task.is_weekly_garden_completed = Mock(return_value=False)
+        task.find_best_garden_feature = Mock(return_value=skip_box)
+        task._click_garden_get_confirm = Mock(side_effect=StopIteration)
+        with patch('src.task.GardenTask.WWOneTimeTask.run'), self.assertRaises(StopIteration):
+            task.run()
+        self.assertEqual(task.click.call_args_list[-1].args, (0.5, 0.45))
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -1388,6 +1388,111 @@ class TestChar(TaskTestCase):
         aemeath.perform_everything()
         self.assertEqual(aemeath.actions, ['lib1', 'enhance_e', 'lib1'])
 
+    def test_aemeath_prioritizes_sub_dps_intro_over_unbuffed_healer(self):
+        from src.char.Linnai import Linnai
+        from src.char.Mornye import Mornye
+
+        class Task:
+            chars = []
+
+            def time_elapsed_accounting_for_freeze(self, start, intro_motion_freeze=False):
+                return 10000 if start < 0 else time.time() - start
+
+            def has_char(self, cls):
+                return next((c for c in self.chars if isinstance(c, cls)), None)
+
+        task = Task()
+        combat = AutoCombatTask.__new__(AutoCombatTask)
+        aemeath = Aemeath(task, 0, char_name='char_aemeath', char_type=CharType.MAIN_DPS)
+        linnai = Linnai(task, 1, char_name='char_linnai', char_type=CharType.SUB_DPS)
+        mornye = Mornye(task, 2, char_name='char_moning', char_type=CharType.HEALER)
+        task.chars = [aemeath, linnai, mornye]
+        combat.chars = task.chars
+        mornye.last_buff_time = -1
+        linnai.last_buff_time = -1
+
+        self.assertIs(combat._choose_switch_target(linnai, True), aemeath)
+        self.assertIs(combat._choose_switch_target(mornye, True), linnai)
+
+    def test_aemeath_runs_rotation_on_intro_even_when_healer_buff_missing(self):
+        class TrackingAemeath(Aemeath):
+            def __init__(self):
+                super().__init__(None, 0)
+                self.actions = []
+                self.has_intro = True
+
+            def has_all_buff(self):
+                return False
+
+            def continues_normal_attack(self, duration):
+                self.actions.append(('normal', duration))
+
+            def perform_everything(self):
+                self.actions.append('perform')
+
+            def switch_next_char(self):
+                self.actions.append('switch')
+
+        aemeath = TrackingAemeath()
+        aemeath.do_perform()
+        self.assertEqual(aemeath.actions, [('normal', 2.1), 'perform', 'switch'])
+
+    def test_aemeath_fights_on_second_non_intro_turn_to_prevent_starvation(self):
+        class Task:
+            chars = []
+
+        class TrackingAemeath(Aemeath):
+            def __init__(self):
+                super().__init__(Task(), 0)
+                self.actions = []
+
+            def has_long_action(self):
+                return False
+
+            def perform_everything(self):
+                self.actions.append('perform')
+
+            def switch_next_char(self):
+                self.actions.append('switch')
+
+        aemeath = TrackingAemeath()
+        aemeath.task.chars = [aemeath, BaseChar(None, 1, char_type=CharType.SUB_DPS),
+                              BaseChar(None, 2, char_type=CharType.HEALER)]
+
+        aemeath.do_perform()
+        self.assertEqual(aemeath.actions, ['switch'])
+        aemeath.actions.clear()
+
+        aemeath.do_perform()
+        self.assertEqual(aemeath.actions, ['perform', 'switch'])
+        aemeath.actions.clear()
+
+        aemeath.do_perform()
+        self.assertEqual(aemeath.actions, ['switch'])
+
+    def test_aemeath_fights_in_two_char_team_without_sub_dps(self):
+        class Task:
+            chars = []
+
+        class TrackingAemeath(Aemeath):
+            def __init__(self):
+                super().__init__(Task(), 0)
+                self.actions = []
+
+            def has_long_action(self):
+                return False
+
+            def perform_everything(self):
+                self.actions.append('perform')
+
+            def switch_next_char(self):
+                self.actions.append('switch')
+
+        aemeath = TrackingAemeath()
+        aemeath.task.chars = [aemeath, BaseChar(None, 1, char_type=CharType.HEALER)]
+        aemeath.do_perform()
+        self.assertEqual(aemeath.actions, ['perform', 'switch'])
+
     def test_qingxiao_full_rotation_finishes_h2_with_liberation_then_switches(self):
         class TrackingQingxiao(Qingxiao):
             def __init__(self):
