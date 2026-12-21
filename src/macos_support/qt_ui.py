@@ -192,6 +192,9 @@ def _patch_navigation_and_main_window():
     orig_mw_init = MW.__init__
 
     def mac_mw_init(self, *args, **kwargs):
+        from PySide6.QtCore import QTimer
+        import shiboken6
+
         executor = kwargs.get('executor')
         if executor is None and len(args) >= 2:
             executor = args[1]
@@ -208,6 +211,13 @@ def _patch_navigation_and_main_window():
         ensure_cocoa_hotkey_monitor()
         from src.macos_support.tray_menu import install_macos_tray_menu
         self._macos_tray_controller = install_macos_tray_menu(self)
+
+        def _prompt_permissions():
+            if shiboken6.isValid(self):
+                from src.macos_support.permissions_ui import maybe_prompt_first_launch_permissions
+                maybe_prompt_first_launch_permissions(self)
+
+        QTimer.singleShot(400, _prompt_permissions)
 
     def mac_native_event(self, event_type, message):
         return KitWindow.nativeEvent(self, event_type, message)
@@ -256,6 +266,10 @@ def _patch_main_window_notifications():
         if pending_tone is None and (translated_title != (title or '') or translated_message != (message or '')):
             pending_tone = TASK_RUN_TRACKER.pop_toast_tone(translated_title, translated_message)
 
+        notification_manager = getattr(self, 'notification_manager', None)
+        force_external = bool(getattr(notification_manager, 'system_enabled', False))
+        effective_tray = True if force_external else tray
+
         if pending_tone in ('success', 'warning', 'danger'):
             show_toast(
                 self.window(),
@@ -264,20 +278,19 @@ def _patch_main_window_notifications():
                 pending_tone,
                 duration=10000,
             )
-            notification_manager = getattr(self, 'notification_manager', None)
             if notification_manager is not None:
                 notification_manager.notify_system(
                     translated_title,
                     translated_message,
                     error=(error or pending_tone in ('warning', 'danger')),
-                    tray=tray,
+                    tray=effective_tray,
                 )
                 notification_manager.submit(translated_title, translated_message, images)
             self.navigate_tab(show_tab)
             return
 
         return orig_show_notification(
-            self, message, title=title, error=error, tray=tray,
+            self, message, title=title, error=error, tray=effective_tray,
             show_tab=show_tab, params=params, images=images,
         )
 

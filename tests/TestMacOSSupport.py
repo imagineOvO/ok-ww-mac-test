@@ -1575,6 +1575,206 @@ class TestMacOSSupport(unittest.TestCase):
             task.run()
         self.assertEqual(task.click.call_args_list[-1].args, (0.5, 0.45))
 
+    def test_macos_system_notifier_un_user_notification_center_and_fallback(self):
+        from types import SimpleNamespace
+        from src.macos_support.notifications import MacOSSystemNotifier
+
+        sent_requests = []
+        attached_delegates = []
+        fake_content = Mock()
+        fake_request = object()
+        fake_sound_default = object()
+        fake_sound_basso = object()
+
+        class FakeCenter:
+            def setDelegate_(self, delegate):
+                attached_delegates.append(delegate)
+
+            def addNotificationRequest_withCompletionHandler_(self, req, handler):
+                sent_requests.append(req)
+                handler(None)
+
+        fake_center = FakeCenter()
+        fake_un = SimpleNamespace(
+            UNUserNotificationCenter=SimpleNamespace(currentNotificationCenter=lambda: fake_center),
+            UNMutableNotificationContent=SimpleNamespace(alloc=lambda: SimpleNamespace(init=lambda: fake_content)),
+            UNNotificationSound=SimpleNamespace(
+                defaultSound=lambda: fake_sound_default,
+                soundNamed_=lambda name: fake_sound_basso if name == 'Basso' else None,
+            ),
+            UNNotificationRequest=SimpleNamespace(
+                requestWithIdentifier_content_trigger_=lambda ident, content, trigger: (ident, content, trigger)
+            ),
+            UNNotificationPresentationOptionSound=1 << 1,
+            UNNotificationPresentationOptionList=1 << 3,
+            UNNotificationPresentationOptionBanner=1 << 4,
+        )
+
+        # 1) Authorized path delivers natively without invoking osascript
+        with patch.dict(sys.modules, {'UserNotifications': fake_un}), \
+                patch('src.macos_support.permissions.is_macos_app_bundle', return_value=True), \
+                patch('src.macos_support.permissions.get_notification_permission_status', return_value='authorized'), \
+                patch('src.macos_support.notifications._ensure_un_delegate', side_effect=lambda c: c.setDelegate_('stub')), \
+                patch('src.macos_support.notifications.subprocess.run') as mock_run:
+            notifier = MacOSSystemNotifier(app_name='OK-WW', async_dispatch=False)
+            with patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'OK_DISABLE_SYSTEM_NOTIFICATIONS': '0'}):
+                self.assertTrue(notifier.show('Daily Task', 'Time taken: 1m', error=False))
+                self.assertTrue(notifier.show('Daily Task', 'Boom', error=True))
+            mock_run.assert_not_called()
+            self.assertEqual(len(sent_requests), 2)
+            self.assertEqual(len(attached_delegates), 2)
+            self.assertEqual(fake_content.setSound_.call_args_list[0].args, (fake_sound_default,))
+            self.assertEqual(fake_content.setSound_.call_args_list[1].args, (fake_sound_basso,))
+
+        # 2) Not determined path requests permission first
+        with patch.dict(sys.modules, {'UserNotifications': fake_un}), \
+                patch('src.macos_support.permissions.is_macos_app_bundle', return_value=True), \
+                patch('src.macos_support.permissions.get_notification_permission_status', return_value='not_determined'), \
+                patch('src.macos_support.permissions.request_notification_permission', return_value=True) as mock_req, \
+                patch('src.macos_support.notifications._ensure_un_delegate'), \
+                patch('src.macos_support.notifications.subprocess.run') as mock_run:
+            notifier = MacOSSystemNotifier(app_name='OK-WW', async_dispatch=False)
+            with patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'OK_DISABLE_SYSTEM_NOTIFICATIONS': '0'}):
+                self.assertTrue(notifier.show('Title', 'Body', error=False))
+            mock_req.assert_called_once_with(wait=True, timeout=15.0)
+            mock_run.assert_not_called()
+
+        # 3) Denied path falls back to osascript
+        with patch.dict(sys.modules, {'UserNotifications': fake_un}), \
+                patch('src.macos_support.permissions.is_macos_app_bundle', return_value=True), \
+                patch('src.macos_support.permissions.get_notification_permission_status', return_value='denied'), \
+                patch('src.macos_support.notifications._ensure_un_delegate'), \
+                patch('src.macos_support.notifications.subprocess.run', return_value=SimpleNamespace(returncode=0, stderr='')) as mock_run:
+            notifier = MacOSSystemNotifier(app_name='OK-WW', async_dispatch=False)
+            with patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'OK_DISABLE_SYSTEM_NOTIFICATIONS': '0'}):
+                self.assertTrue(notifier.show('Title', 'Body', error=False))
+            mock_run.assert_called_once()
+            self.assertEqual(mock_run.call_args.args[0][0], '/usr/bin/osascript')
+
+    def test_main_window_show_notification_forces_external_when_system_enabled(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QApplication, QWidget
+        import ok.ui.qt.MainWindow as ok_mw
+
+        QApplication.instance() or QApplication([])
+        mw = QWidget()
+        mw.navigate_tab = Mock()
+        fake_nm = Mock()
+        fake_nm.system_enabled = True
+        mw.notification_manager = fake_nm
+
+        with patch('ok.ui.qt.kit.feedback.show_toast'):
+            ok_mw.MainWindow.show_notification(mw, 'Hello', title='Alert', error=False, tray=False)
+        fake_nm.notify_system.assert_called_once_with('Alert', 'Hello', False, True)
+        fake_nm.submit.assert_called_once_with('Alert', 'Hello', None)
+
+        # When system notifications are disabled, tray=False is preserved
+        fake_nm.reset_mock()
+        fake_nm.system_enabled = False
+        with patch('ok.ui.qt.kit.feedback.show_toast'):
+            ok_mw.MainWindow.show_notification(mw, 'Quiet', title='Alert', error=False, tray=False)
+        fake_nm.notify_system.assert_called_once_with('Alert', 'Quiet', False, False)
+        mw.deleteLater()
+
+    def test_macos_permissions_status_request_marker_and_first_launch_flow(self):
+        import tempfile
+        from src.macos_support import permissions, permissions_ui
+
+        # open_privacy_settings supports force=True bypassing per-session dedupe
+        permissions._OPENED_PANES.clear()
+        with patch('src.macos_support.permissions.subprocess.Popen') as mock_popen:
+            self.assertTrue(permissions.open_privacy_settings('Notifications'))
+            self.assertFalse(permissions.open_privacy_settings('Notifications'))
+            self.assertTrue(permissions.open_privacy_settings('Notifications', force=True))
+            self.assertEqual(mock_popen.call_count, 2)
+        permissions._OPENED_PANES.clear()
+
+        # get_macos_permissions_status & all_granted calculation
+        with patch('src.macos_support.permissions.has_screen_recording_permission', return_value=True), \
+                patch('src.macos_support.permissions.has_accessibility_permission', return_value=True), \
+                patch('src.macos_support.permissions.get_notification_permission_status', return_value='authorized'):
+            st = permissions.get_macos_permissions_status()
+            self.assertTrue(st['all_granted'])
+
+        with patch('src.macos_support.permissions.has_screen_recording_permission', return_value=True), \
+                patch('src.macos_support.permissions.has_accessibility_permission', return_value=False), \
+                patch('src.macos_support.permissions.get_notification_permission_status', return_value='not_determined'):
+            st = permissions.get_macos_permissions_status()
+            self.assertFalse(st['all_granted'])
+
+        # request_all_macos_permissions requests every missing permission
+        with patch('src.macos_support.permissions.get_notification_permission_status', return_value='not_determined'), \
+                patch('src.macos_support.permissions.request_notification_permission', return_value=True) as mock_req_notif, \
+                patch('src.macos_support.permissions.has_screen_recording_permission', return_value=False), \
+                patch('src.macos_support.permissions.request_screen_recording_permission', return_value=False) as mock_req_scr, \
+                patch('src.macos_support.permissions.has_accessibility_permission', side_effect=[False, False, False]) as mock_ax:
+            permissions.request_all_macos_permissions(open_settings_for_missing=False)
+            mock_req_notif.assert_called_once()
+            mock_req_scr.assert_called_once()
+            self.assertTrue(any(call.kwargs.get('prompt') is True for call in mock_ax.call_args_list))
+
+        # Marker persistence + maybe_prompt_first_launch_permissions guards
+        with tempfile.TemporaryDirectory() as tmpdir:
+            self.assertFalse(permissions.has_completed_first_launch_permissions_check(tmpdir))
+            self.assertTrue(permissions.mark_first_launch_permissions_checked(tmpdir))
+            self.assertTrue(permissions.has_completed_first_launch_permissions_check(tmpdir))
+
+        # Already all granted -> marks silently without opening dialog
+        with tempfile.TemporaryDirectory() as tmpdir, \
+                patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'QT_QPA_PLATFORM': 'cocoa', 'OK_DISABLE_PERMISSION_PROMPT': '0'}), \
+                patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
+                    'screen_recording': True, 'accessibility': True, 'notifications': 'authorized', 'all_granted': True,
+                }), \
+                patch('src.macos_support.permissions_ui.show_macos_permissions_dialog') as mock_show:
+            self.assertFalse(permissions_ui.maybe_prompt_first_launch_permissions(None, config_dir=tmpdir))
+            self.assertTrue(permissions.has_completed_first_launch_permissions_check(tmpdir))
+            mock_show.assert_not_called()
+
+        # Missing permissions on first launch -> opens dialog with auto_request=True once
+        with tempfile.TemporaryDirectory() as tmpdir, \
+                patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'QT_QPA_PLATFORM': 'cocoa', 'OK_DISABLE_PERMISSION_PROMPT': '0'}), \
+                patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
+                    'screen_recording': False, 'accessibility': True, 'notifications': 'not_determined', 'all_granted': False,
+                }), \
+                patch('src.macos_support.permissions_ui.show_macos_permissions_dialog') as mock_show:
+            self.assertTrue(permissions_ui.maybe_prompt_first_launch_permissions(None, config_dir=tmpdir))
+            mock_show.assert_called_once()
+            self.assertTrue(mock_show.call_args.kwargs['auto_request'])
+            self.assertFalse(permissions_ui.maybe_prompt_first_launch_permissions(None, config_dir=tmpdir))
+            self.assertEqual(mock_show.call_count, 1)
+
+    def test_permissions_dialog_and_tray_menu_action(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from types import SimpleNamespace
+        from PySide6.QtWidgets import QApplication, QMainWindow
+        from src.macos_support.permissions_ui import MacOSPermissionsDialog
+        from src.macos_support.tray_menu import MacOSTrayMenuController
+
+        QApplication.instance() or QApplication([])
+        with patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
+            'screen_recording': True, 'accessibility': False, 'notifications': 'not_determined', 'all_granted': False,
+        }):
+            dlg = MacOSPermissionsDialog(locale_name='en_US')
+            self.assertEqual(dlg._status_labels['screen_recording'].text(), 'Granted')
+            self.assertEqual(dlg._status_labels['accessibility'].text(), 'Missing')
+            self.assertEqual(dlg._status_labels['notifications'].text(), 'Not Requested')
+            dlg.deleteLater()
+
+        mw = QMainWindow()
+        mw.executor = SimpleNamespace(onetime_tasks=[], current_task=None)
+        mw.tray = Mock()
+        mw.tray.contextMenu.return_value = None
+        mw.tray_quit = Mock()
+        ctrl = MacOSTrayMenuController(mw)
+        with patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='en_US'):
+            ctrl.rebuild()
+            texts = [a.text() for a in ctrl.menu.actions() if a.text()]
+            self.assertIn('Check Permissions…', texts)
+            self.assertLess(texts.index('Show OK-WW'), texts.index('Check Permissions…'))
+            self.assertLess(texts.index('Check Permissions…'), texts.index('Exit'))
+        mw.deleteLater()
+
 
 if __name__ == '__main__':
     unittest.main()

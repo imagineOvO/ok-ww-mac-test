@@ -6,6 +6,7 @@ import re
 import subprocess
 import threading
 import time
+import uuid
 
 from ok.util.logger import Logger
 
@@ -477,8 +478,59 @@ def enrich_disrupted_notification(
     return enriched
 
 
+_UN_DELEGATE = None
+_UN_DELEGATE_LOCK = threading.Lock()
+
+
+def _ensure_un_delegate(center):
+    """Attach a singleton UNUserNotificationCenterDelegate so alerts show while foregrounded."""
+    global _UN_DELEGATE
+    if center is None:
+        return None
+    with _UN_DELEGATE_LOCK:
+        if _UN_DELEGATE is None:
+            try:
+                import objc
+                from Foundation import NSObject
+                import UserNotifications
+
+                proto = None
+                try:
+                    proto = objc.protocolNamed('UNUserNotificationCenterDelegate')
+                except Exception:
+                    proto = None
+
+                opt_sound = int(getattr(UserNotifications, 'UNNotificationPresentationOptionSound', 1 << 1))
+                opt_list = int(getattr(UserNotifications, 'UNNotificationPresentationOptionList', 1 << 3))
+                opt_banner = int(getattr(UserNotifications, 'UNNotificationPresentationOptionBanner', 1 << 4))
+                present_options = opt_banner | opt_list | opt_sound
+
+                bases = [NSObject]
+                protocols = [proto] if proto is not None else []
+
+                class _OKWWNotificationDelegate(*bases, protocols=protocols):
+                    def userNotificationCenter_willPresentNotification_withCompletionHandler_(
+                        self, _center, _notification, completion_handler
+                    ):
+                        try:
+                            completion_handler(present_options)
+                        except Exception:
+                            pass
+
+                _UN_DELEGATE = _OKWWNotificationDelegate.alloc().init()
+            except Exception as exc:
+                logger.debug(f'Could not create UNUserNotificationCenterDelegate: {exc}')
+                return None
+        delegate = _UN_DELEGATE
+    try:
+        center.setDelegate_(delegate)
+    except Exception as exc:
+        logger.debug(f'Could not attach UNUserNotificationCenterDelegate: {exc}')
+    return delegate
+
+
 class MacOSSystemNotifier:
-    """Native macOS Notification Center notifier backed by ``/usr/bin/osascript``."""
+    """Native macOS Notification Center notifier (UNUserNotificationCenter with osascript fallback)."""
 
     def __init__(self, app_name: str = 'OK-WW', fallback_notifier=None, runner=None, async_dispatch: bool = True):
         self.app_name = str(app_name or 'OK-WW')
@@ -493,6 +545,61 @@ class MacOSSystemNotifier:
         if self.app_name in text:
             return text
         return f'{self.app_name} · {text}'
+
+    def _dispatch_user_notification(self, notif_title: str, notif_body: str, error: bool) -> bool:
+        try:
+            import UserNotifications
+            from src.macos_support.permissions import (
+                get_notification_permission_status,
+                request_notification_permission,
+            )
+
+            center = UserNotifications.UNUserNotificationCenter.currentNotificationCenter()
+            if center is None:
+                return False
+            _ensure_un_delegate(center)
+
+            status = get_notification_permission_status()
+            if status == 'not_determined':
+                granted = request_notification_permission(wait=True, timeout=15.0)
+                if not granted:
+                    logger.debug('UNUserNotificationCenter authorization was not granted')
+                    return False
+            elif status == 'denied':
+                logger.debug('UNUserNotificationCenter authorization denied; falling back')
+                return False
+
+            content = UserNotifications.UNMutableNotificationContent.alloc().init()
+            content.setTitle_(notif_title)
+            content.setBody_(notif_body)
+            if error:
+                sound = UserNotifications.UNNotificationSound.soundNamed_('Basso')
+            else:
+                sound = UserNotifications.UNNotificationSound.defaultSound()
+            if sound is not None:
+                content.setSound_(sound)
+
+            request = UserNotifications.UNNotificationRequest.requestWithIdentifier_content_trigger_(
+                str(uuid.uuid4()), content, None,
+            )
+            done = threading.Event()
+            holder: dict[str, object] = {'error': None}
+
+            def _on_add(err):
+                holder['error'] = err
+                done.set()
+
+            center.addNotificationRequest_withCompletionHandler_(request, _on_add)
+            if not done.wait(timeout=3.0):
+                logger.debug('UNUserNotificationCenter delivery timed out; falling back')
+                return False
+            if holder['error'] is not None:
+                logger.debug(f'UNUserNotificationCenter delivery failed: {holder["error"]}')
+                return False
+            return True
+        except Exception as exc:
+            logger.debug(f'UNUserNotificationCenter raised: {exc}')
+            return False
 
     def _dispatch(self, cmd: list[str], title: str | None, message: str, error: bool) -> bool:
         runner = self._runner
@@ -520,6 +627,14 @@ class MacOSSystemNotifier:
                     return False
             return False
 
+    def _deliver(self, cmd: list[str], notif_title: str, title: str | None, message: str, error: bool) -> bool:
+        from src.macos_support.permissions import is_macos_app_bundle
+
+        if self._runner is None and is_macos_app_bundle():
+            if self._dispatch_user_notification(notif_title, message, error):
+                return True
+        return self._dispatch(cmd, title, message, error)
+
     def show(self, title, message, error: bool = False) -> bool:
         if self._runner is None and (
             os.environ.get('PYTEST_CURRENT_TEST')
@@ -534,14 +649,14 @@ class MacOSSystemNotifier:
 
         if self._async_dispatch and self._runner is None:
             thread = threading.Thread(
-                target=self._dispatch,
-                args=(cmd, title, notif_body, error),
+                target=self._deliver,
+                args=(cmd, notif_title, title, notif_body, error),
                 name='MacOSNotification',
                 daemon=True,
             )
             thread.start()
             return True
-        return self._dispatch(cmd, title, notif_body, error)
+        return self._deliver(cmd, notif_title, title, notif_body, error)
 
     def close(self):
         if self.fallback_notifier is not None:

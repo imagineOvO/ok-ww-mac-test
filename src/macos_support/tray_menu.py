@@ -28,6 +28,7 @@ _STRINGS = {
         'tag_paused': '已暫停',
         'tag_queued': '排隊中',
         'show_window': '顯示主視窗',
+        'check_permissions': '檢查權限…',
         'exit': '退出',
     },
     'zh_CN': {
@@ -46,6 +47,7 @@ _STRINGS = {
         'tag_paused': '已暂停',
         'tag_queued': '排队中',
         'show_window': '显示主窗口',
+        'check_permissions': '检查权限…',
         'exit': '退出',
     },
     'en': {
@@ -64,6 +66,7 @@ _STRINGS = {
         'tag_paused': 'Paused',
         'tag_queued': 'Queued',
         'show_window': 'Show OK-WW',
+        'check_permissions': 'Check Permissions…',
         'exit': 'Exit',
     },
 }
@@ -307,9 +310,12 @@ class MacOSTrayMenuController(QObject):
 
         self.menu.addSeparator()
 
-        # Show Window & Exit
+        # Show Window, Check Permissions & Exit
         show_action = self.menu.addAction(s['show_window'])
         show_action.triggered.connect(self._show_main_window)
+
+        perm_action = self.menu.addAction(s['check_permissions'])
+        perm_action.triggered.connect(self._open_permissions_dialog)
 
         exit_action = self.menu.addAction(s['exit'])
         tray_quit = getattr(self.main_window, 'tray_quit', None)
@@ -346,6 +352,16 @@ class MacOSTrayMenuController(QObject):
         from ok.ui.qt.tasks.tasks_page import stop_task
         stop_task(task)
         self.rebuild()
+
+    def _open_permissions_dialog(self) -> None:
+        if not shiboken6.isValid(self.main_window):
+            return
+        from src.macos_support.permissions_ui import show_macos_permissions_dialog
+        show_macos_permissions_dialog(
+            self.main_window,
+            auto_request=False,
+            mark_completed=False,
+        )
 
     def _show_main_window(self) -> None:
         if not shiboken6.isValid(self.main_window):

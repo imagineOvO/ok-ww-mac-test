@@ -34,6 +34,7 @@ _ICON_SIZES = [
 ]
 
 _LAUNCHER_C = r"""
+#include <dlfcn.h>
 #include <errno.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
@@ -96,12 +97,14 @@ int main(int argc, char *argv[]) {
     char resources_dir[PATH_MAX];
     char python_home[PATH_MAX];
     char python_bin[PATH_MAX];
+    char libpython_path[PATH_MAX];
     char app_dir[PATH_MAX];
     char main_py[PATH_MAX];
 
     if (snprintf(resources_dir, sizeof(resources_dir), "%s/Resources", contents_dir) >= (int)sizeof(resources_dir) ||
         snprintf(python_home, sizeof(python_home), "%s/python", resources_dir) >= (int)sizeof(python_home) ||
         snprintf(python_bin, sizeof(python_bin), "%s/bin/python3.12", python_home) >= (int)sizeof(python_bin) ||
+        snprintf(libpython_path, sizeof(libpython_path), "%s/lib/libpython3.12.dylib", python_home) >= (int)sizeof(libpython_path) ||
         snprintf(app_dir, sizeof(app_dir), "%s/app", resources_dir) >= (int)sizeof(app_dir) ||
         snprintf(main_py, sizeof(main_py), "%s/main.py", app_dir) >= (int)sizeof(main_py)) {
         fprintf(stderr, "OK-WW: bundle path exceeds PATH_MAX\n");
@@ -153,9 +156,27 @@ int main(int argc, char *argv[]) {
         child_argv[idx++] = main_py;
     }
     for (int i = 1; i < argc; i++) {
+        if (strncmp(argv[i], "-psn_", 5) == 0) {
+            continue;
+        }
         child_argv[idx++] = argv[i];
     }
     child_argv[idx] = NULL;
+
+    // Embed libpython in-process so macOS preserves OK-WW.app's bundle identity
+    // (required for UNUserNotificationCenter and attributing TCC prompts to OK-WW).
+    void *py_lib = dlopen(libpython_path, RTLD_NOW | RTLD_GLOBAL);
+    if (py_lib != NULL) {
+        int (*py_bytes_main)(int, char **) = (int (*)(int, char **))dlsym(py_lib, "Py_BytesMain");
+        if (py_bytes_main != NULL) {
+            int rc = py_bytes_main(idx, child_argv);
+            free(child_argv);
+            return rc;
+        }
+        fprintf(stderr, "OK-WW: Py_BytesMain not found in %s: %s\n", libpython_path, dlerror());
+    } else {
+        fprintf(stderr, "OK-WW: dlopen failed for %s: %s\n", libpython_path, dlerror());
+    }
 
     execv(python_bin, child_argv);
     fprintf(stderr, "OK-WW: failed to exec %s: %s\n", python_bin, strerror(errno));
@@ -214,6 +235,7 @@ def build_info_plist(raw_version: str) -> dict:
         "NSAppleEventsUsageDescription": (
             "OK-WW needs Apple Events permission to show notifications and automate Wuthering Waves."
         ),
+        "NSUserNotificationAlertStyle": "alert",
     }
 
 
@@ -419,10 +441,12 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
             smoke = (
                 "import os, pathlib, sys\n"
                 f"sys.argv[0] = {str(expected_main)!r}\n"
-                "import config, ok, PySide6.QtWidgets, onnxruntime, onnxocr, opencc, Quartz, ScreenCaptureKit\n"
+                "import config, ok, PySide6.QtWidgets, onnxruntime, onnxocr, opencc, Quartz, ScreenCaptureKit, Foundation, UserNotifications\n"
                 "from ok.ui.qt.MainWindow import MainWindow\n"
                 "from src.macos_support.notifications import MacOSSystemNotifier\n"
                 "from src.macos_support.tray_menu import MacOSTrayMenuController\n"
+                "assert Foundation.NSBundle.mainBundle().bundleIdentifier() == 'com.ok-ww.macos', Foundation.NSBundle.mainBundle().bundleIdentifier()\n"
+                "assert UserNotifications.UNUserNotificationCenter.currentNotificationCenter() is not None\n"
                 f"assert os.path.realpath(os.getcwd()) == os.path.realpath({str(data_dir)!r}), os.getcwd()\n"
                 f"assert config.version == {expected_version!r}, f'version mismatch: {{config.version!r}}'\n"
                 f"for parts, expected in ((('assets', 'templates'), {str(expected_templates)!r}), (('assets', 'echo_model', 'echo.onnx'), {str(expected_model)!r}), (('icons', 'icon.png'), {str(expected_icon)!r}), (('i18n',), {str(expected_i18n)!r})):\n"

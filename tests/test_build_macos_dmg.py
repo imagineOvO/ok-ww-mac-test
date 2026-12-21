@@ -39,6 +39,7 @@ class TestBuildMacOSDMG(unittest.TestCase):
         deps = self.mod.extract_runtime_dependencies(pyproject)
         self.assertIn("ok-script[ocr,qt]==3.0.29", deps)
         self.assertTrue(any(d.startswith("pyobjc-framework-ScreenCaptureKit") for d in deps))
+        self.assertTrue(any(d.startswith("pyobjc-framework-UserNotifications") for d in deps))
         self.assertFalse(any(d.startswith("pytest") for d in deps))
 
     def test_build_info_plist_fields(self):
@@ -49,7 +50,15 @@ class TestBuildMacOSDMG(unittest.TestCase):
         self.assertEqual(plist["CFBundleVersion"], "3.8.31")
         self.assertEqual(plist["LSArchitecturePriority"], ["arm64"])
         self.assertTrue(plist["NSHighResolutionCapable"])
+        self.assertEqual(plist["NSUserNotificationAlertStyle"], "alert")
         self.assertIn("Screen Recording", plist["NSScreenCaptureUsageDescription"])
+
+    def test_launcher_embeds_libpython_for_bundle_identity(self):
+        src = self.mod._LAUNCHER_C
+        self.assertIn("dlopen(", src)
+        self.assertIn("Py_BytesMain", src)
+        self.assertIn('"-psn_"', src)
+        self.assertIn("libpython3.12.dylib", src)
 
 
 if __name__ == "__main__":
