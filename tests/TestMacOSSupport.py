@@ -2037,6 +2037,177 @@ class TestMacOSSupport(unittest.TestCase):
             self.assertIsNone(dummy_widget._macos_glass_view)
             fake_window.setOpaque_.assert_called_with(True)
 
+    def test_macos_liquid_glass_preserves_size_when_style_mask_shrinks_frame(self):
+        import types
+        from src.macos_support import liquid_glass
+
+        state = {'w': 1200, 'h': 800, 'frame_w': 640, 'frame_h': 480}
+        widget = Mock()
+        widget.winId.return_value = 999
+        widget._macos_glass_view = None
+        widget.minimumWidth.return_value = 1120
+        widget.minimumHeight.return_value = 720
+        widget.width.side_effect = lambda: state['w']
+        widget.height.side_effect = lambda: state['h']
+        widget.resize.side_effect = lambda w, h: state.update(w=w, h=h)
+
+        fake_superview = Mock()
+        fake_superview.bounds.return_value = (0, 0, 1200, 800)
+        fake_layer = Mock()
+        fake_window = Mock()
+        fake_window.styleMask.return_value = 0x0F
+        fake_window.respondsToSelector_.return_value = True
+
+        def _fake_set_style_mask(_mask):
+            # Simulate AppKit synchronously reporting stale 640x480 frame
+            state['w'] = 640
+            state['h'] = 480
+            state['frame_w'] = 640
+            state['frame_h'] = 480
+
+        fake_window.setStyleMask_.side_effect = _fake_set_style_mask
+        fake_window.frame.side_effect = lambda: types.SimpleNamespace(
+            size=types.SimpleNamespace(width=state['frame_w'], height=state['frame_h'])
+        )
+        fake_window.setContentSize_.side_effect = lambda sz: state.update(frame_w=sz[0], frame_h=sz[1])
+
+        fake_ns_view = Mock()
+        fake_ns_view.window.return_value = fake_window
+        fake_ns_view.superview.return_value = fake_superview
+        fake_ns_view.layer.return_value = fake_layer
+
+        class FakeVE:
+            def __init__(self, frame):
+                self.frame = frame
+
+            @classmethod
+            def alloc(cls):
+                return cls
+
+            @classmethod
+            def initWithFrame_(cls, frame):
+                return cls(frame)
+
+            def setAutoresizingMask_(self, _m):
+                pass
+
+            def setFrame_(self, frame):
+                self.frame = frame
+
+            def setMaterial_(self, _m):
+                pass
+
+            def setBlendingMode_(self, _m):
+                pass
+
+            def setState_(self, _s):
+                pass
+
+        fake_objc = types.SimpleNamespace(
+            objc_object=lambda c_void_p=None: fake_ns_view,
+            lookUpClass=lambda _name: None,
+        )
+        fake_appkit = types.SimpleNamespace(
+            NSAppearance=Mock(appearanceNamed_=Mock(return_value='aqua')),
+            NSAppearanceNameDarkAqua='NSAppearanceNameDarkAqua',
+            NSAppearanceNameAqua='NSAppearanceNameAqua',
+            NSWindowStyleMaskFullSizeContentView=1 << 15,
+            NSWindowTitleHidden=1,
+            NSWindowToolbarStyleUnified=3,
+            NSMakeSize=lambda w, h: (w, h),
+            NSColor=Mock(
+                clearColor=Mock(return_value='clear'),
+                windowBackgroundColor=Mock(return_value='winbg'),
+                colorWithSRGBRed_green_blue_alpha_=Mock(return_value='tint'),
+            ),
+            NSVisualEffectView=FakeVE,
+            NSVisualEffectMaterialUnderWindowBackground=21,
+            NSVisualEffectMaterialSidebar=7,
+            NSVisualEffectBlendingModeBehindWindow=0,
+            NSVisualEffectStateFollowsWindowActiveState=0,
+            NSViewWidthSizable=2,
+            NSViewHeightSizable=16,
+            NSWindowBelow=-1,
+        )
+
+        with patch.dict(os.environ, {'QT_QPA_PLATFORM': 'cocoa', 'PYTEST_CURRENT_TEST': ''}), \
+                patch.dict(sys.modules, {'objc': fake_objc, 'AppKit': fake_appkit}), \
+                patch('src.macos_support.liquid_glass.shiboken6.isValid', return_value=True), \
+                patch('src.macos_support.liquid_glass.supports_ns_glass_effect', return_value=False):
+            self.assertTrue(liquid_glass.apply_macos_liquid_glass(widget, backdrop='mica', dark=False))
+            fake_window.setContentMinSize_.assert_called_with((1120.0, 720.0))
+            fake_window.setMinSize_.assert_called_with((1120.0, 720.0))
+            fake_window.setContentSize_.assert_called_with((1200.0, 800.0))
+            self.assertEqual((state['w'], state['h']), (1200, 800))
+            self.assertEqual(widget._macos_glass_view.frame, (0, 0, 1200, 800))
+
+    def test_macos_min_window_size_stale_config_reset_and_polish(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtCore import QRect
+        from PySide6.QtWidgets import QApplication
+        import ok.ui.qt.MainWindow as ok_mw
+        import ok.ui.qt.kit.window as ok_window
+        import ok.ui.qt.tasks.tasks_page as ok_tasks_page
+        from src.macos_support import qt_ui
+
+        QApplication.instance() or QApplication([])
+
+        self.assertNotIn('SF Pro Text', qt_ui.MACOS_FONT_FAMILY)
+        win = ok_window.KitWindow()
+        self.assertEqual(win.title_bar.height(), 38)
+        win.deleteLater()
+
+        # MainWindow.set_window_size enforces anti-crush minimum and resets stale 640x480 config
+        mw = ok_window.KitWindow()
+        mw.ok_config = {
+            'window_x': 415,
+            'window_y': 218,
+            'window_width': 640,
+            'window_height': 480,
+            'window_maximized': False,
+            'navigation_expanded': True,
+        }
+        mw.navigation = Mock()
+        mw.apply_navigation_state = lambda: None
+        with patch.object(mw, 'screen', return_value=Mock(availableGeometry=lambda: QRect(0, 0, 1470, 849))):
+            ok_mw.MainWindow.set_window_size(mw, 900, 600, 800, 500)
+        self.assertGreaterEqual(mw.minimumWidth(), qt_ui.MACOS_MIN_WINDOW_WIDTH)
+        self.assertGreaterEqual(mw.minimumHeight(), qt_ui.MACOS_MIN_WINDOW_HEIGHT)
+        self.assertEqual(mw.width(), qt_ui.MACOS_MIN_WINDOW_WIDTH)
+        self.assertEqual(mw.height(), qt_ui.MACOS_MIN_WINDOW_HEIGHT)
+        self.assertEqual(mw.ok_config['window_width'], 0)
+        self.assertEqual(mw.ok_config['window_height'], 0)
+        self.assertEqual(mw._macos_target_size, (qt_ui.MACOS_MIN_WINDOW_WIDTH, qt_ui.MACOS_MIN_WINDOW_HEIGHT))
+
+        # 1200x800 request on 1470x849 screen keeps full 1200x800 size
+        with patch.object(mw, 'screen', return_value=Mock(availableGeometry=lambda: QRect(0, 0, 1470, 849))):
+            ok_mw.MainWindow.set_window_size(mw, 1200, 800, 1200, 800)
+        self.assertEqual((mw.minimumWidth(), mw.minimumHeight()), (1200, 800))
+        self.assertEqual((mw.width(), mw.height()), (1200, 800))
+
+        # update_ok_config ignores degenerate sizes below minimumSize()
+        mw.ok_config.update({'window_x': 100, 'window_y': 80, 'window_width': 1200, 'window_height': 800})
+        with patch.object(mw, 'geometry', return_value=QRect(415, 218, 640, 480)), \
+                patch.object(mw, 'isMaximized', return_value=False):
+            ok_mw.MainWindow.update_ok_config(mw)
+        self.assertEqual((mw.ok_config['window_width'], mw.ok_config['window_height']), (1200, 800))
+        mw.deleteLater()
+
+        # TasksPage.detail has anti-crush minimumWidth >= 460
+        from ok import og
+        old_executor = getattr(og, 'executor', None)
+        old_tm = getattr(og, 'task_manager', None)
+        try:
+            og.executor = Mock(onetime_tasks=[], trigger_tasks=[])
+            og.task_manager = None
+            page = ok_tasks_page.TasksPage()
+            self.assertGreaterEqual(page.detail.minimumWidth(), 460)
+            page.dispose()
+            page.deleteLater()
+        finally:
+            og.executor = old_executor
+            og.task_manager = old_tm
+
 
 if __name__ == '__main__':
     unittest.main()

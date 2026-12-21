@@ -10,8 +10,11 @@ logger = Logger.get_logger(__name__)
 
 _INSTALLED = False
 
-MACOS_FONT_FAMILY = '".AppleSystemUIFont", "SF Pro Text", "PingFang TC", "PingFang SC", "Helvetica Neue", sans-serif'
+MACOS_FONT_FAMILY = '".AppleSystemUIFont", "PingFang TC", "PingFang SC", "Helvetica Neue", sans-serif'
 MACOS_MONO_FONT_FAMILY = '"SF Mono", "Menlo", "Monaco", monospace'
+
+MACOS_MIN_WINDOW_WIDTH = 1120
+MACOS_MIN_WINDOW_HEIGHT = 720
 
 WINDOWS_ONLY_BASIC_OPTION_KEYS = (
     'Auto Resize Game Window',
@@ -150,15 +153,16 @@ def _patch_theme_and_qss():
 
 
 def _patch_apple_kit_widgets():
-    from PySide6.QtCore import QPoint, QRect, QRectF, Qt
+    from PySide6.QtCore import QPoint, QRect, QRectF, QTimer, Qt
     from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+    import shiboken6
     import ok.ui.qt.kit.motion as ok_motion
     import ok.ui.qt.kit.navigation as ok_nav
     import ok.ui.qt.kit.switch as ok_switch
     import ok.ui.qt.kit.tabs as ok_tabs
     ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
     import ok.ui.qt.kit.window as ok_window
-    from src.macos_support.liquid_glass import apply_macos_liquid_glass
+    from src.macos_support.liquid_glass import apply_macos_liquid_glass, sync_macos_window_min_size
 
     KW = ok_window.KitWindow
     TB = ok_window.TitleBar
@@ -191,7 +195,7 @@ def _patch_apple_kit_widgets():
 
     def mac_tb_init(self, window):
         orig_tb_init(self, window)
-        self.setFixedHeight(44)
+        self.setFixedHeight(38)
         if self.layout() is not None:
             self.layout().setContentsMargins(78, 0, 14, 0)
 
@@ -219,6 +223,27 @@ def _patch_apple_kit_widgets():
     def mac_kw_show(self, event):
         orig_kw_show(self, event)
         _sync_window_glass(self)
+
+        def _guard_post_show_size():
+            if not shiboken6.isValid(self) or not self.isVisible():
+                return
+            min_w = max(0, int(self.minimumWidth()))
+            min_h = max(0, int(self.minimumHeight()))
+            target = getattr(self, '_macos_target_size', None)
+            first_show_guard = not getattr(self, '_macos_first_show_guarded', False)
+            self._macos_first_show_guarded = True
+            want_w, want_h = min_w, min_h
+            if first_show_guard and target:
+                want_w = max(want_w, int(target[0]))
+                want_h = max(want_h, int(target[1]))
+            if want_w > 0 and want_h > 0 and (self.width() < want_w or self.height() < want_h):
+                self.resize(max(self.width(), want_w), max(self.height(), want_h))
+                sync_macos_window_min_size(self, min_w, min_h)
+                _sync_window_glass(self)
+            elif min_w > 0 and min_h > 0:
+                sync_macos_window_min_size(self, min_w, min_h)
+
+        QTimer.singleShot(0, _guard_post_show_size)
 
     def mac_kw_change(self, event):
         orig_kw_change(self, event)
@@ -440,9 +465,10 @@ def _patch_navigation_and_main_window():
     import ok.ui.qt.kit.navigation as ok_nav
     ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
     import ok.ui.qt.MainWindow as ok_mw
+    import ok.ui.qt.tasks.tasks_page as ok_tasks_page
     from ok.ui.qt.kit import KitWindow
     from src.macos_support import ensure_cocoa_hotkey_monitor
-    from src.macos_support.liquid_glass import get_macos_system_accent_color
+    from src.macos_support.liquid_glass import get_macos_system_accent_color, sync_macos_window_min_size
 
     try:
         import ok.ui.qt.tasks.schedule_index_sync as ok_sched_sync
@@ -473,6 +499,8 @@ def _patch_navigation_and_main_window():
 
     MW = ok_mw.MainWindow
     orig_mw_init = MW.__init__
+    orig_mw_set_window_size = MW.set_window_size
+    orig_mw_update_ok_config = MW.update_ok_config
 
     def mac_mw_init(self, *args, **kwargs):
         from PySide6.QtCore import QTimer
@@ -502,6 +530,53 @@ def _patch_navigation_and_main_window():
 
         QTimer.singleShot(400, _prompt_permissions)
 
+    def mac_mw_set_window_size(self, width, height, min_width, min_height):
+        eff_min_w_req = max(int(min_width), MACOS_MIN_WINDOW_WIDTH)
+        eff_min_h_req = max(int(min_height), MACOS_MIN_WINDOW_HEIGHT)
+        eff_w_req = max(int(width), eff_min_w_req)
+        eff_h_req = max(int(height), eff_min_h_req)
+
+        screen = self.screen().availableGeometry()
+        eff_w, eff_h, eff_min_w, eff_min_h = ok_mw.fit_window_size(
+            eff_w_req, eff_h_req, eff_min_w_req, eff_min_h_req, screen.width(), screen.height()
+        )
+
+        ok_cfg = getattr(self, 'ok_config', None)
+        target_w, target_h = eff_w, eff_h
+        if ok_cfg is not None:
+            saved_w = int(ok_cfg.get('window_width', 0) or 0)
+            saved_h = int(ok_cfg.get('window_height', 0) or 0)
+            if (saved_w > 0 and saved_w < eff_min_w) or (saved_h > 0 and saved_h < eff_min_h):
+                logger.info(
+                    f'Resetting stale undersized saved geometry {saved_w}x{saved_h} '
+                    f'(min {eff_min_w}x{eff_min_h}) to centered {eff_w}x{eff_h}'
+                )
+                ok_cfg['window_width'] = 0
+                ok_cfg['window_height'] = 0
+                ok_cfg['window_x'] = 0
+                ok_cfg['window_y'] = 0
+            elif saved_w >= eff_min_w and saved_h >= eff_min_h:
+                target_w, target_h, _, _ = ok_mw.fit_window_size(
+                    saved_w, saved_h, eff_min_w, eff_min_h, screen.width(), screen.height()
+                )
+
+        self._macos_target_size = (target_w, target_h)
+        orig_mw_set_window_size(self, eff_w, eff_h, eff_min_w, eff_min_h)
+        sync_macos_window_min_size(self, eff_min_w, eff_min_h)
+
+    def mac_mw_update_ok_config(self):
+        if not self.isMaximized():
+            min_w = max(0, int(self.minimumWidth()))
+            min_h = max(0, int(self.minimumHeight()))
+            geo = self.geometry()
+            if (min_w > 0 and geo.width() < min_w) or (min_h > 0 and geo.height() < min_h):
+                logger.debug(
+                    f'Skipping degenerate geometry save {geo.width()}x{geo.height()} '
+                    f'(< min {min_w}x{min_h})'
+                )
+                return
+        return orig_mw_update_ok_config(self)
+
     def mac_native_event(self, event_type, message):
         return KitWindow.nativeEvent(self, event_type, message)
 
@@ -509,8 +584,21 @@ def _patch_navigation_and_main_window():
         return get_macos_system_accent_color(dark=ok_theme.theme.is_dark())
 
     MW.__init__ = mac_mw_init
+    MW.set_window_size = mac_mw_set_window_size
+    MW.update_ok_config = mac_mw_update_ok_config
     MW.nativeEvent = mac_native_event
     MW._system_accent = mac_system_accent
+
+    TP = ok_tasks_page.TasksPage
+    orig_tp_init = TP.__init__
+
+    def mac_tp_init(self, *args, **kwargs):
+        orig_tp_init(self, *args, **kwargs)
+        detail = getattr(self, 'detail', None)
+        if detail is not None:
+            detail.setMinimumWidth(460)
+
+    TP.__init__ = mac_tp_init
 
 
 def _patch_main_window_notifications():

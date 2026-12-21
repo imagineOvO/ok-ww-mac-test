@@ -576,6 +576,50 @@ def _configure_visual_effect_view(effect_view, *, backdrop: str) -> None:
     effect_view.setState_(getattr(AppKit, "NSVisualEffectStateFollowsWindowActiveState", 0))
 
 
+def _safe_int(value, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        return int(value)
+    return default
+
+
+def _safe_ns_size(width: float, height: float, appkit_mod):
+    maker = getattr(appkit_mod, "NSMakeSize", None)
+    if callable(maker):
+        return maker(float(width), float(height))
+    return (float(width), float(height))
+
+
+def sync_macos_window_min_size(widget, min_width: int, min_height: int) -> bool:
+    """Apply ``min_width`` x ``min_height`` directly on the underlying ``NSWindow``."""
+    if not _can_apply_native_glass(widget):
+        return False
+    min_w = max(0, _safe_int(min_width))
+    min_h = max(0, _safe_int(min_height))
+    if min_w <= 0 or min_h <= 0:
+        return False
+    try:
+        import AppKit
+        import objc
+
+        ns_view = objc.objc_object(c_void_p=int(widget.winId()))
+        if ns_view is None:
+            return False
+        ns_window = ns_view.window()
+        if ns_window is None:
+            return False
+        ns_size = _safe_ns_size(min_w, min_h, AppKit)
+        if hasattr(ns_window, "setContentMinSize_"):
+            ns_window.setContentMinSize_(ns_size)
+        if hasattr(ns_window, "setMinSize_"):
+            ns_window.setMinSize_(ns_size)
+        return True
+    except Exception as error:
+        logger.debug(f"Could not sync NSWindow minSize for {type(widget).__name__}: {error}")
+        return False
+
+
 def apply_macos_liquid_glass(
     widget,
     *,
@@ -599,6 +643,16 @@ def apply_macos_liquid_glass(
         if ns_window is None:
             return False
 
+        # Snapshot intended Qt sizes BEFORE calling setStyleMask_, because AppKit
+        # synchronously fires NSWindowDidResizeNotification with QNSWindow's stale
+        # initial 640x480 frame if setStyleMask_ runs before Qt syncs the resize.
+        min_w = max(0, _safe_int(widget.minimumWidth() if hasattr(widget, "minimumWidth") else 0))
+        min_h = max(0, _safe_int(widget.minimumHeight() if hasattr(widget, "minimumHeight") else 0))
+        cur_w = max(0, _safe_int(widget.width() if hasattr(widget, "width") else 0))
+        cur_h = max(0, _safe_int(widget.height() if hasattr(widget, "height") else 0))
+        target_w = max(cur_w, min_w)
+        target_h = max(cur_h, min_h)
+
         appearance_name = getattr(
             AppKit,
             "NSAppearanceNameDarkAqua" if dark else "NSAppearanceNameAqua",
@@ -609,8 +663,10 @@ def apply_macos_liquid_glass(
             ns_window.setAppearance_(appearance)
 
         if unified_titlebar:
-            full_size_mask = getattr(AppKit, "NSWindowStyleMaskFullSizeContentView", 1 << 15)
-            ns_window.setStyleMask_(int(ns_window.styleMask()) | int(full_size_mask))
+            full_size_mask = int(getattr(AppKit, "NSWindowStyleMaskFullSizeContentView", 1 << 15))
+            current_mask = _safe_int(ns_window.styleMask())
+            if not (current_mask & full_size_mask):
+                ns_window.setStyleMask_(current_mask | full_size_mask)
             if hasattr(ns_window, "setTitlebarAppearsTransparent_"):
                 ns_window.setTitlebarAppearsTransparent_(True)
             if hasattr(ns_window, "setTitleVisibility_"):
@@ -619,6 +675,32 @@ def apply_macos_liquid_glass(
                 ns_window.setToolbarStyle_(getattr(AppKit, "NSWindowToolbarStyleUnified", 3))
             if hasattr(ns_window, "setMovableByWindowBackground_"):
                 ns_window.setMovableByWindowBackground_(False)
+
+            if min_w > 0 and min_h > 0:
+                min_ns_size = _safe_ns_size(min_w, min_h, AppKit)
+                if hasattr(ns_window, "setContentMinSize_"):
+                    ns_window.setContentMinSize_(min_ns_size)
+                if hasattr(ns_window, "setMinSize_"):
+                    ns_window.setMinSize_(min_ns_size)
+
+            if target_w > 0 and target_h > 0:
+                needs_restore = False
+                if hasattr(ns_window, "frame"):
+                    frame = ns_window.frame()
+                    fsize = getattr(frame, "size", None)
+                    fw = _safe_int(getattr(fsize, "width", None), default=target_w)
+                    fh = _safe_int(getattr(fsize, "height", None), default=target_h)
+                    if fw < target_w or fh < target_h:
+                        needs_restore = True
+                qt_w = _safe_int(widget.width() if hasattr(widget, "width") else target_w, default=target_w)
+                qt_h = _safe_int(widget.height() if hasattr(widget, "height") else target_h, default=target_h)
+                if qt_w < target_w or qt_h < target_h:
+                    needs_restore = True
+                if needs_restore:
+                    if hasattr(ns_window, "setContentSize_"):
+                        ns_window.setContentSize_(_safe_ns_size(target_w, target_h, AppKit))
+                    if hasattr(widget, "resize"):
+                        widget.resize(target_w, target_h)
 
         mode = str(backdrop or "none").lower()
         existing = getattr(widget, "_macos_glass_view", None)
@@ -665,6 +747,10 @@ def apply_macos_liquid_glass(
             )
             widget._macos_glass_view = backdrop_view
         else:
+            backdrop_view.setFrame_(superview.bounds())
+
+        # Re-sync after potential AppKit frame adjustment.
+        if hasattr(backdrop_view, "setFrame_"):
             backdrop_view.setFrame_(superview.bounds())
 
         if use_ns_glass:
