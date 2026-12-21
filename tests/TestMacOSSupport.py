@@ -2154,7 +2154,7 @@ class TestMacOSSupport(unittest.TestCase):
 
         self.assertNotIn('SF Pro Text', qt_ui.MACOS_FONT_FAMILY)
         win = ok_window.KitWindow()
-        self.assertEqual(win.title_bar.height(), 38)
+        self.assertEqual(win.title_bar.height(), 50)
         win.deleteLater()
 
         # MainWindow.set_window_size enforces anti-crush minimum and resets stale 640x480 config
@@ -2198,12 +2198,241 @@ class TestMacOSSupport(unittest.TestCase):
         old_executor = getattr(og, 'executor', None)
         old_tm = getattr(og, 'task_manager', None)
         try:
-            og.executor = Mock(onetime_tasks=[], trigger_tasks=[])
+            og.executor = Mock(
+                onetime_tasks=[],
+                trigger_tasks=[],
+                global_config=Mock(get_all_visible_configs=lambda: []),
+            )
             og.task_manager = None
             page = ok_tasks_page.TasksPage()
             self.assertGreaterEqual(page.detail.minimumWidth(), 460)
             page.dispose()
             page.deleteLater()
+        finally:
+            og.executor = old_executor
+            og.task_manager = old_tm
+
+    def test_garden_shop_buys_best_affordable_and_closes(self):
+        import numpy as np
+        from ok import Box
+        from src.task.GardenTask import GardenTask
+
+        from unittest.mock import PropertyMock
+        task = object.__new__(GardenTask)
+        # Build a synthetic BGR frame with gold bar at (row=0, col=3, cost=8) and purple bar at (row=1, col=0, cost=6)
+        frame = np.full((800, 1280, 3), 240, dtype=np.uint8)
+        for col_idx, row_idx, bgr in (
+            (3, 0, (40, 190, 240)),   # gold
+            (0, 1, (210, 90, 180)),   # purple
+            (0, 0, (220, 130, 50)),   # blue
+            (1, 0, (140, 140, 140)),  # gray/basic
+        ):
+            cx = GardenTask.SHOP_GRID_COL_XS[col_idx]
+            by = GardenTask.SHOP_GRID_ROW_YS[row_idx] + 0.036
+            x1, x2 = int((cx - 0.025) * 1280), int((cx + 0.025) * 1280)
+            y1, y2 = int((by - 0.01) * 800), int((by + 0.01) * 800)
+            frame[y1:y2, x1:x2] = bgr
+
+        crystals_seq = [15, 7, 7, 1, 1, 0, 0]
+        idx = {'i': 0}
+
+        def fake_ocr(x1, y1, x2, y2, match=None):
+            if match is GardenTask.GARDEN_SHOP_TITLE_TEXT:
+                return [Box(200, 100, 120, 30, name='樂園商店')]
+            if match is GardenTask.GARDEN_SHOP_BUY_TEXT:
+                return [Box(950, 530, 80, 30, name='購買')]
+            if match is GardenTask.GARDEN_SHOP_CLOSE_TEXT:
+                return [Box(1040, 90, 60, 30, name='關閉')]
+            if (x1, y1, x2, y2) == (0.67, 0.08, 0.80, 0.17):
+                val = crystals_seq[min(idx['i'], len(crystals_seq) - 1)]
+                idx['i'] += 1
+                return [Box(900, 90, 40, 30, name=str(val))]
+            if (x1, y1, x2, y2) == (0.15, 0.26, 0.64, 0.62):
+                out = []
+                for col_idx, row_idx, cost in (
+                    (0, 0, '1'),
+                    (1, 0, '1'),
+                    (3, 0, '8'),
+                    (0, 1, '6'),
+                ):
+                    cx = (GardenTask.SHOP_GRID_COL_XS[col_idx] + 0.02) * 1280
+                    cy = (GardenTask.SHOP_GRID_ROW_YS[row_idx] + 0.055) * 800
+                    out.append(Box(int(cx - 10), int(cy - 10), 20, 20, name=cost))
+                return out
+            return []
+
+        clicks = []
+        task.ocr = fake_ocr
+        task.find_one = lambda *a, **k: None
+        task.sleep = lambda _s: None
+        task.log_info = lambda *a, **k: None
+        task.click = lambda x, y=None, after_sleep=0: clicks.append((x, y))
+
+        with patch.object(GardenTask, 'frame', new_callable=PropertyMock, return_value=frame), \
+                patch.object(GardenTask, 'width', new_callable=PropertyMock, return_value=1280), \
+                patch.object(GardenTask, 'height', new_callable=PropertyMock, return_value=800):
+            self.assertTrue(task._is_garden_shop_open())
+            bought = task._handle_garden_shop()
+        self.assertEqual(bought, 3)
+        # Verify close button OCR box was clicked at end
+        self.assertTrue(any(isinstance(c[0], Box) and c[0].name == '關閉' for c in clicks))
+
+        # Verify unbuyable slot is skipped without infinite loop
+        task2 = object.__new__(GardenTask)
+        buy_clicks = []
+        task2.sleep = lambda _s: None
+        task2.log_info = lambda *a, **k: None
+        task2.find_one = lambda *a, **k: None
+        task2.click = lambda x, y=None, after_sleep=0: buy_clicks.append((x, y))
+        task2.ocr = lambda x1, y1, x2, y2, match=None: (
+            [Box(900, 90, 40, 30, name='5')] if (x1, y1, x2, y2) == (0.67, 0.08, 0.80, 0.17)
+            else [Box(int((GardenTask.SHOP_GRID_COL_XS[0] + 0.02) * 1280 - 10),
+                      int((GardenTask.SHOP_GRID_ROW_YS[0] + 0.055) * 800 - 10), 20, 20, name='3')]
+            if (x1, y1, x2, y2) == (0.15, 0.26, 0.64, 0.62)
+            else [Box(1040, 90, 60, 30, name='關閉')] if match is GardenTask.GARDEN_SHOP_CLOSE_TEXT
+            else [Box(950, 530, 80, 30, name='購買')] if match is GardenTask.GARDEN_SHOP_BUY_TEXT
+            else []
+        )
+        with patch.object(GardenTask, 'frame', new_callable=PropertyMock, return_value=None), \
+                patch.object(GardenTask, 'width', new_callable=PropertyMock, return_value=1280), \
+                patch.object(GardenTask, 'height', new_callable=PropertyMock, return_value=800):
+            self.assertEqual(task2._handle_garden_shop(), 0)
+        self.assertEqual(sum(1 for c in buy_clicks if isinstance(c[0], Box) and c[0].name == '購買'), 1)
+
+    def test_garden_blessing_selection_and_confirm(self):
+        from ok import Box
+        from src.task.GardenTask import GardenTask
+
+        task = object.__new__(GardenTask)
+        clicks = []
+        blessing_open = {'v': True}
+
+        def fake_ocr(x1, y1, x2, y2, match=None):
+            if match is GardenTask.GARDEN_BLESSING_TITLE_TEXT:
+                return [Box(640, 200, 120, 30, name='幻夢祝福')] if blessing_open['v'] else []
+            if match is GardenTask.GARDEN_CONFIRM_TEXT:
+                return [Box(1020, 650, 80, 36, name='確認')]
+            return []
+
+        task.ocr = fake_ocr
+        task.click = lambda x, y=None, after_sleep=0: (
+            clicks.append((x, y)),
+            blessing_open.update(v=False) if isinstance(x, Box) and x.name == '確認' else None,
+        )
+        self.assertTrue(task._is_garden_blessing_open())
+        task._choose_first_blessing()
+        # Clicked blessing button, card 1, and bottom-right OCR 確認
+        self.assertEqual(len(clicks), 3)
+        self.assertTrue(isinstance(clicks[2][0], Box) and clicks[2][0].name == '確認')
+
+        # Fallback coordinate when OCR misses confirm text
+        clicks_fb = []
+        task.ocr = lambda *a, **k: []
+        task.click = lambda x, y=None, after_sleep=0: clicks_fb.append((x, y))
+        task._select_and_confirm_blessing()
+        self.assertEqual(clicks_fb[0], (0.37, 0.52))
+        self.assertEqual(clicks_fb[1], (0.83, 0.825))
+
+    def test_macos_tahoe_chrome_hidden_headers_and_system_menu_bar(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication, QLabel, QMenuBar, QPushButton, QWidget
+        import ok.ui.qt.MainWindow as ok_mw
+        import ok.ui.qt.kit.navigation as ok_nav
+        import ok.ui.qt.kit.window as ok_window
+        import ok.ui.qt.tasks.tasks_page as ok_tasks_page
+        import ok.ui.qt.shell.log_page as ok_log_page
+        import ok.ui.qt.debug.diagnosis_page as ok_diag_page
+        import ok.ui.qt.settings.settings_page as ok_settings_page
+        from src.macos_support.menu_bar import MacOSMenuBarController
+        from ok import og
+
+        QApplication.instance() or QApplication([])
+
+        # Build lightweight MainWindow shell using patched Tahoe toolbar helper
+        mw = ok_window.KitWindow()
+        mw.ok_config = {'navigation_expanded': False}
+        mw.navigation = ok_nav.NavigationView(mw)
+        mw.navigation.add_section('run', 'Run')
+        mw.navigation.add_item('tasks', 'Tasks', 'tasks', section='run')
+        mw.navigation.add_item('log', 'Log', 'file', section='run')
+        mw.navigation.set_current('tasks')
+        mw._pages = {}
+
+        # Fake run_bar containing the controls moved into TitleBar
+        rb = QWidget(mw)
+        for attr in (
+            'ring', 'task_label', 'elapsed_label', 'cancel_task_button',
+            'queue_pill', 'message_label', 'connection_pill', 'executor_button',
+        ):
+            setattr(rb, attr, QPushButton(attr, rb))
+        mw.run_bar = rb
+
+        ok_mw.MainWindow._install_tahoe_toolbar(mw)
+        self.assertTrue(mw.title_bar.icon_label.isHidden())
+        self.assertTrue(mw.title_bar.title_label.isHidden())
+        self.assertTrue(mw.title_bar.badge_label.isHidden())
+        self.assertTrue(mw.run_bar.isHidden())
+        self.assertEqual(mw.run_bar.height(), 0)
+        self.assertIs(mw.run_bar.connection_pill.parentWidget(), mw.title_bar)
+        self.assertIs(mw.run_bar.executor_button.parentWidget(), mw.title_bar)
+        self.assertIsNotNone(mw._macos_sidebar_toggle)
+        self.assertTrue(mw.navigation.collapse_button.isHidden())
+
+        # Sidebar toggle hides/shows full expanded sidebar and persists ok_config
+        mw._set_macos_sidebar_visible = lambda v: ok_mw.MainWindow._set_macos_sidebar_visible(mw, v)
+        mw._toggle_macos_sidebar = lambda: ok_mw.MainWindow._toggle_macos_sidebar(mw)
+        ok_mw.MainWindow._set_macos_sidebar_visible(mw, False)
+        self.assertTrue(mw.navigation.isHidden())
+        self.assertFalse(mw.ok_config['navigation_expanded'])
+        ok_mw.MainWindow._toggle_macos_sidebar(mw)
+        self.assertFalse(mw.navigation.isHidden())
+        self.assertFalse(mw.navigation.is_compact())
+        self.assertTrue(mw.ok_config['navigation_expanded'])
+
+        # TasksPage hides 任務 title and filter_tabs
+        old_executor = getattr(og, 'executor', None)
+        old_tm = getattr(og, 'task_manager', None)
+        try:
+            og.executor = Mock(
+                onetime_tasks=[],
+                trigger_tasks=[],
+                global_config=Mock(get_all_visible_configs=lambda: []),
+            )
+            og.task_manager = None
+            tpage = ok_tasks_page.TasksPage()
+            tpage.filter_tabs.clear()
+            tpage.filter_tabs.add_tab('all', 'All', count=3)
+            tpage.filter_tabs.add_tab('onetime', 'On-demand', count=2)
+            tpage.filter_tabs.set_current('all')
+            self.assertTrue(tpage.title_label.isHidden())
+            self.assertTrue(tpage.filter_tabs.isHidden())
+            mw.tasks_page = tpage
+            mw._pages['tasks'] = tpage
+            mw.current_page = lambda: tpage
+
+            # Native QMenuBar controller populates View, Tasks, Page, Window
+            mb = QMenuBar()
+            ctrl = MacOSMenuBarController(mw, menu_bar=mb)
+            menu_titles = [a.text() for a in mb.actions()]
+            self.assertEqual(len(menu_titles), 5)
+            view_texts = [a.text() for a in ctrl._view_menu.actions() if a.text()]
+            self.assertTrue(any('Sidebar' in t or '側邊欄' in t or '侧边栏' in t for t in view_texts))
+            task_texts = [a.text() for a in ctrl._tasks_menu.actions() if a.text()]
+            self.assertTrue(any('All' in t and '3' in t for t in task_texts))
+            self.assertTrue(any('On-demand' in t and '2' in t for t in task_texts))
+
+            # LogPage, DiagnosisPage, SettingsPage hide display labels (and Settings anchor column)
+            lpage = ok_log_page.LogPage()
+            self.assertFalse(any(l.property('role') == 'display' and not l.isHidden() for l in lpage.findChildren(QLabel)))
+            dpage = ok_diag_page.DiagnosisPage(Mock(), debug=False)
+            self.assertFalse(any(l.property('role') == 'display' and not l.isHidden() for l in dpage.findChildren(QLabel)))
+            spage = ok_settings_page.SettingsPage()
+            self.assertFalse(any(l.property('role') == 'display' and not l.isHidden() for l in spage.findChildren(QLabel)))
+            if spage.anchors:
+                self.assertTrue(spage.anchors[0].parentWidget().isHidden())
+
+            for w in (tpage, lpage, dpage, spage, mb, mw):
+                w.deleteLater()
         finally:
             og.executor = old_executor
             og.task_manager = old_tm

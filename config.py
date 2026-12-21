@@ -153,7 +153,8 @@ config = {
             'login_close', 'echo_enhance_confirm',
             'garden_confirm', 'garden_continue_game', 'garden_unpause',
             'garden_new_stage', 'garden_not_interested', 'garden_not_interested_confirm',
-            'garden_get_gold', 'garden_get_purple', 'a_garden_restart', 'a_garden_back',
+            'garden_get_gold', 'garden_get_purple', 'garden_shop_buy', 'garden_shop_close',
+            'a_garden_restart', 'a_garden_back',
         ],
         'hcenter_features': ['monthly_card', 'suisui_forte3', 'message_dialog', 'claim_stamina_sign',
                              'gem_add_stamina', 'gray_confirm_exit_button', 'skip_dialog_confirm',
@@ -162,7 +163,8 @@ config = {
                              'login_close', 'garden_confirm', 'garden_continue_game',
                              'garden_unpause', 'garden_get_gold', 'garden_get_purple', 'garden_get_skip',
                              'garden_not_interested_confirm', 'garden_not_interested', 'a_garden_back',
-                             'garden_get_confirm_gray', 'the_garden_max', 'garden_shop_close', 'garden_new_stage',
+                             'garden_get_confirm_gray', 'the_garden_max', 'garden_shop_buy',
+                             'garden_shop_close', 'garden_new_stage',
                              'a_garden_restart', 'suisui_forte2', 'e_forte', 'f_break_full']
     },
     # ok-script DeviceManager expects desktop window configuration under the 'windows' key.

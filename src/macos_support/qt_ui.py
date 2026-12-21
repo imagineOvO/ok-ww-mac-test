@@ -195,9 +195,10 @@ def _patch_apple_kit_widgets():
 
     def mac_tb_init(self, window):
         orig_tb_init(self, window)
-        self.setFixedHeight(38)
+        self.setFixedHeight(50)
         if self.layout() is not None:
             self.layout().setContentsMargins(78, 0, 14, 0)
+            self.layout().setSpacing(8)
 
     TB.__init__ = mac_tb_init
 
@@ -501,6 +502,99 @@ def _patch_navigation_and_main_window():
     orig_mw_init = MW.__init__
     orig_mw_set_window_size = MW.set_window_size
     orig_mw_update_ok_config = MW.update_ok_config
+    orig_mw_apply_nav_state = MW.apply_navigation_state
+    orig_mw_switch_to = MW.switch_to
+
+    _SIDEBAR_TIPS = {
+        'zh_TW': ('顯示側邊欄', '隱藏側邊欄'),
+        'zh_CN': ('显示侧边栏', '隐藏侧边栏'),
+        'en': ('Show Sidebar', 'Hide Sidebar'),
+    }
+
+    def _sidebar_tip(visible: bool) -> str:
+        from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
+        show_tip, hide_tip = _SIDEBAR_TIPS[_locale_bucket(get_ui_locale_name())]
+        return hide_tip if visible else show_tip
+
+    def _set_macos_sidebar_visible(self, visible: bool) -> None:
+        nav = getattr(self, 'navigation', None)
+        if nav is not None:
+            # Always keep the full expanded Fig 5 sidebar when visible.
+            if hasattr(nav, 'set_compact'):
+                nav.set_compact(False, animate=False)
+            nav.setVisible(bool(visible))
+        btn = getattr(self, '_macos_sidebar_toggle', None)
+        if btn is not None:
+            btn.setToolTip(_sidebar_tip(bool(visible)))
+            btn.setChecked(bool(visible))
+        ok_cfg = getattr(self, 'ok_config', None)
+        if ok_cfg is not None:
+            ok_cfg['navigation_expanded'] = bool(visible)
+        mb = getattr(self, '_macos_menu_bar', None)
+        if mb is not None and hasattr(mb, 'rebuild_view_menu'):
+            mb.rebuild_view_menu()
+
+    def _toggle_macos_sidebar(self) -> None:
+        nav = getattr(self, 'navigation', None)
+        cur = bool(nav is not None and nav.isVisible())
+        self._set_macos_sidebar_visible(not cur)
+
+    def _install_tahoe_toolbar(self) -> None:
+        from PySide6.QtCore import QSize, Qt
+        from PySide6.QtWidgets import QPushButton
+        import shiboken6
+        from ok.ui.qt.kit.icons import icon as kit_icon
+
+        tb = getattr(self, 'title_bar', None)
+        if tb is None or tb.layout() is None:
+            return
+
+        # Requirement 2: remove OK-WW icon, title, and version badge from top bar.
+        for attr in ('icon_label', 'title_label', 'badge_label'):
+            w = getattr(tb, attr, None)
+            if w is not None:
+                w.hide()
+
+        # Requirement 1: circular Liquid Glass sidebar toggle beside traffic lights.
+        toggle_btn = QPushButton(tb)
+        toggle_btn.setObjectName('macSidebarToggle')
+        toggle_btn.setCheckable(True)
+        toggle_btn.setFixedSize(32, 32)
+        toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        toggle_btn.setIconSize(QSize(16, 16))
+        toggle_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+        def _refresh_toggle_icon():
+            if shiboken6.isValid(toggle_btn):
+                toggle_btn.setIcon(kit_icon('panel', 'text', 1.7))
+
+        _refresh_toggle_icon()
+        ok_theme.theme.changed.connect(_refresh_toggle_icon)
+        toggle_btn.clicked.connect(lambda _c=False: self._toggle_macos_sidebar())
+        tb.layout().insertWidget(0, toggle_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._macos_sidebar_toggle = toggle_btn
+
+        nav = getattr(self, 'navigation', None)
+        if nav is not None and getattr(nav, 'collapse_button', None) is not None:
+            nav.collapse_button.hide()
+
+        # Requirement 3: move RunBar controls to the top-right of TitleBar.
+        rb = getattr(self, 'run_bar', None)
+        if rb is not None:
+            tb_layout = tb.layout()
+            controls = (
+                'ring', 'task_label', 'elapsed_label', 'cancel_task_button',
+                'queue_pill', 'message_label', 'connection_pill', 'executor_button',
+            )
+            for attr in controls:
+                ctrl = getattr(rb, attr, None)
+                if ctrl is None:
+                    continue
+                if attr in ('connection_pill', 'executor_button'):
+                    ctrl.setFixedHeight(34)
+                tb_layout.addWidget(ctrl, 0, Qt.AlignmentFlag.AlignVCenter)
+            rb.hide()
+            rb.setFixedHeight(0)
 
     def mac_mw_init(self, *args, **kwargs):
         from PySide6.QtCore import QTimer
@@ -519,9 +613,14 @@ def _patch_navigation_and_main_window():
             for task in getattr(executor, 'onetime_tasks', ()) or ():
                 task.support_schedule_task = False
         orig_mw_init(self, *args, **kwargs)
+        self._install_tahoe_toolbar()
         ensure_cocoa_hotkey_monitor()
         from src.macos_support.tray_menu import install_macos_tray_menu
         self._macos_tray_controller = install_macos_tray_menu(self)
+        from src.macos_support.menu_bar import install_macos_menu_bar
+        self._macos_menu_bar = install_macos_menu_bar(self)
+        # Apply default hidden sidebar state (Fig 4) unless saved otherwise.
+        self._set_macos_sidebar_visible(bool(self.ok_config.get('navigation_expanded', False)))
 
         def _prompt_permissions():
             if shiboken6.isValid(self):
@@ -529,6 +628,20 @@ def _patch_navigation_and_main_window():
                 check_permissions_on_launch(self)
 
         QTimer.singleShot(400, _prompt_permissions)
+
+    def mac_mw_apply_nav_state(self):
+        ok_cfg = getattr(self, 'ok_config', None)
+        visible = bool(ok_cfg.get('navigation_expanded', False)) if ok_cfg is not None else False
+        if hasattr(self, '_set_macos_sidebar_visible'):
+            self._set_macos_sidebar_visible(visible)
+        else:
+            orig_mw_apply_nav_state(self)
+
+    def mac_mw_switch_to(self, widget):
+        orig_mw_switch_to(self, widget)
+        mb = getattr(self, '_macos_menu_bar', None)
+        if mb is not None and hasattr(mb, 'refresh_dynamic'):
+            mb.refresh_dynamic()
 
     def mac_mw_set_window_size(self, width, height, min_width, min_height):
         eff_min_w_req = max(int(min_width), MACOS_MIN_WINDOW_WIDTH)
@@ -583,7 +696,12 @@ def _patch_navigation_and_main_window():
     def mac_system_accent(self, color_type_name='Accent'):
         return get_macos_system_accent_color(dark=ok_theme.theme.is_dark())
 
+    MW._set_macos_sidebar_visible = _set_macos_sidebar_visible
+    MW._toggle_macos_sidebar = _toggle_macos_sidebar
+    MW._install_tahoe_toolbar = _install_tahoe_toolbar
     MW.__init__ = mac_mw_init
+    MW.apply_navigation_state = mac_mw_apply_nav_state
+    MW.switch_to = mac_mw_switch_to
     MW.set_window_size = mac_mw_set_window_size
     MW.update_ok_config = mac_mw_update_ok_config
     MW.nativeEvent = mac_native_event
@@ -591,14 +709,39 @@ def _patch_navigation_and_main_window():
 
     TP = ok_tasks_page.TasksPage
     orig_tp_init = TP.__init__
+    orig_tp_refresh = TP.refresh_tasks
 
     def mac_tp_init(self, *args, **kwargs):
         orig_tp_init(self, *args, **kwargs)
         detail = getattr(self, 'detail', None)
         if detail is not None:
             detail.setMinimumWidth(460)
+        # Requirement 4: hide Tasks title ("任務") and horizontal filter bar; shown in system menu bar.
+        if getattr(self, 'title_label', None) is not None:
+            self.title_label.hide()
+        if getattr(self, 'filter_tabs', None) is not None:
+            self.filter_tabs.hide()
+            self.filter_tabs.current_changed.connect(
+                lambda _k: getattr(getattr(self.window(), '_macos_menu_bar', None), 'rebuild_tasks_menu', lambda: None)()
+            )
+        lay = self.layout()
+        if lay is not None:
+            lay.setContentsMargins(18, 10, 18, 16)
+            lay.setSpacing(0)
+            top_item = lay.itemAt(0)
+            if top_item is not None and top_item.layout() is not None:
+                top_item.layout().setSpacing(0)
+                top_item.layout().setContentsMargins(0, 0, 0, 0)
+
+    def mac_tp_refresh(self):
+        orig_tp_refresh(self)
+        win = self.window()
+        mb = getattr(win, '_macos_menu_bar', None) if win is not None else None
+        if mb is not None and hasattr(mb, 'rebuild_tasks_menu'):
+            mb.rebuild_tasks_menu()
 
     TP.__init__ = mac_tp_init
+    TP.refresh_tasks = mac_tp_refresh
 
 
 def _patch_main_window_notifications():
@@ -802,6 +945,88 @@ def _patch_global_config_options():
     ok_gc.create_notification_options = mac_create_notification_options
 
 
+def _hide_display_labels(widget) -> None:
+    from PySide6.QtWidgets import QLabel
+    for lbl in widget.findChildren(QLabel):
+        if lbl.property('role') == 'display':
+            lbl.hide()
+
+
+def _patch_minimal_page_headers():
+    # Requirement 4: hide redundant display word hints & section bars on non-task pages.
+    try:
+        ok_settings = importlib.import_module('ok.ui.qt.settings.settings_page')
+        SP = ok_settings.SettingsPage
+        orig_sp_init = SP.__init__
+
+        def mac_sp_init(self, *args, **kwargs):
+            orig_sp_init(self, *args, **kwargs)
+            _hide_display_labels(self)
+            anchors = getattr(self, 'anchors', ()) or ()
+            if anchors:
+                holder = anchors[0].parentWidget()
+                if holder is not None and holder is not self:
+                    holder.hide()
+            col = getattr(self, 'column', None)
+            if col is not None:
+                col.setContentsMargins(0, 14, 16, 40)
+            lay = self.layout()
+            if lay is not None:
+                first_item = lay.itemAt(0)
+                first_widget = first_item.widget() if first_item is not None else None
+                if first_widget is not None and first_widget is not getattr(self, 'scroll', None):
+                    first_widget.hide()
+                lay.setContentsMargins(24, 14, 20, 0)
+                lay.setSpacing(0)
+
+        SP.__init__ = mac_sp_init
+    except Exception as error:
+        logger.debug(f'Skipped SettingsPage header patch: {error}')
+
+    try:
+        ok_about = importlib.import_module('ok.ui.qt.about.AboutTab')
+        AT = ok_about.AboutTab
+        orig_at_build_header = AT._build_header
+
+        def mac_at_build_header(self, config, pyappify_module):
+            header = orig_at_build_header(self, config, pyappify_module)
+            ver_lbl = getattr(self, 'version_label', None)
+            if ver_lbl is not None and 'macOS' not in ver_lbl.text():
+                ver_lbl.setText(f'{ver_lbl.text()} · macOS arm64')
+            return header
+
+        AT._build_header = mac_at_build_header
+    except Exception as error:
+        logger.debug(f'Skipped AboutTab header patch: {error}')
+
+    for mod_name, cls_name, method_name in (
+        ('ok.ui.qt.shell.log_page', 'LogPage', '__init__'),
+        ('ok.ui.qt.debug.diagnosis_page', 'DiagnosisPage', '__init__'),
+        ('ok.ui.qt.settings.GlobalConfigTab', 'GlobalConfigTab', '__init__'),
+        ('ok.ui.qt.tasks.EditTaskTab', 'EditTaskTab', '__init__'),
+        ('ok.ui.qt.tasks.TemplateTab', 'TemplateTab', 'init_ui'),
+        ('ok.ui.qt.tasks.ScheduleTaskTab', 'ScheduleTaskTab', '__init__'),
+        ('ok.ui.qt.plugins.PluginTab', 'PluginTab', '__init__'),
+    ):
+        try:
+            mod = importlib.import_module(mod_name)
+            cls = getattr(mod, cls_name, None)
+            if cls is None or not hasattr(cls, method_name):
+                continue
+            orig_fn = getattr(cls, method_name)
+
+            def _make_wrapper(fn):
+                def _wrapped(self, *args, **kwargs):
+                    result = fn(self, *args, **kwargs)
+                    _hide_display_labels(self)
+                    return result
+                return _wrapped
+
+            setattr(cls, method_name, _make_wrapper(orig_fn))
+        except Exception as error:
+            logger.debug(f'Skipped {cls_name} header patch: {error}')
+
+
 def install_macos_qt_ui_patches():
     """Install all macOS Qt style, Apple HIG, Liquid Glass, layout, popover, and config-hiding patches."""
     global _INSTALLED
@@ -818,4 +1043,5 @@ def install_macos_qt_ui_patches():
     _patch_main_window_notifications()
     _patch_connection_popover()
     _patch_settings_page_labels()
+    _patch_minimal_page_headers()
     logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, FlowLayout anti-overlap)')

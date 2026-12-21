@@ -286,7 +286,7 @@ QLabel[role="chip"] {{
 ConnectionPill {{
     background: {pill_bg};
     border: 1px solid {pill_border};
-    border-radius: 16px;
+    border-radius: 17px;
 }}
 ConnectionPill:hover {{
     background: {pill_hover};
@@ -295,6 +295,38 @@ ConnectionPill:hover {{
 ConnectionPill[open="true"] {{
     background: {ctrl_hover};
     border-color: {tonal_border};
+}}
+
+QPushButton#macSidebarToggle {{
+    background: {pill_bg};
+    border: 1px solid {pill_border};
+    border-radius: 16px;
+    min-width: 32px;
+    max-width: 32px;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0;
+}}
+QPushButton#macSidebarToggle:hover {{
+    background: {pill_hover};
+    border-color: {pill_border};
+}}
+QPushButton#macSidebarToggle:pressed {{
+    background: {ctrl_pressed};
+}}
+
+QWidget#kitTitleBar ConnectionPill {{
+    border-radius: 17px;
+}}
+QWidget#kitTitleBar Button {{
+    border-radius: 17px;
+}}
+QWidget#kitTitleBar Button[variant="tonal"] {{
+    background: {tonal_bg};
+    border: 1px solid {tonal_border};
+}}
+QWidget#kitTitleBar Button[variant="tonal"]:hover {{
+    background: {tonal_hover};
 }}
 
 Card {{
