@@ -2154,7 +2154,7 @@ class TestMacOSSupport(unittest.TestCase):
 
         self.assertNotIn('SF Pro Text', qt_ui.MACOS_FONT_FAMILY)
         win = ok_window.KitWindow()
-        self.assertEqual(win.title_bar.height(), 50)
+        self.assertEqual(win.title_bar.height(), 52)
         win.deleteLater()
 
         # MainWindow.set_window_size enforces anti-crush minimum and resets stale 640x480 config
@@ -2379,7 +2379,9 @@ class TestMacOSSupport(unittest.TestCase):
         self.assertTrue(mw.navigation.collapse_button.isHidden())
 
         # Sidebar toggle hides/shows full expanded sidebar and persists ok_config
-        mw._set_macos_sidebar_visible = lambda v: ok_mw.MainWindow._set_macos_sidebar_visible(mw, v)
+        mw._set_macos_sidebar_visible = lambda v, animate=True: ok_mw.MainWindow._set_macos_sidebar_visible(
+            mw, v, animate=animate
+        )
         mw._toggle_macos_sidebar = lambda: ok_mw.MainWindow._toggle_macos_sidebar(mw)
         ok_mw.MainWindow._set_macos_sidebar_visible(mw, False)
         self.assertTrue(mw.navigation.isHidden())
@@ -2436,6 +2438,248 @@ class TestMacOSSupport(unittest.TestCase):
         finally:
             og.executor = old_executor
             og.task_manager = old_tm
+
+    def test_macos_unified_toolbar_alignment_and_apple_motion(self):
+        import types
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtCore import QEasingCurve, Qt
+        from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QWidget
+        import ok.ui.qt.MainWindow as ok_mw
+        import ok.ui.qt.kit.dialogs as ok_dialogs
+        import ok.ui.qt.kit.feedback as ok_feedback
+        import ok.ui.qt.kit.motion as ok_motion
+        import ok.ui.qt.kit.navigation as ok_nav
+        import ok.ui.qt.kit.popover as ok_popover
+        import ok.ui.qt.kit.switch as ok_switch
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+        import ok.ui.qt.kit.window as ok_window
+        from src.macos_support import liquid_glass, qt_ui
+
+        QApplication.instance() or QApplication([])
+
+        # Reduced motion helper returns bool safely
+        fake_ws = Mock()
+        fake_ws.accessibilityDisplayShouldReduceMotion.return_value = True
+        fake_ak = types.SimpleNamespace(NSWorkspace=Mock(sharedWorkspace=Mock(return_value=fake_ws)))
+        with patch.dict(sys.modules, {'AppKit': fake_ak}):
+            self.assertTrue(liquid_glass.is_reduced_motion_enabled())
+        fake_ws.accessibilityDisplayShouldReduceMotion.return_value = False
+        with patch.dict(sys.modules, {'AppKit': fake_ak}):
+            self.assertFalse(liquid_glass.is_reduced_motion_enabled())
+
+        # QSS sizing and states for single-line unified toolbar pills (32px content + 2x1px border = 34px)
+        qss = liquid_glass.build_macos_liquid_glass_qss(ok_theme.theme)
+        self.assertIn('min-width: 32px;', qss)
+        self.assertIn('min-height: 32px;', qss)
+        self.assertIn('border-radius: 17px;', qss)
+        self.assertIn('QPushButton#macSidebarToggle:checked', qss)
+        self.assertIn('ConnectionPill:pressed', qss)
+
+        # NSToolbar attached idempotently + WA_ContentsMarginsRespectsSafeArea disabled
+        created_toolbars = []
+
+        class FakeToolbar:
+            def __init__(self, identifier):
+                self.identifier = identifier
+                self.display_mode = None
+                self.shows_baseline = None
+                self.allows_custom = None
+                self.autosaves = None
+
+            @classmethod
+            def alloc(cls):
+                return cls
+
+            @classmethod
+            def initWithIdentifier_(cls, identifier):
+                tb = cls(identifier)
+                created_toolbars.append(tb)
+                return tb
+
+            def setDisplayMode_(self, mode):
+                self.display_mode = mode
+
+            def setShowsBaselineSeparator_(self, flag):
+                self.shows_baseline = flag
+
+            def setAllowsUserCustomization_(self, flag):
+                self.allows_custom = flag
+
+            def setAutosavesConfiguration_(self, flag):
+                self.autosaves = flag
+
+        state = {'w': 1200, 'h': 800, 'toolbar': None}
+        fake_window = Mock()
+        fake_window.styleMask.return_value = 0x0F
+        fake_window.respondsToSelector_.return_value = True
+        fake_window.toolbar.side_effect = lambda: state['toolbar']
+        fake_window.setToolbar_.side_effect = lambda tb: state.update(toolbar=tb)
+        fake_window.frame.side_effect = lambda: types.SimpleNamespace(
+            size=types.SimpleNamespace(width=state['w'], height=state['h'])
+        )
+        fake_superview = Mock()
+        fake_superview.bounds.return_value = (0, 0, 1200, 800)
+        fake_ns_view = Mock()
+        fake_ns_view.window.return_value = fake_window
+        fake_ns_view.superview.return_value = fake_superview
+        fake_ns_view.layer.return_value = Mock()
+
+        class FakeVE:
+            def __init__(self, frame):
+                self.frame = frame
+
+            @classmethod
+            def alloc(cls):
+                return cls
+
+            @classmethod
+            def initWithFrame_(cls, frame):
+                return cls(frame)
+
+            def setAutoresizingMask_(self, _m):
+                pass
+
+            def setFrame_(self, frame):
+                self.frame = frame
+
+            def setMaterial_(self, _m):
+                pass
+
+            def setBlendingMode_(self, _m):
+                pass
+
+            def setState_(self, _s):
+                pass
+
+        widget = Mock()
+        widget.winId.return_value = 4242
+        widget._macos_glass_view = None
+        widget.minimumWidth.return_value = 1120
+        widget.minimumHeight.return_value = 720
+        widget.width.return_value = 1200
+        widget.height.return_value = 800
+
+        fake_objc = types.SimpleNamespace(
+            objc_object=lambda c_void_p=None: fake_ns_view,
+            lookUpClass=lambda _name: None,
+        )
+        fake_appkit = types.SimpleNamespace(
+            NSToolbar=FakeToolbar,
+            NSToolbarDisplayModeIconOnly=2,
+            NSAppearance=Mock(appearanceNamed_=Mock(return_value='aqua')),
+            NSAppearanceNameDarkAqua='NSAppearanceNameDarkAqua',
+            NSAppearanceNameAqua='NSAppearanceNameAqua',
+            NSWindowStyleMaskFullSizeContentView=1 << 15,
+            NSWindowTitleHidden=1,
+            NSWindowToolbarStyleUnified=3,
+            NSMakeSize=lambda w, h: (w, h),
+            NSColor=Mock(
+                clearColor=Mock(return_value='clear'),
+                windowBackgroundColor=Mock(return_value='winbg'),
+                colorWithSRGBRed_green_blue_alpha_=Mock(return_value='tint'),
+            ),
+            NSVisualEffectView=FakeVE,
+            NSVisualEffectMaterialUnderWindowBackground=21,
+            NSVisualEffectMaterialSidebar=7,
+            NSVisualEffectBlendingModeBehindWindow=0,
+            NSVisualEffectStateFollowsWindowActiveState=0,
+            NSViewWidthSizable=2,
+            NSViewHeightSizable=16,
+            NSWindowBelow=-1,
+        )
+
+        with patch.dict(os.environ, {'QT_QPA_PLATFORM': 'cocoa', 'PYTEST_CURRENT_TEST': ''}), \
+                patch.dict(sys.modules, {'objc': fake_objc, 'AppKit': fake_appkit}), \
+                patch('src.macos_support.liquid_glass.shiboken6.isValid', return_value=True), \
+                patch('src.macos_support.liquid_glass.supports_ns_glass_effect', return_value=False):
+            self.assertTrue(liquid_glass.apply_macos_liquid_glass(widget, backdrop='mica', unified_titlebar=True))
+            self.assertTrue(liquid_glass.apply_macos_liquid_glass(widget, backdrop='mica', unified_titlebar=True))
+
+        self.assertEqual(len(created_toolbars), 1)
+        tb = created_toolbars[0]
+        self.assertEqual(tb.display_mode, 2)
+        self.assertFalse(tb.shows_baseline)
+        self.assertFalse(tb.allows_custom)
+        self.assertFalse(tb.autosaves)
+        fake_window.setToolbarStyle_.assert_called_with(3)
+        safe_area_attr = getattr(Qt.WidgetAttribute, 'WA_ContentsMarginsRespectsSafeArea', None)
+        if safe_area_attr is not None:
+            widget.setAttribute.assert_any_call(safe_area_attr, False)
+
+        # TitleBar geometry, margins, #macSidebarToggle size, and sidebar toggle
+        mw = ok_window.KitWindow()
+        if safe_area_attr is not None:
+            self.assertFalse(mw.testAttribute(safe_area_attr))
+        self.assertEqual(mw.title_bar.height(), 52)
+        m = mw.title_bar.layout().contentsMargins()
+        self.assertEqual((m.left(), m.top(), m.right(), m.bottom()), (94, 0, 16, 0))
+
+        mw.ok_config = {'navigation_expanded': False}
+        mw.navigation = ok_nav.NavigationView(mw)
+        rb = QWidget(mw)
+        for attr in (
+            'ring', 'task_label', 'elapsed_label', 'cancel_task_button',
+            'queue_pill', 'message_label', 'connection_pill', 'executor_button',
+        ):
+            setattr(rb, attr, QPushButton(attr, rb))
+        mw.run_bar = rb
+        ok_mw.MainWindow._install_tahoe_toolbar(mw)
+        self.assertEqual(mw._macos_sidebar_toggle.width(), 34)
+        self.assertEqual(mw._macos_sidebar_toggle.height(), 34)
+        self.assertEqual(mw.run_bar.connection_pill.height(), 34)
+        self.assertEqual(mw.run_bar.executor_button.height(), 34)
+
+        mw._set_macos_sidebar_visible = lambda v, animate=True: ok_mw.MainWindow._set_macos_sidebar_visible(
+            mw, v, animate=animate
+        )
+        ok_mw.MainWindow._set_macos_sidebar_visible(mw, False, animate=False)
+        self.assertFalse(mw._macos_sidebar_target_visible)
+        self.assertTrue(mw.navigation.isHidden())
+        ok_mw.MainWindow._toggle_macos_sidebar(mw)
+        self.assertTrue(mw._macos_sidebar_target_visible)
+        self.assertFalse(mw.navigation.isHidden())
+        self.assertEqual(mw.navigation.width(), ok_nav.EXPANDED_WIDTH)
+
+        # Fullscreen margin switch
+        with patch.object(mw, 'isFullScreen', return_value=True):
+            from PySide6.QtCore import QEvent
+            mw.changeEvent(QEvent(QEvent.Type.WindowStateChange))
+        mf = mw.title_bar.layout().contentsMargins()
+        self.assertEqual((mf.left(), mf.top(), mf.right(), mf.bottom()), (16, 0, 16, 0))
+
+        # Apple-tuned kit motion curves & no leaked graphicsEffect in offscreen mode
+        stack = ok_motion.AnimatedStackedWidget()
+        self.assertEqual(stack._distance, 10)
+        self.assertEqual(stack._animation.duration(), 200)
+        self.assertEqual(stack._animation.easingCurve().type(), QEasingCurve.Type.OutQuart)
+
+        ind = ok_motion.SlidingIndicator(mw, lambda _i: None)
+        self.assertEqual(ind._animation.duration(), 190)
+        self.assertEqual(ind._animation.easingCurve().type(), QEasingCurve.Type.OutQuart)
+
+        sw = ok_switch.Switch()
+        self.assertEqual(sw._animation.duration(), 170)
+        self.assertEqual(sw._animation.easingCurve().type(), QEasingCurve.Type.OutQuart)
+
+        pop = ok_popover.Popover(mw)
+        pop.popup(mw._macos_sidebar_toggle, above=False)
+        self.assertIsNone(pop.graphicsEffect())
+        pop.close_popover()
+        self.assertIsNone(pop.graphicsEffect())
+
+        dlg = ok_dialogs.Dialog(mw, 'Title', 'Message')
+        dlg.open()
+        self.assertIsNone(dlg.panel.graphicsEffect())
+        dlg._finish(False, 'cancel')
+        self.assertIsNone(dlg.panel.graphicsEffect())
+
+        toast = ok_feedback.Toast('Hello')
+        ok_feedback.toast_host(mw).add(toast, 0)
+        self.assertIsNone(toast.graphicsEffect())
+        toast.close()
+
+        for w in (stack, sw, pop, dlg, mw):
+            w.deleteLater()
 
 
 if __name__ == '__main__':

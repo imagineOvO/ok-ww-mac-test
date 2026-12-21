@@ -87,6 +87,22 @@ def is_reduced_transparency_enabled() -> bool:
         return False
 
 
+def is_reduced_motion_enabled() -> bool:
+    """Return True when the user enabled Reduce Motion in Accessibility settings."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        import AppKit
+        ws = AppKit.NSWorkspace.sharedWorkspace()
+        if ws is None:
+            return False
+        if hasattr(ws, "accessibilityDisplayShouldReduceMotion"):
+            return bool(ws.accessibilityDisplayShouldReduceMotion())
+        return False
+    except Exception:
+        return False
+
+
 def get_macos_system_accent_color(dark: bool | None = None) -> QColor:
     """Read the live macOS accent color from AppKit, falling back to Apple System Blue."""
     if dark is None:
@@ -300,7 +316,7 @@ ConnectionPill[open="true"] {{
 QPushButton#macSidebarToggle {{
     background: {pill_bg};
     border: 1px solid {pill_border};
-    border-radius: 16px;
+    border-radius: 17px;
     min-width: 32px;
     max-width: 32px;
     min-height: 32px;
@@ -311,12 +327,19 @@ QPushButton#macSidebarToggle:hover {{
     background: {pill_hover};
     border-color: {pill_border};
 }}
+QPushButton#macSidebarToggle:checked {{
+    background: {pill_hover};
+    border-color: {tonal_border};
+}}
 QPushButton#macSidebarToggle:pressed {{
     background: {ctrl_pressed};
 }}
 
 QWidget#kitTitleBar ConnectionPill {{
     border-radius: 17px;
+}}
+QWidget#kitTitleBar ConnectionPill:pressed {{
+    background: {ctrl_pressed};
 }}
 QWidget#kitTitleBar Button {{
     border-radius: 17px;
@@ -695,6 +718,25 @@ def apply_macos_liquid_glass(
             ns_window.setAppearance_(appearance)
 
         if unified_titlebar:
+            safe_area_attr = getattr(Qt.WidgetAttribute, "WA_ContentsMarginsRespectsSafeArea", None)
+            if safe_area_attr is not None and hasattr(widget, "setAttribute"):
+                widget.setAttribute(safe_area_attr, False)
+            if (
+                hasattr(ns_window, "toolbar")
+                and ns_window.toolbar() is None
+                and hasattr(AppKit, "NSToolbar")
+                and hasattr(ns_window, "setToolbar_")
+            ):
+                toolbar = AppKit.NSToolbar.alloc().initWithIdentifier_("com.ok-ww.unified-toolbar")
+                if hasattr(toolbar, "setDisplayMode_"):
+                    toolbar.setDisplayMode_(getattr(AppKit, "NSToolbarDisplayModeIconOnly", 2))
+                if hasattr(toolbar, "setShowsBaselineSeparator_"):
+                    toolbar.setShowsBaselineSeparator_(False)
+                if hasattr(toolbar, "setAllowsUserCustomization_"):
+                    toolbar.setAllowsUserCustomization_(False)
+                if hasattr(toolbar, "setAutosavesConfiguration_"):
+                    toolbar.setAutosavesConfiguration_(False)
+                ns_window.setToolbar_(toolbar)
             full_size_mask = int(getattr(AppKit, "NSWindowStyleMaskFullSizeContentView", 1 << 15))
             current_mask = _safe_int(ns_window.styleMask())
             if not (current_mask & full_size_mask):

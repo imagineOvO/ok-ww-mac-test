@@ -16,6 +16,32 @@ MACOS_MONO_FONT_FAMILY = '"SF Mono", "Menlo", "Monaco", monospace'
 MACOS_MIN_WINDOW_WIDTH = 1120
 MACOS_MIN_WINDOW_HEIGHT = 720
 
+MACOS_TITLEBAR_HEIGHT = 52
+MACOS_TITLEBAR_LEFT_WINDOWED = 94
+MACOS_TITLEBAR_LEFT_FULLSCREEN = 16
+MACOS_TITLEBAR_RIGHT = 16
+
+
+def _should_animate(widget) -> bool:
+    """Return True when subtle Apple-native animations should play for ``widget``."""
+    if widget is None:
+        return False
+    if os.environ.get('QT_QPA_PLATFORM') == 'offscreen' or os.environ.get('PYTEST_CURRENT_TEST'):
+        return False
+    try:
+        import shiboken6
+        if not shiboken6.isValid(widget) or not widget.isVisible():
+            return False
+    except Exception:
+        return False
+    try:
+        from src.macos_support.liquid_glass import is_reduced_motion_enabled
+        if is_reduced_motion_enabled():
+            return False
+    except Exception:
+        pass
+    return True
+
 WINDOWS_ONLY_BASIC_OPTION_KEYS = (
     'Auto Resize Game Window',
     'Resize Game Window To',
@@ -178,8 +204,8 @@ def _patch_apple_kit_widgets():
         bar = getattr(win, 'title_bar', None)
         if bar is None or bar.layout() is None:
             return
-        left = 14 if win.isFullScreen() else 78
-        bar.layout().setContentsMargins(left, 0, 14, 0)
+        left = MACOS_TITLEBAR_LEFT_FULLSCREEN if win.isFullScreen() else MACOS_TITLEBAR_LEFT_WINDOWED
+        bar.layout().setContentsMargins(left, 0, MACOS_TITLEBAR_RIGHT, 0)
 
     def _sync_window_glass(win) -> None:
         apply_macos_liquid_glass(
@@ -195,10 +221,10 @@ def _patch_apple_kit_widgets():
 
     def mac_tb_init(self, window):
         orig_tb_init(self, window)
-        self.setFixedHeight(50)
+        self.setFixedHeight(MACOS_TITLEBAR_HEIGHT)
         if self.layout() is not None:
-            self.layout().setContentsMargins(78, 0, 14, 0)
-            self.layout().setSpacing(8)
+            self.layout().setContentsMargins(MACOS_TITLEBAR_LEFT_WINDOWED, 0, MACOS_TITLEBAR_RIGHT, 0)
+            self.layout().setSpacing(10)
 
     TB.__init__ = mac_tb_init
 
@@ -219,6 +245,9 @@ def _patch_apple_kit_widgets():
     def mac_kw_init(self, parent=None):
         orig_kw_init(self, parent=parent)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        safe_area_attr = getattr(Qt.WidgetAttribute, 'WA_ContentsMarginsRespectsSafeArea', None)
+        if safe_area_attr is not None:
+            self.setAttribute(safe_area_attr, False)
         _sync_title_bar_margins(self)
 
     def mac_kw_show(self, event):
@@ -485,6 +514,8 @@ def _patch_navigation_and_main_window():
         orig_nv_init(self, parent=parent)
         self._bottom.setSpacing(6)
         if self.layout() is not None:
+            m = self.layout().contentsMargins()
+            self.layout().setContentsMargins(m.left(), 8, m.right(), m.bottom())
             self.layout().setSpacing(8)
 
     def mac_nv_add_section(self, key: str, title: str = None) -> None:
@@ -516,28 +547,82 @@ def _patch_navigation_and_main_window():
         show_tip, hide_tip = _SIDEBAR_TIPS[_locale_bucket(get_ui_locale_name())]
         return hide_tip if visible else show_tip
 
-    def _set_macos_sidebar_visible(self, visible: bool) -> None:
+    def _set_macos_sidebar_visible(self, visible: bool, animate: bool = True) -> None:
+        from PySide6.QtCore import QEasingCurve, QVariantAnimation
+        import shiboken6
+
+        target_visible = bool(visible)
+        self._macos_sidebar_target_visible = target_visible
         nav = getattr(self, 'navigation', None)
-        if nav is not None:
-            # Always keep the full expanded Fig 5 sidebar when visible.
-            if hasattr(nav, 'set_compact'):
-                nav.set_compact(False, animate=False)
-            nav.setVisible(bool(visible))
         btn = getattr(self, '_macos_sidebar_toggle', None)
         if btn is not None:
-            btn.setToolTip(_sidebar_tip(bool(visible)))
-            btn.setChecked(bool(visible))
+            btn.setToolTip(_sidebar_tip(target_visible))
+            btn.setChecked(target_visible)
         ok_cfg = getattr(self, 'ok_config', None)
         if ok_cfg is not None:
-            ok_cfg['navigation_expanded'] = bool(visible)
+            ok_cfg['navigation_expanded'] = target_visible
         mb = getattr(self, '_macos_menu_bar', None)
         if mb is not None and hasattr(mb, 'rebuild_view_menu'):
             mb.rebuild_view_menu()
 
+        if nav is None:
+            return
+        # Always keep the full expanded Fig 5 sidebar when visible.
+        if hasattr(nav, 'set_compact'):
+            nav.set_compact(False, animate=False)
+
+        expanded_w = ok_nav.EXPANDED_WIDTH
+        gen = int(getattr(self, '_macos_sidebar_anim_gen', 0)) + 1
+        self._macos_sidebar_anim_gen = gen
+        anim = getattr(self, '_macos_sidebar_anim', None)
+        if anim is not None:
+            anim.stop()
+
+        if not animate or not _should_animate(self):
+            nav.setFixedWidth(expanded_w)
+            nav.setVisible(target_visible)
+            return
+
+        start_w = nav.width() if nav.isVisible() else 0
+        end_w = expanded_w if target_visible else 0
+        if start_w == end_w:
+            nav.setFixedWidth(expanded_w)
+            nav.setVisible(target_visible)
+            return
+
+        if anim is None:
+            anim = QVariantAnimation(self)
+            anim.setDuration(220)
+            anim.setEasingCurve(QEasingCurve.Type.OutQuart)
+
+            def _on_step(val):
+                target_nav = getattr(self, 'navigation', None)
+                if target_nav is not None and shiboken6.isValid(target_nav):
+                    target_nav.setFixedWidth(max(0, int(val)))
+
+            def _on_finish():
+                target_nav = getattr(self, 'navigation', None)
+                if target_nav is None or not shiboken6.isValid(target_nav):
+                    return
+                if not getattr(self, '_macos_sidebar_target_visible', False):
+                    target_nav.hide()
+                target_nav.setFixedWidth(expanded_w)
+
+            anim.valueChanged.connect(_on_step)
+            anim.finished.connect(_on_finish)
+            self._macos_sidebar_anim = anim
+
+        if target_visible:
+            nav.setFixedWidth(max(0, start_w))
+            nav.show()
+        anim.setStartValue(int(start_w))
+        anim.setEndValue(int(end_w))
+        anim.start()
+
     def _toggle_macos_sidebar(self) -> None:
         nav = getattr(self, 'navigation', None)
-        cur = bool(nav is not None and nav.isVisible())
-        self._set_macos_sidebar_visible(not cur)
+        cur = getattr(self, '_macos_sidebar_target_visible', bool(nav is not None and nav.isVisible()))
+        self._set_macos_sidebar_visible(not cur, animate=True)
 
     def _install_tahoe_toolbar(self) -> None:
         from PySide6.QtCore import QSize, Qt
@@ -559,7 +644,7 @@ def _patch_navigation_and_main_window():
         toggle_btn = QPushButton(tb)
         toggle_btn.setObjectName('macSidebarToggle')
         toggle_btn.setCheckable(True)
-        toggle_btn.setFixedSize(32, 32)
+        toggle_btn.setFixedSize(34, 34)
         toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         toggle_btn.setIconSize(QSize(16, 16))
         toggle_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -620,7 +705,7 @@ def _patch_navigation_and_main_window():
         from src.macos_support.menu_bar import install_macos_menu_bar
         self._macos_menu_bar = install_macos_menu_bar(self)
         # Apply default hidden sidebar state (Fig 4) unless saved otherwise.
-        self._set_macos_sidebar_visible(bool(self.ok_config.get('navigation_expanded', False)))
+        self._set_macos_sidebar_visible(bool(self.ok_config.get('navigation_expanded', False)), animate=False)
 
         def _prompt_permissions():
             if shiboken6.isValid(self):
@@ -633,7 +718,7 @@ def _patch_navigation_and_main_window():
         ok_cfg = getattr(self, 'ok_config', None)
         visible = bool(ok_cfg.get('navigation_expanded', False)) if ok_cfg is not None else False
         if hasattr(self, '_set_macos_sidebar_visible'):
-            self._set_macos_sidebar_visible(visible)
+            self._set_macos_sidebar_visible(visible, animate=False)
         else:
             orig_mw_apply_nav_state(self)
 
@@ -710,6 +795,7 @@ def _patch_navigation_and_main_window():
     TP = ok_tasks_page.TasksPage
     orig_tp_init = TP.__init__
     orig_tp_refresh = TP.refresh_tasks
+    orig_tp_select = TP.select_task
 
     def mac_tp_init(self, *args, **kwargs):
         orig_tp_init(self, *args, **kwargs)
@@ -740,8 +826,53 @@ def _patch_navigation_and_main_window():
         if mb is not None and hasattr(mb, 'rebuild_tasks_menu'):
             mb.rebuild_tasks_menu()
 
+    def mac_tp_select(self, task, scroll_to: bool = True):
+        from PySide6.QtCore import QEasingCurve, QVariantAnimation
+        from PySide6.QtWidgets import QGraphicsOpacityEffect
+        import shiboken6
+
+        prev_task = getattr(self, 'selected_task', None)
+        orig_tp_select(self, task, scroll_to=scroll_to)
+        if task is None or task is prev_task:
+            return
+        detail = getattr(self, 'detail', None)
+        card = getattr(detail, 'card', None) if detail is not None else None
+        if not _should_animate(card) or card.graphicsEffect() is not None:
+            return
+        prev_anim = getattr(card, '_macos_fade_anim', None)
+        if prev_anim is not None:
+            prev_anim.stop()
+        effect = QGraphicsOpacityEffect(card)
+        effect.setOpacity(0.55)
+        card.setGraphicsEffect(effect)
+        anim = QVariantAnimation(card)
+        anim.setDuration(140)
+        anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        anim.setStartValue(0.55)
+        anim.setEndValue(1.0)
+        card._macos_fade_anim = anim
+
+        def _step(val):
+            try:
+                if shiboken6.isValid(card) and isinstance(card.graphicsEffect(), QGraphicsOpacityEffect):
+                    card.graphicsEffect().setOpacity(float(val))
+            except RuntimeError:
+                pass
+
+        def _done():
+            try:
+                if shiboken6.isValid(card) and isinstance(card.graphicsEffect(), QGraphicsOpacityEffect):
+                    card.setGraphicsEffect(None)
+            except RuntimeError:
+                pass
+
+        anim.valueChanged.connect(_step)
+        anim.finished.connect(_done)
+        anim.start()
+
     TP.__init__ = mac_tp_init
     TP.refresh_tasks = mac_tp_refresh
+    TP.select_task = mac_tp_select
 
 
 def _patch_main_window_notifications():
@@ -1027,6 +1158,171 @@ def _patch_minimal_page_headers():
             logger.debug(f'Skipped {cls_name} header patch: {error}')
 
 
+def _patch_apple_motion():
+    """Tune Qt kit motion curves and add subtle, reduced-motion-aware macOS reveals."""
+    from PySide6.QtCore import QEasingCurve, QVariantAnimation, Qt
+    from PySide6.QtWidgets import QGraphicsOpacityEffect
+    import shiboken6
+
+    def _clear_opacity_effect(widget):
+        try:
+            if shiboken6.isValid(widget) and isinstance(widget.graphicsEffect(), QGraphicsOpacityEffect):
+                widget.setGraphicsEffect(None)
+        except RuntimeError:
+            pass
+
+    def _run_glide_fade(widget, *, dy: int, duration: int):
+        prev_anim = getattr(widget, '_macos_reveal_anim', None)
+        if prev_anim is not None:
+            prev_anim.stop()
+        target_x = widget.x()
+        target_y = widget.y()
+        effect = QGraphicsOpacityEffect(widget)
+        effect.setOpacity(0.0)
+        widget.setGraphicsEffect(effect)
+        widget.move(target_x, target_y + dy)
+        anim = QVariantAnimation(widget)
+        anim.setDuration(duration)
+        anim.setEasingCurve(QEasingCurve.Type.OutQuart)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        widget._macos_reveal_anim = anim
+        widget._macos_reveal_target = (target_x, target_y)
+
+        def _step(val):
+            try:
+                if not shiboken6.isValid(widget):
+                    return
+                t = float(val)
+                widget.move(target_x, target_y + round((1.0 - t) * dy))
+                eff = widget.graphicsEffect()
+                if isinstance(eff, QGraphicsOpacityEffect):
+                    eff.setOpacity(t)
+            except RuntimeError:
+                pass
+
+        def _done():
+            try:
+                if shiboken6.isValid(widget):
+                    widget.move(target_x, target_y)
+                    _clear_opacity_effect(widget)
+            except RuntimeError:
+                pass
+
+        anim.valueChanged.connect(_step)
+        anim.finished.connect(_done)
+        anim.start()
+
+    try:
+        ok_motion = importlib.import_module('ok.ui.qt.kit.motion')
+        ASW = ok_motion.AnimatedStackedWidget
+        orig_asw_init = ASW.__init__
+
+        def mac_asw_init(self, orientation=Qt.Orientation.Vertical, distance: int = 10,
+                         duration: int = 200, parent=None):
+            eff_duration = 200 if duration == 250 else duration
+            orig_asw_init(self, orientation=orientation, distance=distance, duration=eff_duration, parent=parent)
+            self._animation.setEasingCurve(QEasingCurve.Type.OutQuart)
+
+        ASW.__init__ = mac_asw_init
+
+        SI = ok_motion.SlidingIndicator
+        orig_si_init = SI.__init__
+
+        def mac_si_init(self, host, rect_for, duration: int = 190):
+            eff_duration = 190 if duration == 250 else duration
+            orig_si_init(self, host, rect_for, duration=eff_duration)
+            self._animation.setEasingCurve(QEasingCurve.Type.OutQuart)
+
+        SI.__init__ = mac_si_init
+    except Exception as error:
+        logger.debug(f'Skipped kit.motion curve patch: {error}')
+
+    try:
+        ok_switch = importlib.import_module('ok.ui.qt.kit.switch')
+        SW = ok_switch.Switch
+        orig_sw_init = SW.__init__
+
+        def mac_sw_init(self, checked: bool = False, parent=None):
+            orig_sw_init(self, checked=checked, parent=parent)
+            self._animation.setDuration(170)
+            self._animation.setEasingCurve(QEasingCurve.Type.OutQuart)
+
+        SW.__init__ = mac_sw_init
+    except Exception as error:
+        logger.debug(f'Skipped kit.switch motion patch: {error}')
+
+    try:
+        ok_popover = importlib.import_module('ok.ui.qt.kit.popover')
+        POP = ok_popover.Popover
+        orig_pop_popup = POP.popup
+        orig_pop_close = POP.close_popover
+
+        def mac_pop_popup(self, anchor, above: bool = True, gap: int = 8):
+            orig_pop_popup(self, anchor, above=above, gap=gap)
+            if _should_animate(self) and self.graphicsEffect() is None:
+                dy = 8 if above else -8
+                _run_glide_fade(self, dy=dy, duration=160)
+
+        def mac_pop_close(self):
+            anim = getattr(self, '_macos_reveal_anim', None)
+            if anim is not None:
+                anim.stop()
+                target = getattr(self, '_macos_reveal_target', None)
+                if target is not None and shiboken6.isValid(self):
+                    self.move(target[0], target[1])
+            _clear_opacity_effect(self)
+            orig_pop_close(self)
+
+        POP.popup = mac_pop_popup
+        POP.close_popover = mac_pop_close
+    except Exception as error:
+        logger.debug(f'Skipped kit.popover motion patch: {error}')
+
+    try:
+        ok_feedback = importlib.import_module('ok.ui.qt.kit.feedback')
+        TH = ok_feedback._ToastHost
+        orig_th_add = TH.add
+
+        def mac_th_add(self, toast, duration: int):
+            orig_th_add(self, toast, duration)
+            if _should_animate(toast) and toast.graphicsEffect() is None:
+                _run_glide_fade(toast, dy=-10, duration=180)
+
+        TH.add = mac_th_add
+    except Exception as error:
+        logger.debug(f'Skipped kit.feedback toast motion patch: {error}')
+
+    try:
+        ok_dialogs = importlib.import_module('ok.ui.qt.kit.dialogs')
+        DLG = ok_dialogs.Dialog
+        orig_dlg_open = DLG.open
+        orig_dlg_finish = DLG._finish
+
+        def mac_dlg_open(self):
+            orig_dlg_open(self)
+            panel = getattr(self, 'panel', None)
+            if _should_animate(self) and panel is not None and panel.graphicsEffect() is None:
+                _run_glide_fade(panel, dy=8, duration=170)
+
+        def mac_dlg_finish(self, result: bool, choice: str = None):
+            panel = getattr(self, 'panel', None)
+            if panel is not None:
+                anim = getattr(panel, '_macos_reveal_anim', None)
+                if anim is not None:
+                    anim.stop()
+                    target = getattr(panel, '_macos_reveal_target', None)
+                    if target is not None and shiboken6.isValid(panel):
+                        panel.move(target[0], target[1])
+                _clear_opacity_effect(panel)
+            orig_dlg_finish(self, result, choice)
+
+        DLG.open = mac_dlg_open
+        DLG._finish = mac_dlg_finish
+    except Exception as error:
+        logger.debug(f'Skipped kit.dialogs motion patch: {error}')
+
+
 def install_macos_qt_ui_patches():
     """Install all macOS Qt style, Apple HIG, Liquid Glass, layout, popover, and config-hiding patches."""
     global _INSTALLED
@@ -1040,6 +1336,7 @@ def install_macos_qt_ui_patches():
     _patch_apple_kit_widgets()
     _patch_flow_layout_and_editors()
     _patch_navigation_and_main_window()
+    _patch_apple_motion()
     _patch_main_window_notifications()
     _patch_connection_popover()
     _patch_settings_page_labels()
