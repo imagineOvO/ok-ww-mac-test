@@ -1720,29 +1720,31 @@ class TestMacOSSupport(unittest.TestCase):
             self.assertTrue(permissions.mark_first_launch_permissions_checked(tmpdir))
             self.assertTrue(permissions.has_completed_first_launch_permissions_check(tmpdir))
 
-        # Already all granted -> marks silently without opening dialog
+        # Already all granted -> stays silent without opening dialog
         with tempfile.TemporaryDirectory() as tmpdir, \
                 patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'QT_QPA_PLATFORM': 'cocoa', 'OK_DISABLE_PERMISSION_PROMPT': '0'}), \
                 patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
                     'screen_recording': True, 'accessibility': True, 'notifications': 'authorized', 'all_granted': True,
                 }), \
                 patch('src.macos_support.permissions_ui.show_macos_permissions_dialog') as mock_show:
+            self.assertFalse(permissions_ui.check_permissions_on_launch(None, config_dir=tmpdir))
             self.assertFalse(permissions_ui.maybe_prompt_first_launch_permissions(None, config_dir=tmpdir))
-            self.assertTrue(permissions.has_completed_first_launch_permissions_check(tmpdir))
             mock_show.assert_not_called()
 
-        # Missing permissions on first launch -> opens dialog with auto_request=True once
+        # Missing permissions on launch -> opens dialog with auto_request=True EVERY launch (even after marker set)
         with tempfile.TemporaryDirectory() as tmpdir, \
                 patch.dict(os.environ, {'PYTEST_CURRENT_TEST': '', 'QT_QPA_PLATFORM': 'cocoa', 'OK_DISABLE_PERMISSION_PROMPT': '0'}), \
                 patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
                     'screen_recording': False, 'accessibility': True, 'notifications': 'not_determined', 'all_granted': False,
                 }), \
                 patch('src.macos_support.permissions_ui.show_macos_permissions_dialog') as mock_show:
+            self.assertTrue(permissions.mark_first_launch_permissions_checked(tmpdir))
+            self.assertTrue(permissions_ui.check_permissions_on_launch(None, config_dir=tmpdir))
             self.assertTrue(permissions_ui.maybe_prompt_first_launch_permissions(None, config_dir=tmpdir))
-            mock_show.assert_called_once()
-            self.assertTrue(mock_show.call_args.kwargs['auto_request'])
-            self.assertFalse(permissions_ui.maybe_prompt_first_launch_permissions(None, config_dir=tmpdir))
-            self.assertEqual(mock_show.call_count, 1)
+            self.assertEqual(mock_show.call_count, 2)
+            for call in mock_show.call_args_list:
+                self.assertTrue(call.kwargs['auto_request'])
+                self.assertFalse(call.kwargs['mark_completed'])
 
     def test_permissions_dialog_and_tray_menu_action(self):
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
@@ -1774,6 +1776,266 @@ class TestMacOSSupport(unittest.TestCase):
             self.assertLess(texts.index('Show OK-WW'), texts.index('Check Permissions…'))
             self.assertLess(texts.index('Check Permissions…'), texts.index('Exit'))
         mw.deleteLater()
+
+    def test_macos_liquid_glass_tokens_qss_accent_and_backdrops(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QApplication
+        import importlib
+        import ok.ui.qt.MainWindow as ok_mw
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+        import ok.ui.qt.kit.window as ok_window
+        from src.macos_support import liquid_glass
+
+        QApplication.instance() or QApplication([])
+
+        accent_light = liquid_glass.get_macos_system_accent_color(dark=False)
+        accent_dark = liquid_glass.get_macos_system_accent_color(dark=True)
+        self.assertIsInstance(accent_light, QColor)
+        self.assertIsInstance(accent_dark, QColor)
+        self.assertTrue(accent_light.isValid())
+        self.assertTrue(accent_dark.isValid())
+
+        for bd in (ok_theme.Backdrop.NONE, ok_theme.Backdrop.MICA, ok_theme.Backdrop.ACRYLIC):
+            self.assertTrue(ok_theme.backdrop_supported(bd))
+        self.assertEqual(
+            set(ok_theme.supported_backdrops()),
+            {ok_theme.Backdrop.NONE, ok_theme.Backdrop.MICA, ok_theme.Backdrop.ACRYLIC},
+        )
+
+        # Ensure tokens keep valid QColor hex values (except rgba scrim)
+        for tokens in (ok_theme.LIGHT_TOKENS, ok_theme.DARK_TOKENS):
+            for key, val in tokens.items():
+                if key == 'scrim':
+                    self.assertTrue(val.startswith('rgba('))
+                else:
+                    self.assertTrue(QColor(val).isValid(), f'Invalid token color {key}={val}')
+
+        orig_mode = ok_theme.theme.mode
+        orig_backdrop = ok_theme.theme.backdrop()
+        try:
+            for mode in (ok_theme.Theme.LIGHT, ok_theme.Theme.DARK):
+                for bd in (ok_theme.Backdrop.ACRYLIC, ok_theme.Backdrop.MICA, ok_theme.Backdrop.NONE):
+                    ok_theme.theme.set_theme(mode)
+                    ok_theme.theme.set_backdrop(bd)
+                    qss = liquid_glass.build_macos_liquid_glass_qss(ok_theme.theme)
+                    self.assertIn('Apple macOS Tahoe Liquid Glass Layer', qss)
+                    self.assertIn('QFrame#permCard', qss)
+                    full_qss = ok_theme.theme.stylesheet()
+                    self.assertIn('Apple macOS Tahoe Liquid Glass Layer', full_qss)
+                    if bd == ok_theme.Backdrop.NONE:
+                        self.assertEqual(ok_theme.theme.background('layer').alpha(), 0)
+                    else:
+                        self.assertEqual(ok_theme.theme.background('sidebar').alpha(), 0)
+                        self.assertGreater(ok_theme.theme.background('layer').alpha(), 150)
+        finally:
+            ok_theme.theme.set_theme(orig_mode)
+            ok_theme.theme.set_backdrop(orig_backdrop)
+
+        self.assertEqual(ok_window.ContentLayer.RADIUS, 16)
+        self.assertFalse(ok_window.KitWindow._draws_mica(None))
+        mw_accent = ok_mw.MainWindow._system_accent(None)
+        self.assertIsInstance(mw_accent, QColor)
+        self.assertTrue(mw_accent.isValid())
+
+    def test_macos_apple_widgets_offscreen_paint_and_permissions_dialog(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication
+        import ok.ui.qt.kit.navigation as ok_nav
+        import ok.ui.qt.kit.switch as ok_switch
+        import importlib
+        import ok.ui.qt.kit.tabs as ok_tabs
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+        import ok.ui.qt.kit.window as ok_window
+        from src.macos_support.permissions_ui import MacOSPermissionsDialog
+
+        app = QApplication.instance() or QApplication([])
+        orig_mode = ok_theme.theme.mode
+        orig_backdrop = ok_theme.theme.backdrop()
+        try:
+            win = ok_window.KitWindow()
+            win.resize(640, 420)
+            nav = ok_nav.NavigationView(win)
+            nav.add_section('run', 'Run')
+            nav.add_item('tasks', 'Tasks', 'tasks', section='run')
+            nav.set_current('tasks')
+            tabs = ok_tabs.TabStrip('pill', win)
+            tabs.add_tab('all', 'All', count=3)
+            tabs.add_tab('daily', 'Daily', count=1)
+            tabs.set_current('all')
+            sw = ok_switch.Switch(True, win)
+            layer = ok_window.ContentLayer(win)
+            layer.resize(300, 200)
+
+            with patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
+                'screen_recording': True, 'accessibility': False, 'notifications': 'denied', 'all_granted': False,
+            }):
+                dlg = MacOSPermissionsDialog(locale_name='en_US')
+                for mode in (ok_theme.Theme.LIGHT, ok_theme.Theme.DARK):
+                    for bd in (ok_theme.Backdrop.ACRYLIC, ok_theme.Backdrop.MICA, ok_theme.Backdrop.NONE):
+                        ok_theme.theme.set_theme(mode)
+                        ok_theme.theme.set_backdrop(bd)
+                        app.processEvents()
+                        for w in (win, nav, tabs, sw, layer, dlg):
+                            pix = w.grab()
+                            self.assertFalse(pix.isNull())
+                dlg.deleteLater()
+            win.deleteLater()
+        finally:
+            ok_theme.theme.set_theme(orig_mode)
+            ok_theme.theme.set_backdrop(orig_backdrop)
+
+    def test_macos_liquid_glass_appkit_bridge_guards_offscreen(self):
+        import types
+        from src.macos_support import liquid_glass
+
+        dummy_widget = Mock()
+        dummy_widget.winId.return_value = 12345
+        dummy_widget._macos_glass_view = None
+
+        # Guarded offscreen / pytest
+        with patch.dict(os.environ, {'QT_QPA_PLATFORM': 'offscreen', 'PYTEST_CURRENT_TEST': ''}):
+            self.assertFalse(liquid_glass.apply_macos_liquid_glass(dummy_widget))
+        with patch.dict(os.environ, {'QT_QPA_PLATFORM': 'cocoa', 'PYTEST_CURRENT_TEST': 'test_x'}):
+            self.assertFalse(liquid_glass.apply_macos_liquid_glass(dummy_widget))
+
+        # Mocked AppKit/objc path for NSGlassEffectView, NSVisualEffectView fallback, and none cleanup
+        class FakeGlassView:
+            def __init__(self, frame):
+                self.frame = frame
+                self.style = None
+                self.corner_radius = None
+                self.clips = None
+                self.tint = None
+                self.mask = None
+                self.removed = False
+
+            @classmethod
+            def alloc(cls):
+                return cls
+
+            @classmethod
+            def initWithFrame_(cls, frame):
+                return cls(frame)
+
+            def setAutoresizingMask_(self, mask):
+                self.mask = mask
+
+            def setFrame_(self, frame):
+                self.frame = frame
+
+            def setStyle_(self, style):
+                self.style = style
+
+            def setCornerRadius_(self, radius):
+                self.corner_radius = radius
+
+            def setClipsToBounds_(self, clips):
+                self.clips = clips
+
+            def setTintColor_(self, color):
+                self.tint = color
+
+            def removeFromSuperview(self):
+                self.removed = True
+
+        class FakeVisualEffectView:
+            def __init__(self, frame):
+                self.frame = frame
+                self.material = None
+                self.blending = None
+                self.state = None
+                self.mask = None
+                self.removed = False
+
+            @classmethod
+            def alloc(cls):
+                return cls
+
+            @classmethod
+            def initWithFrame_(cls, frame):
+                return cls(frame)
+
+            def setAutoresizingMask_(self, mask):
+                self.mask = mask
+
+            def setFrame_(self, frame):
+                self.frame = frame
+
+            def setMaterial_(self, material):
+                self.material = material
+
+            def setBlendingMode_(self, mode):
+                self.blending = mode
+
+            def setState_(self, state):
+                self.state = state
+
+            def removeFromSuperview(self):
+                self.removed = True
+
+        fake_superview = Mock()
+        fake_superview.bounds.return_value = (0, 0, 800, 600)
+        fake_layer = Mock()
+        fake_window = Mock()
+        fake_window.styleMask.return_value = 0x0F
+        fake_window.respondsToSelector_.return_value = True
+        fake_ns_view = Mock()
+        fake_ns_view.window.return_value = fake_window
+        fake_ns_view.superview.return_value = fake_superview
+        fake_ns_view.layer.return_value = fake_layer
+
+        fake_objc = types.SimpleNamespace(
+            objc_object=lambda c_void_p=None: fake_ns_view,
+            lookUpClass=lambda name: FakeGlassView if name == 'NSGlassEffectView' else None,
+        )
+        fake_appkit = types.SimpleNamespace(
+            NSAppearance=Mock(appearanceNamed_=Mock(return_value='dark-appearance')),
+            NSAppearanceNameDarkAqua='NSAppearanceNameDarkAqua',
+            NSAppearanceNameAqua='NSAppearanceNameAqua',
+            NSWindowStyleMaskFullSizeContentView=1 << 15,
+            NSWindowTitleHidden=1,
+            NSWindowToolbarStyleUnified=3,
+            NSColor=Mock(
+                clearColor=Mock(return_value='clear'),
+                windowBackgroundColor=Mock(return_value='winbg'),
+                colorWithSRGBRed_green_blue_alpha_=Mock(return_value='tint'),
+            ),
+            NSVisualEffectView=FakeVisualEffectView,
+            NSVisualEffectMaterialUnderWindowBackground=21,
+            NSVisualEffectMaterialSidebar=7,
+            NSVisualEffectBlendingModeBehindWindow=0,
+            NSVisualEffectStateFollowsWindowActiveState=0,
+            NSViewWidthSizable=2,
+            NSViewHeightSizable=16,
+            NSWindowBelow=-1,
+        )
+
+        with patch.dict(os.environ, {'QT_QPA_PLATFORM': 'cocoa', 'PYTEST_CURRENT_TEST': ''}), \
+                patch.dict(sys.modules, {'objc': fake_objc, 'AppKit': fake_appkit}), \
+                patch('src.macos_support.liquid_glass.shiboken6.isValid', return_value=True), \
+                patch('src.macos_support.liquid_glass.supports_ns_glass_effect', return_value=True), \
+                patch('src.macos_support.liquid_glass.is_reduced_transparency_enabled', return_value=False):
+            self.assertTrue(liquid_glass.apply_macos_liquid_glass(dummy_widget, backdrop='acrylic', dark=True))
+            glass_view = dummy_widget._macos_glass_view
+            self.assertIsInstance(glass_view, FakeGlassView)
+            self.assertEqual(glass_view.corner_radius, 16.0)
+            fake_window.setTitlebarAppearsTransparent_.assert_called_with(True)
+            fake_window.setOpaque_.assert_called_with(False)
+            fake_superview.addSubview_positioned_relativeTo_.assert_called_once()
+
+            # Switch to mica -> replaces NSGlassEffectView with NSVisualEffectView
+            self.assertTrue(liquid_glass.apply_macos_liquid_glass(dummy_widget, backdrop='mica', dark=False))
+            self.assertTrue(glass_view.removed)
+            effect_view = dummy_widget._macos_glass_view
+            self.assertIsInstance(effect_view, FakeVisualEffectView)
+            self.assertEqual(effect_view.material, 21)
+
+            # Switch to none -> removes backdrop view and restores opaque window
+            self.assertTrue(liquid_glass.apply_macos_liquid_glass(dummy_widget, backdrop='none', dark=False))
+            self.assertTrue(effect_view.removed)
+            self.assertIsNone(dummy_widget._macos_glass_view)
+            fake_window.setOpaque_.assert_called_with(True)
 
 
 if __name__ == '__main__':

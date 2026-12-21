@@ -1,5 +1,6 @@
-"""macOS Qt UI fixes: Fusion style, native fonts, FlowLayout anti-overlap, sidebar spacing, and Windows UI hiding."""
+"""macOS Qt UI fixes, Apple HIG styling, and native Tahoe Liquid Glass integration."""
 
+import importlib
 import os
 import sys
 
@@ -9,8 +10,8 @@ logger = Logger.get_logger(__name__)
 
 _INSTALLED = False
 
-MACOS_FONT_FAMILY = '"PingFang TC", "PingFang SC", "-apple-system", "SF Pro Text", "Helvetica Neue", sans-serif'
-MACOS_MONO_FONT_FAMILY = '"Menlo", "Monaco", monospace'
+MACOS_FONT_FAMILY = '".AppleSystemUIFont", "SF Pro Text", "PingFang TC", "PingFang SC", "Helvetica Neue", sans-serif'
+MACOS_MONO_FONT_FAMILY = '"SF Mono", "Menlo", "Monaco", monospace'
 
 WINDOWS_ONLY_BASIC_OPTION_KEYS = (
     'Auto Resize Game Window',
@@ -33,10 +34,31 @@ MACOS_INTERACTION_LABELS = {
     'Quartz': ('Quartz', 'macOS Native HID Input (Foreground)', None),
 }
 
+_MATERIAL_LABELS = {
+    'zh_TW': {
+        'acrylic': '液態玻璃',
+        'mica': '毛玻璃',
+        'none': '純色',
+        'desc': '液態玻璃使用系統原生 Tahoe 玻璃材質，毛玻璃套用柔和霧面模糊。',
+    },
+    'zh_CN': {
+        'acrylic': '液态玻璃',
+        'mica': '毛玻璃',
+        'none': '纯色',
+        'desc': '液态玻璃使用系统原生 Tahoe 玻璃材质，毛玻璃应用柔和雾面模糊。',
+    },
+    'en': {
+        'acrylic': 'Liquid Glass',
+        'mica': 'Frosted Glass',
+        'none': 'Solid',
+        'desc': 'Liquid Glass uses native macOS Tahoe glass; Frosted Glass uses subtle behind-window vibrancy.',
+    },
+}
+
 
 def _apply_macos_fonts():
-    import ok.ui.qt.kit.theme as ok_theme
-    import ok.ui.qt.kit.qss as ok_qss
+    ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+    ok_qss = importlib.import_module('ok.ui.qt.kit.qss')
 
     ok_theme.FONT_FAMILY = MACOS_FONT_FAMILY
     ok_theme.MONO_FONT_FAMILY = MACOS_MONO_FONT_FAMILY
@@ -50,7 +72,7 @@ def _patch_app_style_and_fonts():
 
     _apply_macos_fonts()
 
-    # In tests where a QApplication already exists, apply Fusion immediately.
+    # Keep Fusion as Qt's base style so QSS radii/padding work cleanly without QMacStyle clipping.
     existing_app = QApplication.instance()
     if existing_app is not None:
         existing_app.setStyle('Fusion')
@@ -66,6 +88,265 @@ def _patch_app_style_and_fonts():
         return app, locale
 
     ok_app.init_app_config = mac_init_app_config
+
+
+def _patch_theme_and_qss():
+    from PySide6.QtGui import QColor
+    ok_qss = importlib.import_module('ok.ui.qt.kit.qss')
+    ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+    from src.macos_support.liquid_glass import (
+        APPLE_DEFAULT_ACCENT,
+        MACOS_DARK_TOKENS,
+        MACOS_LIGHT_TOKENS,
+        build_macos_liquid_glass_qss,
+        get_macos_system_accent_color,
+        is_reduced_transparency_enabled,
+    )
+
+    Backdrop = ok_theme.Backdrop
+
+    ok_theme.DEFAULT_ACCENT = APPLE_DEFAULT_ACCENT
+    ok_theme.LIGHT_TOKENS = dict(MACOS_LIGHT_TOKENS)
+    ok_theme.DARK_TOKENS = dict(MACOS_DARK_TOKENS)
+    ok_theme.BACKDROP_TINT = {
+        (Backdrop.ACRYLIC, False): 0.14,
+        (Backdrop.ACRYLIC, True): 0.22,
+        (Backdrop.MICA, False): 0.30,
+        (Backdrop.MICA, True): 0.36,
+    }
+
+    def mac_backdrop_supported(backdrop) -> bool:
+        b = Backdrop(backdrop)
+        return b in (Backdrop.NONE, Backdrop.MICA, Backdrop.ACRYLIC)
+
+    def mac_supported_backdrops() -> list:
+        return [Backdrop.NONE, Backdrop.MICA, Backdrop.ACRYLIC]
+
+    def mac_background(self, name: str) -> QColor:
+        if self._backdrop == Backdrop.NONE:
+            return QColor(0, 0, 0, 0) if name == 'layer' else self.color(name)
+        if name == 'sidebar':
+            return QColor(0, 0, 0, 0)
+        if name == 'layer':
+            reduced = is_reduced_transparency_enabled()
+            if self.is_dark():
+                return QColor(28, 28, 32, 236 if reduced else 206)
+            return QColor(255, 255, 255, 236 if reduced else 212)
+        return self.frame_tint(self._backdrop)
+
+    ok_theme.backdrop_supported = mac_backdrop_supported
+    ok_theme.supported_backdrops = mac_supported_backdrops
+    ok_theme.ThemeManager.background = mac_background
+
+    orig_build_stylesheet = ok_qss.build_stylesheet
+
+    def mac_build_stylesheet(manager) -> str:
+        return orig_build_stylesheet(manager) + '\n' + build_macos_liquid_glass_qss(manager)
+
+    ok_qss.build_stylesheet = mac_build_stylesheet
+
+    if ok_theme.theme._accent.name().upper() == '#7C5CFF':
+        ok_theme.theme._accent = get_macos_system_accent_color(dark=ok_theme.theme.is_dark())
+
+
+def _patch_apple_kit_widgets():
+    from PySide6.QtCore import QPoint, QRect, QRectF, Qt
+    from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+    import ok.ui.qt.kit.motion as ok_motion
+    import ok.ui.qt.kit.navigation as ok_nav
+    import ok.ui.qt.kit.switch as ok_switch
+    import ok.ui.qt.kit.tabs as ok_tabs
+    ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+    import ok.ui.qt.kit.window as ok_window
+    from src.macos_support.liquid_glass import apply_macos_liquid_glass
+
+    KW = ok_window.KitWindow
+    TB = ok_window.TitleBar
+    CL = ok_window.ContentLayer
+    NV = ok_nav.NavigationView
+    TS = ok_tabs.TabStrip
+    SW = ok_switch.Switch
+
+    # Critical: never let Windows paint_mica() paint an opaque bitmap over native Liquid Glass.
+    KW._draws_mica = lambda self: False
+
+    def _sync_title_bar_margins(win) -> None:
+        bar = getattr(win, 'title_bar', None)
+        if bar is None or bar.layout() is None:
+            return
+        left = 14 if win.isFullScreen() else 78
+        bar.layout().setContentsMargins(left, 0, 14, 0)
+
+    def _sync_window_glass(win) -> None:
+        apply_macos_liquid_glass(
+            win,
+            backdrop=ok_theme.theme.backdrop().value,
+            dark=ok_theme.theme.is_dark(),
+            unified_titlebar=True,
+            corner_radius=16.0,
+        )
+        _sync_title_bar_margins(win)
+
+    orig_tb_init = TB.__init__
+
+    def mac_tb_init(self, window):
+        orig_tb_init(self, window)
+        self.setFixedHeight(44)
+        if self.layout() is not None:
+            self.layout().setContentsMargins(78, 0, 14, 0)
+
+    TB.__init__ = mac_tb_init
+
+    orig_kw_init = KW.__init__
+    orig_kw_winid = KW.winId
+    orig_kw_show = KW.showEvent
+    orig_kw_change = KW.changeEvent
+    orig_kw_theme_changed = KW._on_kit_theme_changed
+
+    def mac_kw_winid(self):
+        # Must be set before the very first winId() creates QNSWindow, otherwise
+        # Qt Cocoa permanently locks NSWindow.isOpaque() to True.
+        if not getattr(self, '_mac_translucent_prepared', False):
+            self._mac_translucent_prepared = True
+            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        return orig_kw_winid(self)
+
+    def mac_kw_init(self, parent=None):
+        orig_kw_init(self, parent=parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        _sync_title_bar_margins(self)
+
+    def mac_kw_show(self, event):
+        orig_kw_show(self, event)
+        _sync_window_glass(self)
+
+    def mac_kw_change(self, event):
+        orig_kw_change(self, event)
+        if event.type() == event.Type.WindowStateChange:
+            _sync_title_bar_margins(self)
+
+    def mac_kw_theme_changed(self):
+        orig_kw_theme_changed(self)
+        if self.isVisible():
+            _sync_window_glass(self)
+
+    KW.winId = mac_kw_winid
+    KW.__init__ = mac_kw_init
+    KW.showEvent = mac_kw_show
+    KW.changeEvent = mac_kw_change
+    KW._on_kit_theme_changed = mac_kw_theme_changed
+
+    CL.RADIUS = 16
+
+    def mac_cl_paint(self, _event) -> None:
+        fill = ok_theme.theme.background('layer')
+        if fill.alpha() == 0:
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        dark = ok_theme.theme.is_dark()
+        edge = QColor(255, 255, 255, 36 if dark else 175)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, self.RADIUS * 2, self.RADIUS * 2)
+        painter.setPen(QPen(edge, 1))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, self.RADIUS, self.RADIUS)
+
+    CL.paintEvent = mac_cl_paint
+
+    def mac_nv_paint(self, event) -> None:
+        NV.__bases__[0].paintEvent(self, event)
+        rect = self._indicator.rect()
+        if rect is None:
+            return
+        viewport = self._scroll.viewport()
+        top = viewport.mapTo(self, QPoint(0, 0)).y()
+        item = self._indicator.item()
+        if self._indicator.is_animating() or item.parentWidget() is self:
+            clip = QRectF(0, top, self.width(), self.height() - top)
+        else:
+            clip = QRectF(0, top, self.width(), viewport.height())
+        rect = rect.intersected(clip)
+        if rect.isEmpty():
+            return
+        accent = ok_theme.theme.color('accent')
+        dark = ok_theme.theme.is_dark()
+        fill = QColor(accent)
+        fill.setAlphaF(0.22 if dark else 0.14)
+        border = QColor(255, 255, 255, 42) if dark else QColor(accent.red(), accent.green(), accent.blue(), 68)
+        ok_motion.paint_rounded(self, rect, 10, fill, border)
+
+    NV.paintEvent = mac_nv_paint
+
+    def mac_ts_paint(self, event) -> None:
+        TS.__bases__[0].paintEvent(self, event)
+        rect = self._indicator.rect()
+        if rect is None:
+            return
+        if self._look == 'underline':
+            ok_motion.paint_rounded(self, rect, 1.5, QColor(ok_theme.theme.color('accent')))
+            return
+        dark = ok_theme.theme.is_dark()
+        if dark:
+            fill = QColor(255, 255, 255, 44)
+            border = QColor(255, 255, 255, 62)
+        else:
+            fill = QColor(255, 255, 255, 232)
+            border = QColor(0, 0, 0, 20)
+        ok_motion.paint_rounded(self, rect, 12, fill, border)
+
+    TS.paintEvent = mac_ts_paint
+
+    def mac_sw_paint(self, _event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        track = QRectF(0.5, 0.5, self.WIDTH - 1, self.HEIGHT - 1)
+        radius = track.height() / 2.0
+        enabled = self.isEnabled()
+        dark = ok_theme.theme.is_dark()
+        if self._animation.state() != self._animation.State.Running:
+            self._position = 1.0 if self.isChecked() else 0.0
+        p = self._position
+
+        if self.isChecked():
+            accent = ok_theme.theme.accent()
+            top_c = accent.lighter(112)
+            bot_c = accent.darker(106)
+            if not enabled:
+                top_c.setAlphaF(0.45)
+                bot_c.setAlphaF(0.45)
+            grad = QLinearGradient(track.left(), track.top(), track.left(), track.bottom())
+            grad.setColorAt(0.0, top_c)
+            grad.setColorAt(1.0, bot_c)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+        else:
+            off_color = QColor(120, 120, 128, 92 if dark else 56)
+            if not enabled:
+                off_color.setAlphaF(off_color.alphaF() * 0.6)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(off_color)
+        painter.drawRoundedRect(track, radius, radius)
+
+        knob = 18.0
+        pad = (self.HEIGHT - knob) / 2.0
+        x = pad + (self.WIDTH - 2.0 * pad - knob) * p
+        y = pad
+
+        # Subtle soft drop shadow beneath the pure white Apple knob.
+        shadow_alpha = 58 if enabled else 28
+        painter.setBrush(QColor(0, 0, 0, shadow_alpha))
+        painter.drawEllipse(QRectF(x, y + 1.0, knob, knob))
+
+        knob_color = QColor(255, 255, 255, 255 if enabled else 190)
+        painter.setBrush(knob_color)
+        painter.drawEllipse(QRectF(x, y, knob, knob))
+
+        if self.hasFocus() and self.focusPolicy() != Qt.FocusPolicy.NoFocus and self._keyboard_focus:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(ok_theme.theme.accent(), 1.5))
+            painter.drawRoundedRect(track.adjusted(-0.5, -0.5, 0.5, 0.5), radius, radius)
+
+    SW.paintEvent = mac_sw_paint
 
 
 def _patch_flow_layout_and_editors():
@@ -157,9 +438,11 @@ def _patch_flow_layout_and_editors():
 
 def _patch_navigation_and_main_window():
     import ok.ui.qt.kit.navigation as ok_nav
+    ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
     import ok.ui.qt.MainWindow as ok_mw
     from ok.ui.qt.kit import KitWindow
     from src.macos_support import ensure_cocoa_hotkey_monitor
+    from src.macos_support.liquid_glass import get_macos_system_accent_color
 
     try:
         import ok.ui.qt.tasks.schedule_index_sync as ok_sched_sync
@@ -214,8 +497,8 @@ def _patch_navigation_and_main_window():
 
         def _prompt_permissions():
             if shiboken6.isValid(self):
-                from src.macos_support.permissions_ui import maybe_prompt_first_launch_permissions
-                maybe_prompt_first_launch_permissions(self)
+                from src.macos_support.permissions_ui import check_permissions_on_launch
+                check_permissions_on_launch(self)
 
         QTimer.singleShot(400, _prompt_permissions)
 
@@ -223,7 +506,7 @@ def _patch_navigation_and_main_window():
         return KitWindow.nativeEvent(self, event_type, message)
 
     def mac_system_accent(self, color_type_name='Accent'):
-        return None
+        return get_macos_system_accent_color(dark=ok_theme.theme.is_dark())
 
     MW.__init__ = mac_mw_init
     MW.nativeEvent = mac_native_event
@@ -349,6 +632,44 @@ def _patch_connection_popover():
     ok_conn.ConnectionPopover.__init__ = mac_popover_init
 
 
+def _patch_settings_page_labels():
+    try:
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+        ok_settings = importlib.import_module('ok.ui.qt.settings.settings_page')
+        from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
+    except Exception as error:
+        logger.debug(f'Skipped settings_page Liquid Glass label patch: {error}')
+        return
+
+    ok_settings.supported_backdrops = ok_theme.supported_backdrops
+
+    SP = ok_settings.SettingsPage
+    orig_add_appearance = SP._add_appearance
+
+    def mac_add_appearance(self) -> None:
+        orig_add_appearance(self)
+        tabs = getattr(self, 'backdrop_tabs', None)
+        if tabs is None:
+            return
+        labels = _MATERIAL_LABELS[_locale_bucket(get_ui_locale_name())]
+        for key in ('acrylic', 'mica', 'none'):
+            if key in getattr(tabs, '_items', {}):
+                item = tabs.item(key)
+                if hasattr(item, 'text_label'):
+                    item.text_label.setText(labels[key])
+                item.setToolTip(labels[key])
+        row = tabs.parentWidget()
+        while row is not None and type(row).__name__ != 'SettingRow':
+            row = row.parentWidget()
+        if row is not None:
+            for lbl in row.findChildren(ok_settings.Label):
+                if lbl.property('role') == 'secondary':
+                    lbl.setText(labels['desc'])
+                    break
+
+    SP._add_appearance = mac_add_appearance
+
+
 def _patch_global_config_options():
     import ok.util.GlobalConfig as ok_gc
 
@@ -394,7 +715,7 @@ def _patch_global_config_options():
 
 
 def install_macos_qt_ui_patches():
-    """Install all macOS Qt style, font, layout, sidebar, popover, and config-hiding patches."""
+    """Install all macOS Qt style, Apple HIG, Liquid Glass, layout, popover, and config-hiding patches."""
     global _INSTALLED
     if sys.platform != 'darwin' or _INSTALLED:
         return
@@ -402,8 +723,11 @@ def install_macos_qt_ui_patches():
 
     _patch_global_config_options()
     _patch_app_style_and_fonts()
+    _patch_theme_and_qss()
+    _patch_apple_kit_widgets()
     _patch_flow_layout_and_editors()
     _patch_navigation_and_main_window()
     _patch_main_window_notifications()
     _patch_connection_popover()
-    logger.info('Installed macOS Qt UI patches (Fusion style, PingFang fonts, FlowLayout anti-overlap)')
+    _patch_settings_page_labels()
+    logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, FlowLayout anti-overlap)')

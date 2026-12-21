@@ -1,4 +1,4 @@
-"""macOS first-launch and on-demand permissions onboarding dialog."""
+"""macOS every-launch and on-demand permissions dialog with Liquid Glass styling."""
 
 import os
 import sys
@@ -6,6 +6,7 @@ import sys
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -14,10 +15,10 @@ from PySide6.QtWidgets import (
 import shiboken6
 
 from ok.util.logger import Logger
+from src.macos_support.liquid_glass import apply_macos_liquid_glass
 from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
 from src.macos_support.permissions import (
     get_macos_permissions_status,
-    has_completed_first_launch_permissions_check,
     mark_first_launch_permissions_checked,
     open_privacy_settings,
     request_all_macos_permissions,
@@ -28,7 +29,7 @@ logger = Logger.get_logger(__name__)
 _STRINGS = {
     'zh_TW': {
         'title': 'OK-WW macOS 權限設定',
-        'subtitle': '為了擷取遊戲畫面、模擬操作與發送外部通知，請授予以下 macOS 權限。',
+        'subtitle': '每次啟動 OK-WW 皆會檢查必要權限。為了擷取遊戲畫面、模擬操作與發送外部通知，請授予以下 macOS 權限。',
         'screen_recording': '螢幕與系統音訊錄製',
         'screen_recording_desc': '用於擷取鳴潮視窗畫面進行辨識。',
         'accessibility': '輔助使用',
@@ -48,7 +49,7 @@ _STRINGS = {
     },
     'zh_CN': {
         'title': 'OK-WW macOS 权限设置',
-        'subtitle': '为了截取游戏画面、模拟操作与发送外部通知，请授予以下 macOS 权限。',
+        'subtitle': '每次启动 OK-WW 都会检查必要权限。为了截取游戏画面、模拟操作与发送外部通知，请授予以下 macOS 权限。',
         'screen_recording': '屏幕与系统音频录制',
         'screen_recording_desc': '用于截取鸣潮窗口画面进行识别。',
         'accessibility': '辅助功能',
@@ -68,7 +69,7 @@ _STRINGS = {
     },
     'en': {
         'title': 'OK-WW macOS Permissions',
-        'subtitle': 'Grant the following macOS permissions so OK-WW can capture the game, send inputs, and show Notification Center alerts.',
+        'subtitle': 'OK-WW checks required permissions on every launch. Grant the following macOS permissions so OK-WW can capture the game, send inputs, and show Notification Center alerts.',
         'screen_recording': 'Screen & System Audio Recording',
         'screen_recording_desc': 'Required to capture the Wuthering Waves window.',
         'accessibility': 'Accessibility',
@@ -95,30 +96,46 @@ def _perm_strings(locale_name: str | None = None) -> dict[str, str]:
 
 
 class MacOSPermissionsDialog(QDialog):
-    """Non-blocking dialog showing live macOS TCC permissions with quick-action buttons."""
+    """Non-blocking Liquid Glass dialog showing live macOS TCC permissions with quick actions."""
 
     _refresh_requested = Signal()
 
     def __init__(self, parent=None, *, locale_name: str | None = None):
         super().__init__(parent)
+        self.setObjectName('macosPermissionsDialog')
         self._strings = _perm_strings(locale_name)
         self._status_labels: dict[str, QLabel] = {}
+        self._badge_states: dict[str, tuple[str, str]] = {}
         self.setWindowTitle(self._strings['title'])
-        self.setMinimumWidth(520)
+        self.setMinimumWidth(560)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._refresh_requested.connect(self.refresh_status)
         self._build_ui()
+
+        from ok.ui.qt.kit.theme import theme as kit_theme
+        self._kit_theme = kit_theme
+        kit_theme.install(self)
+        kit_theme.changed.connect(self._on_theme_changed)
+
         self.refresh_status()
 
     def _build_ui(self) -> None:
         s = self._strings
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 18, 20, 18)
+        layout.setContentsMargins(24, 22, 24, 22)
         layout.setSpacing(12)
 
+        title = QLabel(s['title'])
+        title.setObjectName('permTitle')
+        layout.addWidget(title)
+
         subtitle = QLabel(s['subtitle'])
+        subtitle.setObjectName('permDesc')
         subtitle.setWordWrap(True)
         layout.addWidget(subtitle)
+
+        layout.addSpacing(2)
 
         rows = (
             ('screen_recording', 'ScreenCapture', s['screen_recording'], s['screen_recording_desc']),
@@ -126,43 +143,52 @@ class MacOSPermissionsDialog(QDialog):
             ('notifications', 'Notifications', s['notifications'], s['notifications_desc']),
         )
         for key, pane, label_text, desc_text in rows:
-            row_layout = QHBoxLayout()
-            row_layout.setSpacing(10)
+            card = QFrame(self)
+            card.setObjectName('permCard')
+            row_layout = QHBoxLayout(card)
+            row_layout.setContentsMargins(16, 12, 14, 12)
+            row_layout.setSpacing(12)
 
             info_col = QVBoxLayout()
-            info_col.setSpacing(2)
+            info_col.setSpacing(3)
             name_label = QLabel(f'<b>{label_text}</b>')
             desc_label = QLabel(desc_text)
+            desc_label.setObjectName('permDesc')
             desc_label.setWordWrap(True)
-            desc_label.setStyleSheet('color: #6b7280; font-size: 12px;')
             info_col.addWidget(name_label)
             info_col.addWidget(desc_label)
             row_layout.addLayout(info_col, 1)
 
             status_label = QLabel()
-            status_label.setMinimumWidth(96)
-            status_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            status_label.setMinimumWidth(84)
             self._status_labels[key] = status_label
-            row_layout.addWidget(status_label)
+            row_layout.addWidget(status_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
             open_btn = QPushButton(s['open_settings'])
+            open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
             open_btn.clicked.connect(lambda _checked=False, p=pane: open_privacy_settings(p, force=True))
-            row_layout.addWidget(open_btn)
+            row_layout.addWidget(open_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
-            layout.addLayout(row_layout)
+            layout.addWidget(card)
 
         note = QLabel(s['restart_note'])
+        note.setObjectName('permDesc')
         note.setWordWrap(True)
-        note.setStyleSheet('color: #6b7280; font-size: 12px; padding-top: 4px;')
+        note.setContentsMargins(2, 4, 2, 2)
         layout.addWidget(note)
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
         self.request_all_btn = QPushButton(s['request_all'])
+        self.request_all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.request_all_btn.clicked.connect(self.request_all)
         self.recheck_btn = QPushButton(s['recheck'])
+        self.recheck_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.recheck_btn.clicked.connect(self.refresh_status)
         self.done_btn = QPushButton(s['done'])
+        self.done_btn.setObjectName('permPrimaryBtn')
+        self.done_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.done_btn.setDefault(True)
         self.done_btn.clicked.connect(self.accept)
 
@@ -172,40 +198,80 @@ class MacOSPermissionsDialog(QDialog):
         btn_row.addWidget(self.done_btn)
         layout.addLayout(btn_row)
 
+    def _apply_glass(self) -> None:
+        if not shiboken6.isValid(self):
+            return
+        apply_macos_liquid_glass(
+            self,
+            backdrop=self._kit_theme.backdrop().value,
+            dark=self._kit_theme.is_dark(),
+            unified_titlebar=False,
+            corner_radius=16.0,
+        )
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._apply_glass()
+
+    def _on_theme_changed(self) -> None:
+        if not shiboken6.isValid(self):
+            return
+        for key, (text, state) in list(self._badge_states.items()):
+            label = self._status_labels.get(key)
+            if label is not None and shiboken6.isValid(label):
+                self._apply_badge(label, text, state)
+        if self.isVisible():
+            self._apply_glass()
+
     def _apply_badge(self, label: QLabel, text: str, state: str) -> None:
-        colors = {
-            'ok': '#15803d',
-            'warn': '#b45309',
-            'err': '#b91c1c',
-            'muted': '#6b7280',
-        }
-        color = colors.get(state, '#6b7280')
+        dark = bool(self._kit_theme.is_dark()) if hasattr(self, '_kit_theme') else False
+        if dark:
+            styles = {
+                'ok': ('#30D158', 'rgba(48, 209, 88, 46)'),
+                'warn': ('#FF9F0A', 'rgba(255, 159, 10, 46)'),
+                'err': ('#FF453A', 'rgba(255, 69, 58, 46)'),
+                'muted': ('#AEAEB2', 'rgba(174, 174, 178, 38)'),
+            }
+        else:
+            styles = {
+                'ok': ('#166534', 'rgba(27, 135, 63, 30)'),
+                'warn': ('#92400E', 'rgba(184, 107, 0, 30)'),
+                'err': ('#B91C1C', 'rgba(215, 0, 21, 28)'),
+                'muted': ('#636366', 'rgba(142, 142, 147, 32)'),
+            }
+        fg, bg = styles.get(state, styles['muted'])
         label.setText(text)
-        label.setStyleSheet(f'color: {color}; font-weight: 600;')
+        label.setStyleSheet(
+            f'color: {fg}; background: {bg}; border-radius: 10px; '
+            'padding: 3px 10px; font-size: 12px; font-weight: 600;'
+        )
 
     def refresh_status(self) -> dict:
         s = self._strings
         status = get_macos_permissions_status()
 
         if status['screen_recording']:
-            self._apply_badge(self._status_labels['screen_recording'], s['status_granted'], 'ok')
+            self._badge_states['screen_recording'] = (s['status_granted'], 'ok')
         else:
-            self._apply_badge(self._status_labels['screen_recording'], s['status_missing'], 'err')
+            self._badge_states['screen_recording'] = (s['status_missing'], 'err')
+        self._apply_badge(self._status_labels['screen_recording'], *self._badge_states['screen_recording'])
 
         if status['accessibility']:
-            self._apply_badge(self._status_labels['accessibility'], s['status_granted'], 'ok')
+            self._badge_states['accessibility'] = (s['status_granted'], 'ok')
         else:
-            self._apply_badge(self._status_labels['accessibility'], s['status_missing'], 'err')
+            self._badge_states['accessibility'] = (s['status_missing'], 'err')
+        self._apply_badge(self._status_labels['accessibility'], *self._badge_states['accessibility'])
 
         notif_state = status['notifications']
         if notif_state == 'authorized':
-            self._apply_badge(self._status_labels['notifications'], s['status_granted'], 'ok')
+            self._badge_states['notifications'] = (s['status_granted'], 'ok')
         elif notif_state == 'denied':
-            self._apply_badge(self._status_labels['notifications'], s['status_denied'], 'err')
+            self._badge_states['notifications'] = (s['status_denied'], 'err')
         elif notif_state == 'not_determined':
-            self._apply_badge(self._status_labels['notifications'], s['status_not_determined'], 'warn')
+            self._badge_states['notifications'] = (s['status_not_determined'], 'warn')
         else:
-            self._apply_badge(self._status_labels['notifications'], s['status_unavailable'], 'muted')
+            self._badge_states['notifications'] = (s['status_unavailable'], 'muted')
+        self._apply_badge(self._status_labels['notifications'], *self._badge_states['notifications'])
         return status
 
     def request_all(self) -> dict:
@@ -251,8 +317,8 @@ def show_macos_permissions_dialog(
     return dialog
 
 
-def maybe_prompt_first_launch_permissions(main_window, config_dir: str = 'configs') -> bool:
-    """On first launch, request all missing macOS permissions and show the status dialog."""
+def check_permissions_on_launch(main_window, config_dir: str = 'configs') -> bool:
+    """Check macOS permissions on every launch and show the dialog if any are missing."""
     if sys.platform != 'darwin':
         return False
     if (
@@ -261,16 +327,21 @@ def maybe_prompt_first_launch_permissions(main_window, config_dir: str = 'config
         or os.environ.get('OK_DISABLE_PERMISSION_PROMPT') == '1'
     ):
         return False
-    if has_completed_first_launch_permissions_check(config_dir):
-        return False
 
     status = get_macos_permissions_status()
     if status.get('all_granted'):
-        mark_first_launch_permissions_checked(config_dir)
         return False
 
-    mark_first_launch_permissions_checked(config_dir)
-    logger.info('First launch detected with missing macOS permissions; opening permissions dialog')
+    missing = []
+    if not status.get('screen_recording'):
+        missing.append('screen_recording')
+    if not status.get('accessibility'):
+        missing.append('accessibility')
+    notif_state = status.get('notifications')
+    if notif_state not in ('authorized', 'unavailable'):
+        missing.append(f'notifications({notif_state})')
+    missing_text = ', '.join(missing) if missing else 'unknown'
+    logger.info(f'Missing macOS permissions on launch ({missing_text}); opening permissions dialog')
     show_macos_permissions_dialog(
         main_window,
         auto_request=True,
@@ -278,3 +349,8 @@ def maybe_prompt_first_launch_permissions(main_window, config_dir: str = 'config
         config_dir=config_dir,
     )
     return True
+
+
+def maybe_prompt_first_launch_permissions(main_window, config_dir: str = 'configs') -> bool:
+    """Compatibility alias: delegates to ``check_permissions_on_launch`` so every launch checks permissions."""
+    return check_permissions_on_launch(main_window, config_dir=config_dir)
