@@ -15,6 +15,7 @@ _SHARED_MENU_BAR: QMenuBar | None = None
 _STRINGS = {
     'zh_TW': {
         'about': '關於 OK-WW',
+        'check_updates': '檢查更新…',
         'settings': '設定…',
         'check_permissions': '檢查權限…',
         'quit': '退出 OK-WW',
@@ -47,6 +48,7 @@ _STRINGS = {
     },
     'zh_CN': {
         'about': '关于 OK-WW',
+        'check_updates': '检查更新…',
         'settings': '设置…',
         'check_permissions': '检查权限…',
         'quit': '退出 OK-WW',
@@ -79,6 +81,7 @@ _STRINGS = {
     },
     'en': {
         'about': 'About OK-WW',
+        'check_updates': 'Check for Updates…',
         'settings': 'Settings…',
         'check_permissions': 'Check Permissions…',
         'quit': 'Quit OK-WW',
@@ -169,6 +172,11 @@ class MacOSMenuBarController(QObject):
         about_act.setMenuRole(QAction.MenuRole.AboutRole)
         about_act.triggered.connect(self._show_about)
         self._app_menu.addAction(about_act)
+
+        update_act = QAction(s['check_updates'], self._app_menu)
+        update_act.setMenuRole(QAction.MenuRole.ApplicationSpecificRole)
+        update_act.triggered.connect(self._check_updates)
+        self._app_menu.addAction(update_act)
 
         settings_act = QAction(s['settings'], self._app_menu)
         settings_act.setMenuRole(QAction.MenuRole.PreferencesRole)
@@ -417,6 +425,12 @@ class MacOSMenuBarController(QObject):
             return
         from src.macos_support.permissions_ui import show_macos_permissions_dialog
         show_macos_permissions_dialog(self.main_window, auto_request=False, mark_completed=False)
+
+    def _check_updates(self) -> None:
+        if not shiboken6.isValid(self.main_window):
+            return
+        from src.macos_support.updater import check_for_updates_manual
+        check_for_updates_manual(self.main_window)
 
     def _quit_app(self) -> None:
         quit_fn = getattr(self.main_window, 'tray_quit', None)

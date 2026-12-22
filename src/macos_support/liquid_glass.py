@@ -540,49 +540,89 @@ QScrollBar::handle:hover {{
     background: {scroll_hover};
 }}
 
-/* MacOSPermissionsDialog Liquid Glass Styling */
-QDialog#macosPermissionsDialog {{
+/* Compact circular '?' help button */
+QPushButton#macHelpButton {{
+    background: {chip_bg};
+    color: {text_secondary};
+    border: 1px solid {pill_border};
+    border-radius: 9px;
+    min-width: 16px;
+    max-width: 16px;
+    min-height: 16px;
+    max-height: 16px;
+    padding: 0;
+    font-size: 11px;
+    font-weight: 700;
+}}
+QPushButton#macHelpButton:hover {{
+    background: {pill_hover};
+    color: {text_primary};
+    border-color: {tonal_border};
+}}
+QPushButton#macHelpButton:pressed {{
+    background: {ctrl_pressed};
+}}
+
+/* MacOSPermissionsDialog & MacOSUpdateDialog Liquid Glass Styling */
+QDialog#macosPermissionsDialog, QDialog#macosUpdateDialog {{
     background: {root_bg};
 }}
 QFrame#permCard {{
     background: {card_bg};
     border: 1px solid {card_border};
-    border-radius: 14px;
+    border-radius: 12px;
 }}
 QLabel#permTitle {{
     color: {text_primary};
-    font-size: 16px;
+    font-size: 15px;
     font-weight: 700;
 }}
 QLabel#permDesc {{
     color: {text_secondary};
     font-size: 12px;
 }}
-QDialog#macosPermissionsDialog QPushButton {{
+QPlainTextEdit#updateNotes {{
+    background: {card_bg};
+    color: {text_primary};
+    border: 1px solid {card_border};
+    border-radius: 12px;
+    padding: 8px;
+    font-size: 12px;
+}}
+QProgressBar#updateProgressBar {{
+    background: {chip_bg};
+    border: 0;
+    border-radius: 3px;
+}}
+QProgressBar#updateProgressBar::chunk {{
+    background: {accent.name()};
+    border-radius: 3px;
+}}
+QDialog#macosPermissionsDialog QPushButton, QDialog#macosUpdateDialog QPushButton {{
     background: {ctrl_bg};
     color: {text_primary};
     border: 1px solid {ctrl_border};
-    border-radius: 13px;
-    padding: 5px 14px;
+    border-radius: 12px;
+    padding: 4px 12px;
     font-weight: 500;
-    min-height: 26px;
+    min-height: 24px;
 }}
-QDialog#macosPermissionsDialog QPushButton:hover {{
+QDialog#macosPermissionsDialog QPushButton:hover, QDialog#macosUpdateDialog QPushButton:hover {{
     background: {ctrl_hover};
 }}
-QDialog#macosPermissionsDialog QPushButton:pressed {{
+QDialog#macosPermissionsDialog QPushButton:pressed, QDialog#macosUpdateDialog QPushButton:pressed {{
     background: {ctrl_pressed};
 }}
-QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn {{
+QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn, QDialog#macosUpdateDialog QPushButton#permPrimaryBtn {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {accent_top}, stop:1 {accent_bot});
     color: #FFFFFF;
     border: 1px solid {_rgba_css(255, 255, 255, 0.28)};
     font-weight: 600;
 }}
-QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn:hover {{
+QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn:hover, QDialog#macosUpdateDialog QPushButton#permPrimaryBtn:hover {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {accent_hover_top}, stop:1 {accent_hover_bot});
 }}
-QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn:pressed {{
+QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn:pressed, QDialog#macosUpdateDialog QPushButton#permPrimaryBtn:pressed {{
     background: {accent_pressed};
 }}
 """

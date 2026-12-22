@@ -13,13 +13,76 @@ _INSTALLED = False
 MACOS_FONT_FAMILY = '".AppleSystemUIFont", "PingFang TC", "PingFang SC", "Helvetica Neue", sans-serif'
 MACOS_MONO_FONT_FAMILY = '"SF Mono", "Menlo", "Monaco", monospace'
 
-MACOS_MIN_WINDOW_WIDTH = 1120
-MACOS_MIN_WINDOW_HEIGHT = 720
+MACOS_MIN_WINDOW_WIDTH = 760
+MACOS_MIN_WINDOW_HEIGHT = 520
 
 MACOS_TITLEBAR_HEIGHT = 52
 MACOS_TITLEBAR_LEFT_WINDOWED = 94
 MACOS_TITLEBAR_LEFT_FULLSCREEN = 16
 MACOS_TITLEBAR_RIGHT = 16
+
+
+def _show_help_popover(anchor, text: str) -> None:
+    """Show or toggle a compact floating Liquid Glass help popover anchored to ``anchor``."""
+    from PySide6.QtWidgets import QVBoxLayout
+    import shiboken6
+    from ok.ui.qt.kit.labels import Label
+    from ok.ui.qt.kit.popover import Popover
+
+    clean = str(text or '').strip()
+    if not clean or anchor is None or not shiboken6.isValid(anchor):
+        return
+    win = anchor.window()
+    if win is None or not shiboken6.isValid(win):
+        return
+
+    pop = getattr(win, '_macos_help_popover', None)
+    if pop is not None and shiboken6.isValid(pop):
+        if pop.isVisible() and getattr(pop, '_anchor', None) is anchor:
+            pop.close_popover()
+            return
+        pop.close_popover()
+        pop.deleteLater()
+
+    pop = Popover(win)
+    pop.setObjectName('macHelpPopover')
+    pop.setFixedWidth(280)
+    lay = QVBoxLayout(pop)
+    lay.setContentsMargins(12, 10, 12, 10)
+    lay.setSpacing(0)
+    lbl = Label(clean, 'secondary', pop, word_wrap=True)
+    lay.addWidget(lbl)
+    win._macos_help_popover = pop
+    pop.popup(anchor, above=False, gap=6)
+
+
+def _create_help_button(parent, text_getter):
+    """Create a compact circular ``?`` button showing explanation text on hover and click."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+
+    btn = QPushButton('?', parent)
+    btn.setObjectName('macHelpButton')
+    btn.setFixedSize(18, 18)
+    btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def _resolve() -> str:
+        raw = text_getter() if callable(text_getter) else text_getter
+        return str(raw or '').strip()
+
+    initial = _resolve()
+    btn.setToolTip(initial)
+    btn.setVisible(bool(initial))
+
+    def _on_click():
+        text = _resolve()
+        if text:
+            btn.setToolTip(text)
+            _show_help_popover(btn, text)
+
+    btn.clicked.connect(_on_click)
+    return btn
 
 
 def _should_animate(widget) -> bool:
@@ -476,7 +539,7 @@ def _patch_flow_layout_and_editors():
         self.options = list(options)
         holder = QWidget()
         holder.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
-        flow = FL(holder, spacing=18, preferred_width=380, v_spacing=10)
+        flow = FL(holder, spacing=16, preferred_width=280, v_spacing=10)
         flow.setContentsMargins(2, 4, 8, 4)
         self.check_boxes = []
         for option in self.options:
@@ -485,7 +548,7 @@ def _patch_flow_layout_and_editors():
             box.toggled.connect(self._on_toggled)
             self.check_boxes.append(box)
             flow.addWidget(box)
-        ok_editors.ConfigEditor.__init__(self, config_desc, config, key, holder, control_width=380)
+        ok_editors.ConfigEditor.__init__(self, config_desc, config, key, holder, control_width=280)
         self.update_value()
 
     MSE.__init__ = mac_mse_init
@@ -712,7 +775,13 @@ def _patch_navigation_and_main_window():
                 from src.macos_support.permissions_ui import check_permissions_on_launch
                 check_permissions_on_launch(self)
 
+        def _check_updates():
+            if shiboken6.isValid(self):
+                from src.macos_support.updater import check_for_updates_on_launch
+                check_for_updates_on_launch(self)
+
         QTimer.singleShot(400, _prompt_permissions)
+        QTimer.singleShot(1500, _check_updates)
 
     def mac_mw_apply_nav_state(self):
         ok_cfg = getattr(self, 'ok_config', None)
@@ -799,9 +868,12 @@ def _patch_navigation_and_main_window():
 
     def mac_tp_init(self, *args, **kwargs):
         orig_tp_init(self, *args, **kwargs)
+        list_holder = getattr(self, 'list_holder', None)
+        if list_holder is not None:
+            list_holder.setFixedWidth(290)
         detail = getattr(self, 'detail', None)
         if detail is not None:
-            detail.setMinimumWidth(460)
+            detail.setMinimumWidth(360)
         # Requirement 4: hide Tasks title ("任務") and horizontal filter bar; shown in system menu bar.
         if getattr(self, 'title_label', None) is not None:
             self.title_label.hide()
@@ -812,12 +884,15 @@ def _patch_navigation_and_main_window():
             )
         lay = self.layout()
         if lay is not None:
-            lay.setContentsMargins(18, 10, 18, 16)
+            lay.setContentsMargins(14, 8, 14, 12)
             lay.setSpacing(0)
             top_item = lay.itemAt(0)
             if top_item is not None and top_item.layout() is not None:
                 top_item.layout().setSpacing(0)
                 top_item.layout().setContentsMargins(0, 0, 0, 0)
+            body_item = lay.itemAt(1)
+            if body_item is not None and body_item.layout() is not None:
+                body_item.layout().setSpacing(12)
 
     def mac_tp_refresh(self):
         orig_tp_refresh(self)
@@ -1027,7 +1102,10 @@ def _patch_settings_page_labels():
             for lbl in row.findChildren(ok_settings.Label):
                 if lbl.property('role') == 'secondary':
                     lbl.setText(labels['desc'])
+                    lbl.hide()
                     break
+            if hasattr(row, '_sync_help_button'):
+                row._sync_help_button()
 
     SP._add_appearance = mac_add_appearance
 
@@ -1100,14 +1178,15 @@ def _patch_minimal_page_headers():
                     holder.hide()
             col = getattr(self, 'column', None)
             if col is not None:
-                col.setContentsMargins(0, 14, 16, 40)
+                col.setContentsMargins(0, 10, 12, 24)
+                col.setSpacing(20)
             lay = self.layout()
             if lay is not None:
                 first_item = lay.itemAt(0)
                 first_widget = first_item.widget() if first_item is not None else None
                 if first_widget is not None and first_widget is not getattr(self, 'scroll', None):
                     first_widget.hide()
-                lay.setContentsMargins(24, 14, 20, 0)
+                lay.setContentsMargins(16, 10, 12, 0)
                 lay.setSpacing(0)
 
         SP.__init__ = mac_sp_init
@@ -1323,6 +1402,180 @@ def _patch_apple_motion():
         logger.debug(f'Skipped kit.dialogs motion patch: {error}')
 
 
+def _patch_compact_help_ui():
+    """Replace inline explanation text with compact circular '?' help buttons and tighter density."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QHBoxLayout, QSizePolicy
+
+    try:
+        ok_cards = importlib.import_module('ok.ui.qt.kit.cards')
+        ok_cards.CONTROL_COLUMN = 190
+        ok_cards.SUB_ROW_INDENT = 16
+        SR = ok_cards.SettingRow
+        orig_sr_init = SR.__init__
+        orig_sr_set_indent = SR.set_indent
+
+        def _sr_sync_help(self) -> None:
+            btn = getattr(self, 'help_button', None)
+            desc_lbl = getattr(self, 'description_label', None)
+            if desc_lbl is not None:
+                desc_lbl.hide()
+            if btn is None:
+                return
+            text = desc_lbl.text().strip() if desc_lbl is not None else ''
+            btn.setToolTip(text)
+            btn.setVisible(bool(text))
+
+        def mac_sr_init(self, title: str, description: str = None, control=None,
+                        control_width: int = 190, indent: bool = False, parent=None):
+            orig_sr_init(
+                self, title, description=description, control=control,
+                control_width=control_width, indent=indent, parent=parent,
+            )
+            self.description_label.hide()
+            self.help_button = _create_help_button(self, lambda: self.description_label.text())
+            self._row_layout.setSpacing(12)
+            text_item = self._row_layout.itemAt(0)
+            text_lay = text_item.layout() if text_item is not None else None
+            if text_lay is not None:
+                self.title_label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+                text_lay.removeWidget(self.title_label)
+                title_row = QHBoxLayout()
+                title_row.setContentsMargins(0, 0, 0, 0)
+                title_row.setSpacing(6)
+                title_row.addWidget(self.title_label, 0, Qt.AlignmentFlag.AlignVCenter)
+                title_row.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
+                title_row.addStretch(1)
+                text_lay.insertLayout(0, title_row)
+            self._sync_help_button()
+
+        def mac_sr_set_indent(self, indent: bool) -> None:
+            orig_sr_set_indent(self, indent)
+            self._row_layout.setContentsMargins(14 + (16 if indent else 0), 9, 14, 9)
+
+        SR._sync_help_button = _sr_sync_help
+        SR.__init__ = mac_sr_init
+        SR.set_indent = mac_sr_set_indent
+    except Exception as error:
+        logger.debug(f'Skipped SettingRow compact help patch: {error}')
+
+    try:
+        ok_tasks_page = importlib.import_module('ok.ui.qt.tasks.tasks_page')
+        ok_tasks_page.ROW_HEIGHT = 44
+        ok_tasks_page.LIST_WIDTH = 290
+
+        TR = ok_tasks_page.TaskRow
+        orig_tr_init = TR.__init__
+        orig_tr_elide = TR._elide_description
+
+        def mac_tr_init(self, task, is_trigger: bool, parent=None):
+            orig_tr_init(self, task, is_trigger, parent=parent)
+            self.setFixedHeight(44)
+            self.tile.setFixedSize(30, 30)
+            self.description_label.hide()
+            self.help_button = _create_help_button(self, lambda: self._description)
+            lay = self.layout()
+            if lay is not None:
+                lay.setContentsMargins(8, 0, 8, 0)
+                lay.setSpacing(8)
+                idx = lay.indexOf(self.status_pill)
+                if idx >= 0:
+                    lay.insertWidget(idx, self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
+                else:
+                    lay.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
+
+        def mac_tr_elide(self):
+            orig_tr_elide(self)
+            self.description_label.hide()
+            btn = getattr(self, 'help_button', None)
+            if btn is not None:
+                btn.setToolTip(self._description)
+                btn.setVisible(bool(self._description))
+
+        TR.__init__ = mac_tr_init
+        TR._elide_description = mac_tr_elide
+
+        TD = ok_tasks_page.TaskDetail
+        orig_td_init = TD.__init__
+        orig_td_set_has = TD._set_has_task
+        orig_td_show = TD.show_task
+
+        def mac_td_init(self, parent=None):
+            orig_td_init(self, parent=parent)
+            self.description_label.hide()
+            self.help_button = _create_help_button(self, lambda: self.description_label.text())
+            card_lay = self.card.layout()
+            if card_lay is not None:
+                card_lay.setContentsMargins(16, 14, 16, 14)
+                card_lay.setSpacing(10)
+                header_item = card_lay.itemAt(0)
+                header_lay = header_item.layout() if header_item is not None else None
+                text_item = header_lay.itemAt(0) if header_lay is not None else None
+                text_lay = text_item.layout() if text_item is not None else None
+                if text_lay is not None:
+                    text_lay.removeWidget(self.title_label)
+                    title_row = QHBoxLayout()
+                    title_row.setContentsMargins(0, 0, 0, 0)
+                    title_row.setSpacing(6)
+                    title_row.addWidget(self.title_label, 0, Qt.AlignmentFlag.AlignVCenter)
+                    title_row.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
+                    title_row.addStretch(1)
+                    text_lay.insertLayout(0, title_row)
+            self.help_button.hide()
+
+        def mac_td_set_has(self, has_task: bool):
+            orig_td_set_has(self, has_task)
+            self.description_label.hide()
+            if not has_task and hasattr(self, 'help_button'):
+                self.help_button.hide()
+
+        def mac_td_show(self, task, is_trigger: bool):
+            orig_td_show(self, task, is_trigger)
+            self.description_label.hide()
+            btn = getattr(self, 'help_button', None)
+            if btn is not None:
+                desc = self.description_label.text().strip()
+                btn.setToolTip(desc)
+                btn.setVisible(bool(task is not None and desc))
+
+        TD.__init__ = mac_td_init
+        TD._set_has_task = mac_td_set_has
+        TD.show_task = mac_td_show
+    except Exception as error:
+        logger.debug(f'Skipped TaskRow/TaskDetail compact help patch: {error}')
+
+    try:
+        ok_cs = importlib.import_module('ok.ui.qt.settings.config_section')
+        CS = ok_cs.ConfigSection
+        orig_cs_init = CS.__init__
+
+        def mac_cs_init(self, config, option, title_role: str = 'subtitle', parent=None,
+                        group=None, keys=None, show_description=True):
+            orig_cs_init(
+                self, config, option, title_role=title_role, parent=parent,
+                group=group, keys=keys, show_description=show_description,
+            )
+            self.description_label.hide()
+            desc = self.description_label.text().strip() if show_description else ''
+            self.help_button = _create_help_button(self, lambda d=desc: d)
+            lay = self.layout()
+            header_item = lay.itemAt(0) if lay is not None else None
+            header_lay = header_item.layout() if header_item is not None else None
+            if header_lay is not None:
+                header_lay.removeWidget(self.title_label)
+                title_row = QHBoxLayout()
+                title_row.setContentsMargins(0, 0, 0, 0)
+                title_row.setSpacing(6)
+                title_row.addWidget(self.title_label, 0, Qt.AlignmentFlag.AlignVCenter)
+                title_row.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
+                title_row.addStretch(1)
+                header_lay.insertLayout(0, title_row, 1)
+
+        CS.__init__ = mac_cs_init
+    except Exception as error:
+        logger.debug(f'Skipped ConfigSection compact help patch: {error}')
+
+
 def install_macos_qt_ui_patches():
     """Install all macOS Qt style, Apple HIG, Liquid Glass, layout, popover, and config-hiding patches."""
     global _INSTALLED
@@ -1335,6 +1588,7 @@ def install_macos_qt_ui_patches():
     _patch_theme_and_qss()
     _patch_apple_kit_widgets()
     _patch_flow_layout_and_editors()
+    _patch_compact_help_ui()
     _patch_navigation_and_main_window()
     _patch_apple_motion()
     _patch_main_window_notifications()

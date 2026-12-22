@@ -107,7 +107,7 @@ class MacOSPermissionsDialog(QDialog):
         self._status_labels: dict[str, QLabel] = {}
         self._badge_states: dict[str, tuple[str, str]] = {}
         self.setWindowTitle(self._strings['title'])
-        self.setMinimumWidth(560)
+        self.setMinimumWidth(420)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._refresh_requested.connect(self.refresh_status)
@@ -121,47 +121,49 @@ class MacOSPermissionsDialog(QDialog):
         self.refresh_status()
 
     def _build_ui(self) -> None:
+        from src.macos_support.qt_ui import _create_help_button
+
         s = self._strings
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 22)
-        layout.setSpacing(12)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(10)
 
+        header = QHBoxLayout()
+        header.setSpacing(6)
         title = QLabel(s['title'])
         title.setObjectName('permTitle')
-        layout.addWidget(title)
-
-        subtitle = QLabel(s['subtitle'])
-        subtitle.setObjectName('permDesc')
-        subtitle.setWordWrap(True)
-        layout.addWidget(subtitle)
-
-        layout.addSpacing(2)
+        header.addWidget(title)
+        self.help_button = _create_help_button(
+            self,
+            lambda: f"{s['subtitle']}\n\n{s['restart_note']}",
+        )
+        header.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        header.addStretch(1)
+        layout.addLayout(header)
 
         rows = (
             ('screen_recording', 'ScreenCapture', s['screen_recording'], s['screen_recording_desc']),
             ('accessibility', 'Accessibility', s['accessibility'], s['accessibility_desc']),
             ('notifications', 'Notifications', s['notifications'], s['notifications_desc']),
         )
+        self._row_help_buttons: dict[str, QPushButton] = {}
         for key, pane, label_text, desc_text in rows:
             card = QFrame(self)
             card.setObjectName('permCard')
             row_layout = QHBoxLayout(card)
-            row_layout.setContentsMargins(16, 12, 14, 12)
-            row_layout.setSpacing(12)
+            row_layout.setContentsMargins(12, 10, 12, 10)
+            row_layout.setSpacing(8)
 
-            info_col = QVBoxLayout()
-            info_col.setSpacing(3)
             name_label = QLabel(f'<b>{label_text}</b>')
-            desc_label = QLabel(desc_text)
-            desc_label.setObjectName('permDesc')
-            desc_label.setWordWrap(True)
-            info_col.addWidget(name_label)
-            info_col.addWidget(desc_label)
-            row_layout.addLayout(info_col, 1)
+            row_layout.addWidget(name_label, 0, Qt.AlignmentFlag.AlignVCenter)
+            row_help = _create_help_button(card, lambda d=desc_text: d)
+            self._row_help_buttons[key] = row_help
+            row_layout.addWidget(row_help, 0, Qt.AlignmentFlag.AlignVCenter)
+            row_layout.addStretch(1)
 
             status_label = QLabel()
             status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            status_label.setMinimumWidth(84)
+            status_label.setMinimumWidth(72)
             self._status_labels[key] = status_label
             row_layout.addWidget(status_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -171,12 +173,6 @@ class MacOSPermissionsDialog(QDialog):
             row_layout.addWidget(open_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
             layout.addWidget(card)
-
-        note = QLabel(s['restart_note'])
-        note.setObjectName('permDesc')
-        note.setWordWrap(True)
-        note.setContentsMargins(2, 4, 2, 2)
-        layout.addWidget(note)
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)

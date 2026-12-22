@@ -183,10 +183,10 @@ config = {
         'force_no_night_light': False,
     },
     'window_size': {
-        'width': 1200,
-        'height': 800,
-        'min_width': 1200,
-        'min_height': 800,
+        'width': 920,
+        'height': 620,
+        'min_width': 760,
+        'min_height': 520,
     },
     'supported_resolution': {
         'ratio': '16:9',

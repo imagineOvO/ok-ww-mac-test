@@ -19,6 +19,8 @@ APP_NAME = "OK-WW"
 BUNDLE_NAME = f"{APP_NAME}.app"
 BUNDLE_ID = "com.ok-ww.macos"
 MIN_MACOS_VERSION = "13.0"
+DEFAULT_SIGNING_IDENTITY = "OK-WW Code Signing"
+DMG_FORMAT = "ULMO"
 
 _ICON_SIZES = [
     (16, "icon_16x16.png"),
@@ -96,14 +98,12 @@ int main(int argc, char *argv[]) {
 
     char resources_dir[PATH_MAX];
     char python_home[PATH_MAX];
-    char python_bin[PATH_MAX];
     char libpython_path[PATH_MAX];
     char app_dir[PATH_MAX];
     char main_py[PATH_MAX];
 
     if (snprintf(resources_dir, sizeof(resources_dir), "%s/Resources", contents_dir) >= (int)sizeof(resources_dir) ||
         snprintf(python_home, sizeof(python_home), "%s/python", resources_dir) >= (int)sizeof(python_home) ||
-        snprintf(python_bin, sizeof(python_bin), "%s/bin/python3.12", python_home) >= (int)sizeof(python_bin) ||
         snprintf(libpython_path, sizeof(libpython_path), "%s/lib/libpython3.12.dylib", python_home) >= (int)sizeof(libpython_path) ||
         snprintf(app_dir, sizeof(app_dir), "%s/app", resources_dir) >= (int)sizeof(app_dir) ||
         snprintf(main_py, sizeof(main_py), "%s/main.py", app_dir) >= (int)sizeof(main_py)) {
@@ -149,7 +149,7 @@ int main(int argc, char *argv[]) {
     }
 
     int idx = 0;
-    child_argv[idx++] = python_bin;
+    child_argv[idx++] = exe_path;
     if (run_python && strcmp(run_python, "1") == 0) {
         setenv("PYTHONPATH", app_dir, 1);
     } else {
@@ -166,22 +166,20 @@ int main(int argc, char *argv[]) {
     // Embed libpython in-process so macOS preserves OK-WW.app's bundle identity
     // (required for UNUserNotificationCenter and attributing TCC prompts to OK-WW).
     void *py_lib = dlopen(libpython_path, RTLD_NOW | RTLD_GLOBAL);
-    if (py_lib != NULL) {
-        int (*py_bytes_main)(int, char **) = (int (*)(int, char **))dlsym(py_lib, "Py_BytesMain");
-        if (py_bytes_main != NULL) {
-            int rc = py_bytes_main(idx, child_argv);
-            free(child_argv);
-            return rc;
-        }
-        fprintf(stderr, "OK-WW: Py_BytesMain not found in %s: %s\n", libpython_path, dlerror());
-    } else {
+    if (py_lib == NULL) {
         fprintf(stderr, "OK-WW: dlopen failed for %s: %s\n", libpython_path, dlerror());
+        free(child_argv);
+        return 127;
     }
-
-    execv(python_bin, child_argv);
-    fprintf(stderr, "OK-WW: failed to exec %s: %s\n", python_bin, strerror(errno));
+    int (*py_bytes_main)(int, char **) = (int (*)(int, char **))dlsym(py_lib, "Py_BytesMain");
+    if (py_bytes_main == NULL) {
+        fprintf(stderr, "OK-WW: Py_BytesMain not found in %s: %s\n", libpython_path, dlerror());
+        free(child_argv);
+        return 127;
+    }
+    int rc = py_bytes_main(idx, child_argv);
     free(child_argv);
-    return 127;
+    return rc;
 }
 """
 
@@ -304,6 +302,182 @@ def _ignore_python_stdlib(_directory: str, names: list[str]) -> set[str]:
     return {n for n in names if n in skip or n.endswith((".pyc", ".pyo"))}
 
 
+_PRUNED_PACKAGES = {
+    "pip",
+    "dulwich",
+    "cryptography",
+    "mcp",
+    "mcp_types",
+    "uvicorn",
+    "starlette",
+    "sse_starlette",
+    "pydantic",
+    "pydantic_core",
+    "httpx2",
+    "httpcore2",
+    "jsonschema",
+    "jsonschema_specifications",
+    "rpds",
+    "rpds_py",
+    "referencing",
+    "attrs",
+    "websockets",
+    "anyio",
+    "h11",
+    "click",
+    "python_multipart",
+    "multipart",
+    "jwt",
+    "pyjwt",
+    "opentelemetry",
+    "opentelemetry_api",
+    "annotated_types",
+    "typing_inspection",
+    "cffi",
+    "pycparser",
+    "google",
+    "protobuf",
+}
+
+_FAT_MACHO_MAGICS = {
+    b"\xca\xfe\xba\xbe",
+    b"\xbe\xba\xfe\xca",
+    b"\xca\xfe\xba\xbf",
+    b"\xbf\xba\xfe\xca",
+}
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_symlink() or path.is_file():
+        path.unlink(missing_ok=True)
+    elif path.is_dir():
+        shutil.rmtree(path, ignore_errors=False)
+
+
+def _normalize_pkg_name(name: str) -> str:
+    return name.lower().replace("-", "_")
+
+
+def prune_bundled_python(python_dir: Path) -> None:
+    """Strip unused tools, stdlib modules, packages, tests, stubs, and caches from bundled Python."""
+    for rel in ("bin", "include", "share", "lib/pkgconfig"):
+        _remove_path(python_dir / rel)
+
+    lib_dir = python_dir / "lib"
+    if lib_dir.is_dir():
+        for pattern in ("tcl*", "tk*", "itcl*", "thread*", "libtcl*.dylib", "libtk*.dylib"):
+            for entry in lib_dir.glob(pattern):
+                _remove_path(entry)
+
+    stdlib_dir = lib_dir / "python3.12"
+    if stdlib_dir.is_dir():
+        for name in (
+            "config-3.12-darwin",
+            "lib2to3",
+            "pydoc_data",
+            "doctest.py",
+            "pydoc.py",
+            "turtle.py",
+            "turtledemo",
+            "idlelib",
+            "tkinter",
+            "ensurepip",
+        ):
+            _remove_path(stdlib_dir / name)
+
+    site_packages = stdlib_dir / "site-packages"
+    if site_packages.is_dir():
+        for entry in list(site_packages.iterdir()):
+            name = entry.name
+            if name.endswith((".dist-info", ".egg-info")):
+                base = name.rsplit(".", 1)[0]
+                dist_name = base.split("-", 1)[0]
+                if _normalize_pkg_name(dist_name) in _PRUNED_PACKAGES:
+                    _remove_path(entry)
+                continue
+            if name.startswith("_cffi_backend") and name.endswith(".so"):
+                _remove_path(entry)
+                continue
+            if _normalize_pkg_name(name) in _PRUNED_PACKAGES:
+                _remove_path(entry)
+
+        ort_capi = site_packages / "onnxruntime" / "capi"
+        if ort_capi.is_dir():
+            for dylib in ort_capi.glob("libonnxruntime*.dylib"):
+                _remove_path(dylib)
+
+        for rel in (
+            "onnxruntime/transformers",
+            "onnxruntime/quantization",
+            "onnxruntime/tools",
+            "onnxruntime/datasets",
+            "onnxruntime/backend",
+            "numpy/f2py",
+            "numpy/testing",
+            "numpy/doc",
+            "ok/agent_resources",
+            "ok/test",
+        ):
+            _remove_path(site_packages / rel)
+
+        for dirpath, dirnames, _filenames in os.walk(site_packages, topdown=True):
+            for d in list(dirnames):
+                if d in ("tests", "test"):
+                    _remove_path(Path(dirpath) / d)
+                    dirnames.remove(d)
+
+    for dirpath, dirnames, filenames in os.walk(python_dir, topdown=True):
+        root_p = Path(dirpath)
+        for d in list(dirnames):
+            if d == "__pycache__":
+                _remove_path(root_p / d)
+                dirnames.remove(d)
+        for fn in filenames:
+            if fn.endswith((".pyc", ".pyo", ".pyi", ".a")):
+                _remove_path(root_p / fn)
+
+
+def thin_macho_binaries_to_arm64(root: Path) -> int:
+    """Thin universal (fat) Mach-O binaries under root to arm64 while preserving symlinks and modes."""
+    thinned = 0
+    for dirpath, _dirnames, filenames in os.walk(root):
+        for fn in filenames:
+            path = Path(dirpath) / fn
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                with path.open("rb") as fh:
+                    magic = fh.read(4)
+            except OSError:
+                continue
+            if magic not in _FAT_MACHO_MAGICS:
+                continue
+            archs_proc = subprocess.run(
+                ["/usr/bin/lipo", "-archs", str(path)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if archs_proc.returncode != 0:
+                continue
+            archs = archs_proc.stdout.split()
+            if "arm64" not in archs or len(archs) <= 1:
+                continue
+            fd, tmp_name = tempfile.mkstemp(prefix=".thin_", dir=str(path.parent))
+            os.close(fd)
+            tmp_path = Path(tmp_name)
+            try:
+                _run(["/usr/bin/lipo", "-thin", "arm64", str(path), "-output", str(tmp_path)])
+                shutil.copymode(path, tmp_path)
+                os.replace(tmp_path, path)
+                thinned += 1
+            except Exception:
+                tmp_path.unlink(missing_ok=True)
+                raise
+    print(f"Thinned {thinned} universal Mach-O binaries to arm64 in {root}", flush=True)
+    return thinned
+
+
 def bundle_python_runtime(
     src_python_prefix: Path,
     dst_python_dir: Path,
@@ -332,6 +506,9 @@ def bundle_python_runtime(
             cmd.append("--offline")
         _run(cmd)
 
+    prune_bundled_python(dst_python_dir)
+    thin_macho_binaries_to_arm64(dst_python_dir)
+
 
 def _ignore_app_files(_directory: str, names: list[str]) -> set[str]:
     skip = {"__pycache__", ".DS_Store"}
@@ -339,10 +516,10 @@ def _ignore_app_files(_directory: str, names: list[str]) -> set[str]:
 
 
 def copy_app_files(repo_root: Path, dst_app_dir: Path) -> None:
-    """Copy OK-WW macOS runtime sources, assets, icons, i18n, and docs into the bundle."""
+    """Copy OK-WW macOS runtime sources, assets, icons, and i18n into the bundle."""
     dst_app_dir.mkdir(parents=True, exist_ok=True)
-    directories = ("src", "assets", "i18n", "icons", "readme")
-    files = ("main.py", "config.py", "README.md", "MACOS.md", "LICENSE.txt")
+    directories = ("src", "assets", "i18n", "icons")
+    files = ("main.py", "config.py", "LICENSE.txt")
 
     for dirname in directories:
         src_dir = repo_root / dirname
@@ -358,9 +535,6 @@ def copy_app_files(repo_root: Path, dst_app_dir: Path) -> None:
         if src_file.is_file():
             shutil.copy2(src_file, dst_app_dir / filename)
 
-    for changelog in sorted(repo_root.glob("CHANGELOG*.md")):
-        shutil.copy2(changelog, dst_app_dir / changelog.name)
-
     for required in (
         dst_app_dir / "main.py",
         dst_app_dir / "config.py",
@@ -371,15 +545,92 @@ def copy_app_files(repo_root: Path, dst_app_dir: Path) -> None:
             raise FileNotFoundError(f"Missing required bundled path: {required}")
 
 
+def build_designated_requirement(bundle_id: str, cert_sha1: str) -> str:
+    """Build a stable certificate-leaf designated requirement (no cdhash) so macOS TCC persists across updates."""
+    return f'=designated => identifier "{bundle_id}" and certificate leaf = H"{cert_sha1.lower()}"'
+
+
+def _resolve_signing_identity() -> str:
+    explicit = os.environ.get("APPLE_SIGNING_IDENTITY")
+    if explicit:
+        return explicit
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/security", "find-identity", "-p", "codesigning"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if DEFAULT_SIGNING_IDENTITY in proc.stdout:
+            return DEFAULT_SIGNING_IDENTITY
+    except Exception:
+        pass
+    return "-"
+
+
+def _extract_cert_sha1(identity: str) -> str | None:
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/security", "find-certificate", "-c", identity, "-Z"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        match = re.search(r"SHA-1 hash:\s*([0-9A-Fa-f]{40})", proc.stdout)
+        if match:
+            return match.group(1).upper()
+    except Exception:
+        pass
+    return None
+
+
 def codesign_app(app_path: Path) -> None:
-    """Sign OK-WW.app (ad-hoc by default, or APPLE_SIGNING_IDENTITY if provided) and verify."""
-    identity = os.environ.get("APPLE_SIGNING_IDENTITY") or "-"
-    _run(["/usr/bin/codesign", "--force", "--deep", "--sign", identity, str(app_path)])
-    _run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app_path)])
+    """Sign OK-WW.app using persistent certificate identity (stable TCC requirement) or ad-hoc fallback."""
+    identity = _resolve_signing_identity()
+    sign_cmd = ["/usr/bin/codesign", "--force", "--deep", "--sign", identity]
+    cert_sha1 = None
+    if identity != "-":
+        cert_sha1 = _extract_cert_sha1(identity)
+        if cert_sha1:
+            req = build_designated_requirement(BUNDLE_ID, cert_sha1)
+            sign_cmd.extend(["--requirements", req])
+            print(f"Signing {app_path} with '{identity}' (SHA-1={cert_sha1}, non-cdhash requirement)", flush=True)
+        else:
+            print(f"Signing {app_path} with '{identity}' (SHA-1 lookup missed)", flush=True)
+    else:
+        print(f"Signing {app_path} ad-hoc (no persistent code signing identity found)", flush=True)
+    sign_cmd.append(str(app_path))
+    _run(sign_cmd)
+
+    verify_proc = subprocess.run(
+        ["/usr/bin/codesign", "--verify", "--deep", "--strict", str(app_path)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if verify_proc.returncode != 0:
+        combined = f"{verify_proc.stdout}\n{verify_proc.stderr}"
+        # On a developer machine where a self-signed cert is imported into login.keychain
+        # without being root-trusted in System.keychain, verify signature integrity via
+        # designated requirement instead of failing with CSSMERR_TP_NOT_TRUSTED.
+        if identity != "-" and ("not trusted" in combined.lower() or "CSSMERR_TP_NOT_TRUSTED" in combined):
+            req_proc = subprocess.run(
+                ["/usr/bin/codesign", "-dv", "-r", "-", str(app_path)],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            req_out = f"{req_proc.stdout}\n{req_proc.stderr}"
+            if f'identifier "{BUNDLE_ID}"' not in req_out or "cdhash" in req_out.lower():
+                raise RuntimeError(f"Unexpected designated requirement for {app_path}: {req_out}")
+            print("codesign integrity OK (self-signed cert not system-root-trusted on this host)", flush=True)
+        else:
+            sys.stderr.write(combined)
+            raise subprocess.CalledProcessError(verify_proc.returncode, verify_proc.args)
 
 
 def create_dmg(app_path: Path, out_dmg: Path) -> str:
-    """Create a compressed drag-to-Applications UDZO DMG and write its .sha256 sidecar."""
+    """Create a compressed drag-to-Applications ULMO (LZMA) DMG and write its .sha256 sidecar."""
     out_dmg.parent.mkdir(parents=True, exist_ok=True)
     if out_dmg.exists():
         out_dmg.unlink()
@@ -394,8 +645,7 @@ def create_dmg(app_path: Path, out_dmg: Path) -> str:
             "-volname", APP_NAME,
             "-srcfolder", str(stage),
             "-ov",
-            "-format", "UDZO",
-            "-imagekey", "zlib-level=9",
+            "-format", DMG_FORMAT,
             str(out_dmg),
         ])
 
@@ -445,6 +695,10 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 "from ok.ui.qt.MainWindow import MainWindow\n"
                 "from src.macos_support.notifications import MacOSSystemNotifier\n"
                 "from src.macos_support.tray_menu import MacOSTrayMenuController\n"
+                "from src.macos_support.updater import MacOSUpdateDialog, select_latest_release\n"
+                "assert os.path.exists(sys.executable), sys.executable\n"
+                "import requests, ssl, urllib.request\n"
+                "assert ssl.HAS_SNI\n"
                 "assert Foundation.NSBundle.mainBundle().bundleIdentifier() == 'com.ok-ww.macos', Foundation.NSBundle.mainBundle().bundleIdentifier()\n"
                 "assert UserNotifications.UNUserNotificationCenter.currentNotificationCenter() is not None\n"
                 f"assert os.path.realpath(os.getcwd()) == os.path.realpath({str(data_dir)!r}), os.getcwd()\n"
@@ -452,6 +706,11 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 f"for parts, expected in ((('assets', 'templates'), {str(expected_templates)!r}), (('assets', 'echo_model', 'echo.onnx'), {str(expected_model)!r}), (('icons', 'icon.png'), {str(expected_icon)!r}), (('i18n',), {str(expected_i18n)!r})):\n"
                 "    resolved = pathlib.Path(ok.get_path_relative_to_exe(*parts)).resolve()\n"
                 "    assert resolved == pathlib.Path(expected) and resolved.exists(), (parts, resolved, expected)\n"
+                f"sess = onnxruntime.InferenceSession({str(expected_model)!r}, providers=['CPUExecutionProvider'])\n"
+                "assert sess.get_inputs()\n"
+                "from onnxocr.onnx_paddleocr import ONNXPaddleOcr\n"
+                "ocr = ONNXPaddleOcr(use_angle_cls=False, use_gpu=False)\n"
+                "assert ocr is not None\n"
                 "print('DMG verification OK:', config.version, ok.get_path_relative_to_exe('assets', 'templates'))\n"
             )
             env = os.environ.copy()

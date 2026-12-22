@@ -7,16 +7,12 @@ name = "ok-ww"
 version = "0.0.1"
 requires-python = ">=3.11"
 dependencies = [
-    "dulwich==1.2.21",
-    "mcp==2.3.0",
     "ok-script[ocr,qt]==3.0.29",
     "ok-pyside-minimal>=6.12.0.post2",
     "onnxocr-ppocrv6>=0.0.1",
-    "opencv-python>=4.10.0",
+    "opencv-python-headless>=4.10.0",
     "OpenCC==1.2.0",
     "onnxruntime>=1.19.0",
-    # Required by ok-script 3.0.29 imports; updater is disabled at runtime via OK_DISABLE_PYAPPIFY=1.
-    "pyappify[standalone]==1.0.29",
     "pyobjc-framework-Cocoa>=10.3",
     "pyobjc-framework-Quartz>=10.3",
     "pyobjc-framework-ApplicationServices>=10.3",

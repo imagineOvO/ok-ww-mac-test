@@ -2173,11 +2173,17 @@ class TestMacOSSupport(unittest.TestCase):
             ok_mw.MainWindow.set_window_size(mw, 900, 600, 800, 500)
         self.assertGreaterEqual(mw.minimumWidth(), qt_ui.MACOS_MIN_WINDOW_WIDTH)
         self.assertGreaterEqual(mw.minimumHeight(), qt_ui.MACOS_MIN_WINDOW_HEIGHT)
-        self.assertEqual(mw.width(), qt_ui.MACOS_MIN_WINDOW_WIDTH)
-        self.assertEqual(mw.height(), qt_ui.MACOS_MIN_WINDOW_HEIGHT)
+        self.assertEqual((mw.minimumWidth(), mw.minimumHeight()), (800, qt_ui.MACOS_MIN_WINDOW_HEIGHT))
+        self.assertEqual((mw.width(), mw.height()), (900, 600))
         self.assertEqual(mw.ok_config['window_width'], 0)
         self.assertEqual(mw.ok_config['window_height'], 0)
-        self.assertEqual(mw._macos_target_size, (qt_ui.MACOS_MIN_WINDOW_WIDTH, qt_ui.MACOS_MIN_WINDOW_HEIGHT))
+        self.assertEqual(mw._macos_target_size, (900, 600))
+
+        # Undersized request clamps to compact anti-crush minimum (760x520)
+        with patch.object(mw, 'screen', return_value=Mock(availableGeometry=lambda: QRect(0, 0, 1470, 849))):
+            ok_mw.MainWindow.set_window_size(mw, 640, 480, 640, 480)
+        self.assertEqual((mw.minimumWidth(), mw.minimumHeight()), (qt_ui.MACOS_MIN_WINDOW_WIDTH, qt_ui.MACOS_MIN_WINDOW_HEIGHT))
+        self.assertEqual((mw.width(), mw.height()), (qt_ui.MACOS_MIN_WINDOW_WIDTH, qt_ui.MACOS_MIN_WINDOW_HEIGHT))
 
         # 1200x800 request on 1470x849 screen keeps full 1200x800 size
         with patch.object(mw, 'screen', return_value=Mock(availableGeometry=lambda: QRect(0, 0, 1470, 849))):
@@ -2193,7 +2199,7 @@ class TestMacOSSupport(unittest.TestCase):
         self.assertEqual((mw.ok_config['window_width'], mw.ok_config['window_height']), (1200, 800))
         mw.deleteLater()
 
-        # TasksPage.detail has anti-crush minimumWidth >= 460
+        # TasksPage.detail has compact anti-crush minimumWidth >= 360
         from ok import og
         old_executor = getattr(og, 'executor', None)
         old_tm = getattr(og, 'task_manager', None)
@@ -2205,7 +2211,8 @@ class TestMacOSSupport(unittest.TestCase):
             )
             og.task_manager = None
             page = ok_tasks_page.TasksPage()
-            self.assertGreaterEqual(page.detail.minimumWidth(), 460)
+            self.assertGreaterEqual(page.detail.minimumWidth(), 360)
+            self.assertEqual(page.list_holder.width(), 290)
             page.dispose()
             page.deleteLater()
         finally:
@@ -2679,6 +2686,159 @@ class TestMacOSSupport(unittest.TestCase):
         toast.close()
 
         for w in (stack, sw, pop, dlg, mw):
+            w.deleteLater()
+
+    def test_macos_updater_versions_selection_sha_script_and_dialog(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication
+        from src.macos_support import updater
+
+        # Version parsing and comparisons
+        self.assertEqual(updater.parse_version_tuple('v3.8.37-mac.2'), (3, 8, 37, 0, 2))
+        self.assertEqual(updater.parse_version_tuple('v3.8.37'), (3, 8, 37, 1, 0))
+        self.assertIsNone(updater.parse_version_tuple('dev'))
+        self.assertIsNone(updater.parse_version_tuple('dev-12345678'))
+        self.assertTrue(updater.is_newer_version('v3.8.37-mac.2', 'v3.8.37-mac.1'))
+        self.assertTrue(updater.is_newer_version('v3.8.37', 'v3.8.37-mac.2'))
+        self.assertFalse(updater.is_newer_version('v3.8.37-mac.1', 'v3.8.37-mac.1'))
+        self.assertFalse(updater.is_newer_version('v3.8.36-mac.7', 'v3.8.37-mac.1'))
+        self.assertFalse(updater.is_newer_version('v3.8.37-mac.2', 'dev'))
+
+        # Release selection skips drafts and picks highest newer DMG release
+        releases = [
+            {'tag_name': 'v3.9.0', 'draft': True, 'assets': [{'name': 'a.dmg', 'browser_download_url': 'https://x/a.dmg'}]},
+            {'tag_name': 'v3.8.37-mac.1', 'draft': False, 'prerelease': True, 'assets': [{'name': 'old.dmg', 'browser_download_url': 'https://x/old.dmg'}]},
+            {'tag_name': 'v3.8.37-mac.2', 'draft': False, 'prerelease': True, 'body': 'Notes 2', 'assets': [
+                {'name': 'ok-ww-macos-arm64-v3.8.37-mac.2.dmg', 'browser_download_url': 'https://x/m2.dmg', 'size': 104857600},
+                {'name': 'ok-ww-macos-arm64-v3.8.37-mac.2.dmg.sha256', 'browser_download_url': 'https://x/m2.sha256'},
+            ]},
+            {'tag_name': 'v3.8.37-mac.3', 'draft': False, 'prerelease': True, 'body': 'No dmg', 'assets': []},
+        ]
+        chosen = updater.select_macos_dmg_release(releases, 'v3.8.37-mac.1')
+        self.assertIsNotNone(chosen)
+        self.assertEqual(chosen['version'], 'v3.8.37-mac.2')
+        self.assertEqual(chosen['sha256_url'], 'https://x/m2.sha256')
+        self.assertIsNone(updater.select_macos_dmg_release(releases, 'v3.8.37-mac.2'))
+
+        # SHA-256 parsing & verification + skip persistence
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'sample.bin'
+            payload = b'ok-ww-macos-updater-test'
+            p.write_bytes(payload)
+            digest = hashlib.sha256(payload).hexdigest()
+            self.assertEqual(updater.parse_sha256_text(f'{digest}  sample.bin\n'), digest)
+            self.assertTrue(updater.verify_file_sha256(p, digest.upper()))
+            self.assertFalse(updater.verify_file_sha256(p, '0' * 64))
+            self.assertTrue(updater.save_skipped_version('v3.8.37-mac.2', config_dir=tmp))
+            self.assertEqual(updater.load_skipped_version(config_dir=tmp), 'v3.8.37-mac.2')
+
+            # Replace & relaunch script quotes paths safely and clears quarantine
+            script = updater.build_replace_relaunch_script(
+                Path(tmp) / 'staged/OK-WW.app',
+                Path('/Applications/OK-WW.app'),
+                12345,
+                Path(tmp) / 'cleanup dir',
+            )
+            self.assertIn('PID=12345', script)
+            self.assertIn('xattr -dr com.apple.quarantine', script)
+            self.assertIn('/usr/bin/open -n', script)
+            self.assertIn('mv "$BACKUP" "$TARGET"', script)
+
+            # Dialog offscreen render, skip action, and manual check guard
+            QApplication.instance() or QApplication([])
+            dlg = updater.MacOSUpdateDialog(chosen, current_version='v3.8.37-mac.1', config_dir=tmp, locale_name='en')
+            self.assertLessEqual(dlg.minimumWidth(), 420)
+            self.assertEqual(dlg.notes_edit.toPlainText(), 'Notes 2')
+            self.assertTrue(dlg.progress_bar.isHidden())
+            dlg._on_skip()
+            self.assertEqual(updater.load_skipped_version(config_dir=tmp), 'v3.8.37-mac.2')
+            dlg.deleteLater()
+
+    def test_macos_compact_help_buttons_hide_inline_descriptions(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication, QMenuBar, QWidget
+        import ok.ui.qt.kit.cards as ok_cards
+        import ok.ui.qt.settings.config_section as ok_cs
+        import ok.ui.qt.tasks.tasks_page as ok_tasks_page
+        from ok.util.config import Config, ConfigOption
+        from src.macos_support.menu_bar import MacOSMenuBarController
+        from src.macos_support.permissions_ui import MacOSPermissionsDialog
+
+        QApplication.instance() or QApplication([])
+
+        # SettingRow hides inline description_label and toggles '?' help_button
+        row_with_desc = ok_cards.SettingRow('Aspect Ratio', 'Choose 16:10 or 16:9', QWidget())
+        row_with_desc.resize(420, 160)
+        row_with_desc.show()
+        self.assertTrue(row_with_desc.description_label.isHidden())
+        self.assertFalse(row_with_desc.help_button.isHidden())
+        self.assertEqual(row_with_desc.help_button.toolTip(), 'Choose 16:10 or 16:9')
+        row_with_desc.help_button.click()
+        pop = getattr(row_with_desc.window(), '_macos_help_popover', None)
+        self.assertIsNotNone(pop)
+        self.assertTrue(pop.isVisible())
+        pop.close_popover()
+        self.assertFalse(pop.isVisible())
+
+        row_no_desc = ok_cards.SettingRow('Simple', None, QWidget())
+        self.assertTrue(row_no_desc.description_label.isHidden())
+        self.assertTrue(row_no_desc.help_button.isHidden())
+
+        # TaskRow & TaskDetail hide inline description and show '?' only when description exists
+        dummy_task = Mock(
+            description='Helpful task explanation',
+            icon=None,
+            group_name=None,
+            enabled=False,
+            paused=False,
+            running=False,
+            visible=True,
+            config={},
+            default_config={},
+            config_description={},
+            config_type={},
+            instructions='',
+            is_custom=False,
+            show_create_shortcut=False,
+        )
+        dummy_task.name = 'Test Task'
+        trow = ok_tasks_page.TaskRow(dummy_task, True)
+        self.assertEqual(trow.height(), 44)
+        self.assertTrue(trow.description_label.isHidden())
+        self.assertFalse(trow.help_button.isHidden())
+
+        tdetail = ok_tasks_page.TaskDetail()
+        tdetail.show_task(dummy_task, True)
+        self.assertTrue(tdetail.description_label.isHidden())
+        self.assertFalse(tdetail.help_button.isHidden())
+
+        # ConfigSection hides description_label and shows '?'
+        opt = ConfigOption('Demo', {'k': False}, description='Section help text')
+        cfg = Config('demo_help_test', {'k': False})
+        cs = ok_cs.ConfigSection(cfg, opt)
+        self.assertTrue(cs.description_label.isHidden())
+        self.assertFalse(cs.help_button.isHidden())
+
+        # MacOSPermissionsDialog is compact and replaces inline descriptions with '?' buttons
+        with patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
+            'screen_recording': True, 'accessibility': False, 'notifications': 'not_determined', 'all_granted': False,
+        }):
+            pdlg = MacOSPermissionsDialog(locale_name='en')
+            self.assertLessEqual(pdlg.minimumWidth(), 420)
+            self.assertFalse(pdlg.help_button.isHidden())
+            self.assertEqual(set(pdlg._row_help_buttons.keys()), {'screen_recording', 'accessibility', 'notifications'})
+            pdlg.deleteLater()
+
+        # Menu bar exposes Check for Updates action
+        mb = QMenuBar()
+        fake_mw = QWidget()
+        fake_mw._pages = {}
+        ctrl = MacOSMenuBarController(fake_mw, menu_bar=mb)
+        app_texts = [a.text() for a in ctrl._app_menu.actions() if a.text()]
+        self.assertTrue(any('Update' in t or '更新' in t for t in app_texts))
+
+        for w in (row_with_desc, row_no_desc, trow, tdetail, cs, mb, fake_mw):
             w.deleteLater()
 
 
