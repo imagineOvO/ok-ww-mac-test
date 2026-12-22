@@ -695,7 +695,7 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 "from ok.ui.qt.MainWindow import MainWindow\n"
                 "from src.macos_support.notifications import MacOSSystemNotifier\n"
                 "from src.macos_support.tray_menu import MacOSTrayMenuController\n"
-                "from src.macos_support.updater import MacOSUpdateDialog, select_latest_release\n"
+                "from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release\n"
                 "assert os.path.exists(sys.executable), sys.executable\n"
                 "import requests, ssl, urllib.request\n"
                 "assert ssl.HAS_SNI\n"

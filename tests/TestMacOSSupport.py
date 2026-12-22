@@ -78,8 +78,8 @@ class TestMacOSSupport(unittest.TestCase):
         bgr = cgimage_to_srgb_bgr(cg_image, max_width=2560, title_bar_ratio=0.2)
         self.assertIsNotNone(bgr)
         self.assertEqual((80, 160, 3), bgr.shape)
-        np.testing.assert_array_equal(bgr[0, 0], np.array([0, 0, 255], dtype=np.uint8))
-        np.testing.assert_array_equal(bgr[-1, -1], np.array([0, 0, 255], dtype=np.uint8))
+        self.assertTrue(np.array_equal(bgr[0, 0], np.array([0, 0, 255], dtype=np.uint8)))
+        self.assertTrue(np.array_equal(bgr[-1, -1], np.array([0, 0, 255], dtype=np.uint8)))
 
     def test_quartz_interaction_keycodes_and_modifier_tracking(self):
         self.assertEqual(0x3A, resolve_mac_keycode('alt'))
