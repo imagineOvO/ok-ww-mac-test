@@ -1,0 +1,7942 @@
+{
+  "source": "https://www.prydwen.gg/wuthering-waves",
+  "updated_at": "2026-12-23",
+  "characters": [
+    {
+      "slug": "jinhsi",
+      "name": "Jinhsi",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "the-shorekeeper",
+      "name": "The Shorekeeper",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "phrolova",
+      "name": "Phrolova",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "aemeath",
+      "name": "Aemeath",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "anna",
+      "name": "Anna",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "carlotta",
+      "name": "Carlotta",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "camellya",
+      "name": "Camellya",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "changli",
+      "name": "Changli",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "jiyan",
+      "name": "Jiyan",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "yinlin",
+      "name": "Yinlin",
+      "element": "Electro",
+      "rarity": 5
+    },
+    {
+      "slug": "xiangli-yao",
+      "name": "Xiangli Yao",
+      "element": "Electro",
+      "rarity": 5
+    },
+    {
+      "slug": "zhezhi",
+      "name": "Zhezhi",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "phoebe",
+      "name": "Phoebe",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "brant",
+      "name": "Brant",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "cantarella",
+      "name": "Cantarella",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "zani",
+      "name": "Zani",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "ciaccona",
+      "name": "Ciaccona",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "cartethyia",
+      "name": "Cartethyia",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "lupa",
+      "name": "Lupa",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "augusta",
+      "name": "Augusta",
+      "element": "Electro",
+      "rarity": 5
+    },
+    {
+      "slug": "iuno",
+      "name": "Iuno",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "galbrena",
+      "name": "Galbrena",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "qiuyuan",
+      "name": "Qiuyuan",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "chisa",
+      "name": "Chisa",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "roccia",
+      "name": "Roccia",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "verina",
+      "name": "Verina",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "encore",
+      "name": "Encore",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "calcharo",
+      "name": "Calcharo",
+      "element": "Electro",
+      "rarity": 5
+    },
+    {
+      "slug": "jianxin",
+      "name": "Jianxin",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "lingyang",
+      "name": "Lingyang",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "rover-spectro",
+      "name": "Rover (Spectro)",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "rover-havoc",
+      "name": "Rover (Havoc)",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "rover-aero",
+      "name": "Rover (Aero)",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "sanhua",
+      "name": "Sanhua",
+      "element": "Glacio",
+      "rarity": 4
+    },
+    {
+      "slug": "mortefi",
+      "name": "Mortefi",
+      "element": "Fusion",
+      "rarity": 4
+    },
+    {
+      "slug": "baizhi",
+      "name": "Baizhi",
+      "element": "Glacio",
+      "rarity": 4
+    },
+    {
+      "slug": "danjin",
+      "name": "Danjin",
+      "element": "Havoc",
+      "rarity": 4
+    },
+    {
+      "slug": "chixia",
+      "name": "Chixia",
+      "element": "Fusion",
+      "rarity": 4
+    },
+    {
+      "slug": "yangyang",
+      "name": "Yangyang",
+      "element": "Aero",
+      "rarity": 4
+    },
+    {
+      "slug": "yuanwu",
+      "name": "Yuanwu",
+      "element": "Electro",
+      "rarity": 4
+    },
+    {
+      "slug": "taoqi",
+      "name": "Taoqi",
+      "element": "Havoc",
+      "rarity": 4
+    },
+    {
+      "slug": "aalto",
+      "name": "Aalto",
+      "element": "Aero",
+      "rarity": 4
+    },
+    {
+      "slug": "youhu",
+      "name": "Youhu",
+      "element": "Glacio",
+      "rarity": 4
+    },
+    {
+      "slug": "lumi",
+      "name": "Lumi",
+      "element": "Electro",
+      "rarity": 4
+    },
+    {
+      "slug": "buling",
+      "name": "Buling",
+      "element": "Electro",
+      "rarity": 4
+    },
+    {
+      "slug": "denia",
+      "name": "Denia",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "hiyuki",
+      "name": "Hiyuki",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "hsin",
+      "name": "Hsin",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "jingran",
+      "name": "Jingran",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "lily",
+      "name": "Lily",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "lucilla",
+      "name": "Lucilla",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "lucielle",
+      "name": "Lucielle",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "lucy",
+      "name": "Lucy",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "luuk-herssen",
+      "name": "Luuk Herssen",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "lynae",
+      "name": "Lynae",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "mornye",
+      "name": "Mornye",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "qingxiao",
+      "name": "Qingxiao",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "rebecca",
+      "name": "Rebecca",
+      "element": "Electro",
+      "rarity": 5
+    },
+    {
+      "slug": "sigrika",
+      "name": "Sigrika",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "suisui",
+      "name": "Suisui",
+      "element": "Glacio",
+      "rarity": 5
+    },
+    {
+      "slug": "suoming",
+      "name": "Suoming",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "yangyang-xuanling",
+      "name": "Yangyang Xuanling",
+      "element": "Aero",
+      "rarity": 5
+    },
+    {
+      "slug": "april",
+      "name": "April",
+      "element": "Electro",
+      "rarity": 5
+    },
+    {
+      "slug": "cairn",
+      "name": "Cairn",
+      "element": "Havoc",
+      "rarity": 5
+    },
+    {
+      "slug": "gordia",
+      "name": "Gordia",
+      "element": "Fusion",
+      "rarity": 5
+    },
+    {
+      "slug": "iya",
+      "name": "Iya",
+      "element": "Spectro",
+      "rarity": 5
+    },
+    {
+      "slug": "simulsys",
+      "name": "Simulsys",
+      "element": "Electro",
+      "rarity": 5
+    }
+  ],
+  "sonata_sets": [
+    "Freezing Frost",
+    "Molten Rift",
+    "Void Thunder",
+    "Sierra Gale",
+    "Celestial Light",
+    "Havoc Eclipse",
+    "Rejuvenating Glow",
+    "Moonlit Clouds",
+    "Lingering Tunes",
+    "Frosty Resolve",
+    "Eternal Radiance",
+    "Midnight Veil",
+    "Empyrean Anthem",
+    "Tidebreaking Courage",
+    "Gusts of Welkin",
+    "Windward Pilgrimage",
+    "Flaming Clawprint",
+    "Dream of the Lost",
+    "Crown of Valor",
+    "Law of Harmony",
+    "Flamewing's Shadow",
+    "Thread of Severed Fate",
+    "Pact of Neonlight Leap",
+    "Rite of Gilded Revelation",
+    "Halo of Starry Radiance",
+    "Trailblazing Star",
+    "Chromatic Foam",
+    "Sound of True Name",
+    "Thorns of Ambition",
+    "Heart of Sworn Vigil",
+    "Flower of Tinged Yearning",
+    "Vow for Tomorrow",
+    "Endless Resonance",
+    "Reel of Spliced Memories",
+    "Echoes of Silence",
+    "Radiant Dawn",
+    "Gilded Reverie",
+    "Ashen Vow",
+    "Azure Tempest"
+  ],
+  "echoes": [
+    {
+      "name": "Jué",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Celestial Light"
+      ]
+    },
+    {
+      "name": "Fallacy of No Return",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Rejuvenating Glow"
+      ]
+    },
+    {
+      "name": "Sentry Construct",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Frosty Resolve"
+      ]
+    },
+    {
+      "name": "Lorelei",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Midnight Veil"
+      ]
+    },
+    {
+      "name": "Lioness of Glory",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Flaming Clawprint",
+        "Flamewing's Shadow"
+      ]
+    },
+    {
+      "name": "Nightmare: Hecate",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Dream of the Lost",
+        "Thread of Severed Fate"
+      ]
+    },
+    {
+      "name": "Hecate",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Empyrean Anthem"
+      ]
+    },
+    {
+      "name": "Fenrico",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Law of Harmony"
+      ]
+    },
+    {
+      "name": "Hyvatia",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Trailblazing Star",
+        "Pact of Neonlight Leap"
+      ]
+    },
+    {
+      "name": "Nameless Explorer",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Echoes of Silence",
+        "Endless Resonance",
+        "Vow for Tomorrow"
+      ]
+    },
+    {
+      "name": "Bell-Borne Geochelone",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Rejuvenating Glow",
+        "Moonlit Clouds"
+      ]
+    },
+    {
+      "name": "Dreamless",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Havoc Eclipse"
+      ]
+    },
+    {
+      "name": "Scar",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Molten Rift"
+      ]
+    },
+    {
+      "name": "Fleurdelys",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Windward Pilgrimage"
+      ]
+    },
+    {
+      "name": "Reminiscence: Fleurdelys",
+      "cost": 4,
+      "echo_class": "Calamity",
+      "sonata_sets": [
+        "Gusts of Welkin",
+        "Windward Pilgrimage"
+      ]
+    },
+    {
+      "name": "Lady of the Sea",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Crown of Valor"
+      ]
+    },
+    {
+      "name": "Crownless",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Havoc Eclipse"
+      ]
+    },
+    {
+      "name": "Impermanence Heron",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Moonlit Clouds"
+      ]
+    },
+    {
+      "name": "Mourning Aix",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Celestial Light"
+      ]
+    },
+    {
+      "name": "Inferno Rider",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Molten Rift"
+      ]
+    },
+    {
+      "name": "Tempest Mephis",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Void Thunder"
+      ]
+    },
+    {
+      "name": "Thundering Mephis",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Void Thunder"
+      ]
+    },
+    {
+      "name": "Lampylumen Myriad",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Freezing Frost"
+      ]
+    },
+    {
+      "name": "Feilian Beringal",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Sierra Gale"
+      ]
+    },
+    {
+      "name": "Mech Abomination",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Lingering Tunes"
+      ]
+    },
+    {
+      "name": "Dragon of Dirge",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Tidebreaking Courage"
+      ]
+    },
+    {
+      "name": "Nightmare: Crownless",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Havoc Eclipse"
+      ]
+    },
+    {
+      "name": "Nightmare: Inferno Rider",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Molten Rift"
+      ]
+    },
+    {
+      "name": "Nightmare: Feilian Beringal",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Sierra Gale"
+      ]
+    },
+    {
+      "name": "Nightmare: Tempest Mephis",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Void Thunder"
+      ]
+    },
+    {
+      "name": "Nightmare: Thundering Mephis",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Void Thunder"
+      ]
+    },
+    {
+      "name": "Nightmare: Impermanence Heron",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Midnight Veil"
+      ]
+    },
+    {
+      "name": "Nightmare: Mourning Aix",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Eternal Radiance"
+      ]
+    },
+    {
+      "name": "Polemos",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Thorns of Ambition"
+      ]
+    },
+    {
+      "name": "Formrender",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Flower of Tinged Yearning"
+      ]
+    },
+    {
+      "name": "Spacetrek Explorer",
+      "cost": 4,
+      "echo_class": "Overlord",
+      "sonata_sets": [
+        "Halo of Starry Radiance",
+        "Heart of Sworn Vigil"
+      ]
+    },
+    {
+      "name": "Abyssal Gladius",
+      "cost": 3,
+      "echo_class": "Elite",
+      "sonata_sets": [
+        "Celestial Light",
+        "Midnight Veil"
+      ]
+    },
+    {
+      "name": "Lightcrusher",
+      "cost": 3,
+      "echo_class": "Elite",
+      "sonata_sets": [
+        "Celestial Light"
+      ]
+    },
+    {
+      "name": "Rocksteady Guardian",
+      "cost": 3,
+      "echo_class": "Elite",
+      "sonata_sets": [
+        "Celestial Light",
+        "Rejuvenating Glow"
+      ]
+    },
+    {
+      "name": "Chasm Guardian",
+      "cost": 3,
+      "echo_class": "Elite",
+      "sonata_sets": [
+        "Rejuvenating Glow"
+      ]
+    },
+    {
+      "name": "Tambourinist",
+      "cost": 3,
+      "echo_class": "Elite",
+      "sonata_sets": [
+        "Havoc Eclipse",
+        "Freezing Frost"
+      ]
+    },
+    {
+      "name": "Havoc Dreadmane",
+      "cost": 3,
+      "echo_class": "Elite",
+      "sonata_sets": [
+        "Havoc Eclipse",
+        "Molten Rift"
+      ]
+    },
+    {
+      "name": "Cruisewing",
+      "cost": 1,
+      "echo_class": "Common",
+      "sonata_sets": [
+        "Celestial Light",
+        "Rejuvenating Glow"
+      ]
+    },
+    {
+      "name": "Spectro Prism",
+      "cost": 1,
+      "echo_class": "Common",
+      "sonata_sets": [
+        "Celestial Light",
+        "Eternal Radiance"
+      ]
+    },
+    {
+      "name": "Havoc Prism",
+      "cost": 1,
+      "echo_class": "Common",
+      "sonata_sets": [
+        "Havoc Eclipse",
+        "Midnight Veil"
+      ]
+    },
+    {
+      "name": "Hoartoise",
+      "cost": 1,
+      "echo_class": "Common",
+      "sonata_sets": [
+        "Freezing Frost",
+        "Rejuvenating Glow"
+      ]
+    }
+  ],
+  "builds": {
+    "jinhsi": {
+      "slug": "jinhsi",
+      "name": "Jinhsi",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Celestial Light",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Jué"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "HP": "15000+",
+        "ATK": "2000-2400+",
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "210-280%+",
+        "Energy Regen": "100-125%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "the-shorekeeper": {
+      "slug": "the-shorekeeper",
+      "name": "The Shorekeeper",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Rejuvenating Glow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Fallacy of No Return"
+          ],
+          "weight_pct": null,
+          "rank": 1
+        },
+        {
+          "name": "Flower of Tinged Yearning",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Formrender"
+          ],
+          "weight_pct": null,
+          "rank": 2
+        },
+        {
+          "name": "Halo of Starry Radiance",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Spacetrek Explorer"
+          ],
+          "weight_pct": null,
+          "rank": 3
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_DMG",
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 230%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "HP": "20000-35000+",
+        "CRIT Rate": "20%-40%+",
+        "CRIT DMG": "220-280%+",
+        "Energy Regen": "230% (Before Echo/Passive)"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "phrolova": {
+      "slug": "phrolova",
+      "name": "Phrolova",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Dream of the Lost",
+          "is_3pc": true,
+          "secondary_2pc_options": [
+            "Havoc Eclipse",
+            "Midnight Veil",
+            "Frosty Resolve"
+          ],
+          "main_echoes": [
+            "Nightmare: Hecate"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "CRIT_RATE",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 0,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "CRIT Rate": "70-85%+",
+        "CRIT DMG": "240-290%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "aemeath": {
+      "slug": "aemeath",
+      "name": "Aemeath",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Trailblazing Star",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Hyvatia"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        },
+        {
+          "name": "Flaming Clawprint",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Lioness of Glory"
+          ],
+          "weight_pct": 95.0,
+          "rank": 2
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "ATK": "2000-2500+",
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "220-280%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "anna": {
+      "slug": "anna",
+      "name": "Anna",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Thorns of Ambition",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Polemos"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        },
+        {
+          "name": "Pact of Neonlight Leap",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Hyvatia"
+          ],
+          "weight_pct": 100.0,
+          "rank": 2
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "230-280%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "carlotta": {
+      "slug": "carlotta",
+      "name": "Carlotta",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Frosty Resolve",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Sentry Construct"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "ATK": "2000-2400+",
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "250-300%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "camellya": {
+      "slug": "camellya",
+      "name": "Camellya",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Havoc Eclipse",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Crownless",
+            "Dreamless"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "ATK": "2000-2400+",
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "240-280%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "changli": {
+      "slug": "changli",
+      "name": "Changli",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Molten Rift",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Inferno Rider",
+            "Inferno Rider"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "ATK": "2000-2400+",
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "240-280%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "jiyan": {
+      "slug": "jiyan",
+      "name": "Jiyan",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Sierra Gale",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Feilian Beringal",
+            "Feilian Beringal"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {
+        "ATK": "2000-2400+",
+        "CRIT Rate": "65-80%+",
+        "CRIT DMG": "240-280%+",
+        "Energy Regen": "120-135%+"
+      },
+      "fetched_at": "2026-12-23"
+    },
+    "yinlin": {
+      "slug": "yinlin",
+      "name": "Yinlin",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Empyrean Anthem",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Tempest Mephis",
+            "Hecate"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        },
+        {
+          "name": "Void Thunder",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Tempest Mephis"
+          ],
+          "weight_pct": 94.0,
+          "rank": 2
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "xiangli-yao": {
+      "slug": "xiangli-yao",
+      "name": "Xiangli Yao",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Void Thunder",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Tempest Mephis",
+            "Tempest Mephis"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "zhezhi": {
+      "slug": "zhezhi",
+      "name": "Zhezhi",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Empyrean Anthem",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Hecate"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        },
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 96.0,
+          "rank": 2
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "phoebe": {
+      "slug": "phoebe",
+      "name": "Phoebe",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Eternal Radiance",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Mourning Aix"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "brant": {
+      "slug": "brant",
+      "name": "Brant",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Tidebreaking Courage",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Dragon of Dirge"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 250%"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "cantarella": {
+      "slug": "cantarella",
+      "name": "Cantarella",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Midnight Veil",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Lorelei"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "zani": {
+      "slug": "zani",
+      "name": "Zani",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Eternal Radiance",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Mourning Aix"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "ciaccona": {
+      "slug": "ciaccona",
+      "name": "Ciaccona",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Gusts of Welkin",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Reminiscence: Fleurdelys"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "cartethyia": {
+      "slug": "cartethyia",
+      "name": "Cartethyia",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Windward Pilgrimage",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Reminiscence: Fleurdelys"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lupa": {
+      "slug": "lupa",
+      "name": "Lupa",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Flaming Clawprint",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Lioness of Glory"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "augusta": {
+      "slug": "augusta",
+      "name": "Augusta",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Crown of Valor",
+          "is_3pc": true,
+          "secondary_2pc_options": [
+            "Void Thunder",
+            "Empyrean Anthem"
+          ],
+          "main_echoes": [
+            "Nightmare: Tempest Mephis"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "iuno": {
+      "slug": "iuno",
+      "name": "Iuno",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Crown of Valor",
+          "is_3pc": true,
+          "secondary_2pc_options": [
+            "Sierra Gale",
+            "Windward Pilgrimage"
+          ],
+          "main_echoes": [
+            "Lady of the Sea"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "galbrena": {
+      "slug": "galbrena",
+      "name": "Galbrena",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Flamewing's Shadow",
+          "is_3pc": true,
+          "secondary_2pc_options": [
+            "Molten Rift",
+            "Flaming Clawprint"
+          ],
+          "main_echoes": [
+            "Lioness of Glory"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "qiuyuan": {
+      "slug": "qiuyuan",
+      "name": "Qiuyuan",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Law of Harmony",
+          "is_3pc": true,
+          "secondary_2pc_options": [
+            "Sierra Gale",
+            "Gusts of Welkin"
+          ],
+          "main_echoes": [
+            "Fenrico"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "chisa": {
+      "slug": "chisa",
+      "name": "Chisa",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Thread of Severed Fate",
+          "is_3pc": true,
+          "secondary_2pc_options": [
+            "Havoc Eclipse",
+            "Midnight Veil"
+          ],
+          "main_echoes": [
+            "Nightmare: Hecate"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "roccia": {
+      "slug": "roccia",
+      "name": "Roccia",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Midnight Veil",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "verina": {
+      "slug": "verina",
+      "name": "Verina",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Rejuvenating Glow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Fallacy of No Return",
+            "Bell-Borne Geochelone"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "HEALING_BONUS",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 220%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "encore": {
+      "slug": "encore",
+      "name": "Encore",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Molten Rift",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Inferno Rider",
+            "Inferno Rider"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "calcharo": {
+      "slug": "calcharo",
+      "name": "Calcharo",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Void Thunder",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Thundering Mephis",
+            "Tempest Mephis"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "jianxin": {
+      "slug": "jianxin",
+      "name": "Jianxin",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lingyang": {
+      "slug": "lingyang",
+      "name": "Lingyang",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Freezing Frost",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Lampylumen Myriad"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "rover-spectro": {
+      "slug": "rover-spectro",
+      "name": "Rover (Spectro)",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Eternal Radiance",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Mourning Aix"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        },
+        {
+          "name": "Celestial Light",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Jué"
+          ],
+          "weight_pct": 92.0,
+          "rank": 2
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "rover-havoc": {
+      "slug": "rover-havoc",
+      "name": "Rover (Havoc)",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Havoc Eclipse",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Dreamless",
+            "Nightmare: Crownless"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "rover-aero": {
+      "slug": "rover-aero",
+      "name": "Rover (Aero)",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Gusts of Welkin",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Reminiscence: Fleurdelys"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "sanhua": {
+      "slug": "sanhua",
+      "name": "Sanhua",
+      "element": "Glacio",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "mortefi": {
+      "slug": "mortefi",
+      "name": "Mortefi",
+      "element": "Fusion",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Empyrean Anthem",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Hecate"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        },
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 95.0,
+          "rank": 2
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "baizhi": {
+      "slug": "baizhi",
+      "name": "Baizhi",
+      "element": "Glacio",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Rejuvenating Glow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Fallacy of No Return",
+            "Bell-Borne Geochelone"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "HEALING_BONUS",
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 220%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "danjin": {
+      "slug": "danjin",
+      "name": "Danjin",
+      "element": "Havoc",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Havoc Eclipse",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nightmare: Crownless",
+            "Dreamless"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "chixia": {
+      "slug": "chixia",
+      "name": "Chixia",
+      "element": "Fusion",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Molten Rift",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Inferno Rider"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "yangyang": {
+      "slug": "yangyang",
+      "name": "Yangyang",
+      "element": "Aero",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "yuanwu": {
+      "slug": "yuanwu",
+      "name": "Yuanwu",
+      "element": "Electro",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Rejuvenating Glow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Fallacy of No Return"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "DEF_PCT",
+            "HEALING_BONUS"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "DEF_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "DEF_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 180%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "DEF_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "DEF_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "taoqi": {
+      "slug": "taoqi",
+      "name": "Taoqi",
+      "element": "Havoc",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "DEF_PCT",
+            "CRIT_RATE"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "DEF_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "DEF_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 180%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "DEF_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "DEF_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "aalto": {
+      "slug": "aalto",
+      "name": "Aalto",
+      "element": "Aero",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Sierra Gale",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Feilian Beringal"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "youhu": {
+      "slug": "youhu",
+      "name": "Youhu",
+      "element": "Glacio",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Rejuvenating Glow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Fallacy of No Return"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "HEALING_BONUS",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 200%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lumi": {
+      "slug": "lumi",
+      "name": "Lumi",
+      "element": "Electro",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "buling": {
+      "slug": "buling",
+      "name": "Buling",
+      "element": "Electro",
+      "rarity": 4,
+      "sonata_options": [
+        {
+          "name": "Moonlit Clouds",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Impermanence Heron"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "denia": {
+      "slug": "denia",
+      "name": "Denia",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Rite of Gilded Revelation",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Fallacy of No Return"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "hiyuki": {
+      "slug": "hiyuki",
+      "name": "Hiyuki",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Frosty Resolve",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Sentry Construct"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "hsin": {
+      "slug": "hsin",
+      "name": "Hsin",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Windward Pilgrimage",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Reminiscence: Fleurdelys"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "jingran": {
+      "slug": "jingran",
+      "name": "Jingran",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Radiant Dawn",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Jué"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lily": {
+      "slug": "lily",
+      "name": "Lily",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Chromatic Foam",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Lampylumen Myriad"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lucilla": {
+      "slug": "lucilla",
+      "name": "Lucilla",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Midnight Veil",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Lorelei"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lucielle": {
+      "slug": "lucielle",
+      "name": "Lucielle",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Heart of Sworn Vigil",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Spacetrek Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lucy": {
+      "slug": "lucy",
+      "name": "Lucy",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Trailblazing Star",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Hyvatia"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "luuk-herssen": {
+      "slug": "luuk-herssen",
+      "name": "Luuk Herssen",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Sound of True Name",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Sentry Construct"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "GLACIO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "lynae": {
+      "slug": "lynae",
+      "name": "Lynae",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Halo of Starry Radiance",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Spacetrek Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "SPECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "mornye": {
+      "slug": "mornye",
+      "name": "Mornye",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Echoes of Silence",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nameless Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "qingxiao": {
+      "slug": "qingxiao",
+      "name": "Qingxiao",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Azure Tempest",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Reminiscence: Fleurdelys"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "rebecca": {
+      "slug": "rebecca",
+      "name": "Rebecca",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Gilded Reverie",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Tempest Mephis"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "sigrika": {
+      "slug": "sigrika",
+      "name": "Sigrika",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Ashen Vow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Hyvatia"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "suisui": {
+      "slug": "suisui",
+      "name": "Suisui",
+      "element": "Glacio",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Flower of Tinged Yearning",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Formrender"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "HEALING_BONUS",
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "GLACIO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 220%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "suoming": {
+      "slug": "suoming",
+      "name": "Suoming",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Endless Resonance",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nameless Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "yangyang-xuanling": {
+      "slug": "yangyang-xuanling",
+      "name": "Yangyang Xuanling",
+      "element": "Aero",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Azure Tempest",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Reminiscence: Fleurdelys"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "AERO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "april": {
+      "slug": "april",
+      "name": "April",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Vow for Tomorrow",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nameless Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "SKILL_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "cairn": {
+      "slug": "cairn",
+      "name": "Cairn",
+      "element": "Havoc",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Reel of Spliced Memories",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Nameless Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "HAVOC_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HEAVY_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "gordia": {
+      "slug": "gordia",
+      "name": "Gordia",
+      "element": "Fusion",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Thorns of Ambition",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Polemos"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "FUSION_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "BASIC_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "iya": {
+      "slug": "iya",
+      "name": "Iya",
+      "element": "Spectro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Radiant Dawn",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Formrender"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "HEALING_BONUS",
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ENERGY_REGEN",
+            "SPECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "HP_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until 220%"
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": true,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_PCT",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "HP_FLAT",
+          "rank": 5,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 6,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    },
+    "simulsys": {
+      "slug": "simulsys",
+      "name": "Simulsys",
+      "element": "Electro",
+      "rarity": 5,
+      "sonata_options": [
+        {
+          "name": "Pact of Neonlight Leap",
+          "is_3pc": false,
+          "secondary_2pc_options": [],
+          "main_echoes": [
+            "Spacetrek Explorer"
+          ],
+          "weight_pct": 100.0,
+          "rank": 1
+        }
+      ],
+      "slots_43311": [
+        {
+          "slot_index": 0,
+          "cost": 4,
+          "preferred_main_stats": [
+            "CRIT_RATE",
+            "CRIT_DMG"
+          ]
+        },
+        {
+          "slot_index": 1,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG"
+          ]
+        },
+        {
+          "slot_index": 2,
+          "cost": 3,
+          "preferred_main_stats": [
+            "ELECTRO_DMG",
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 3,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        },
+        {
+          "slot_index": 4,
+          "cost": 1,
+          "preferred_main_stats": [
+            "ATK_PCT"
+          ]
+        }
+      ],
+      "substat_priority": [
+        {
+          "stat": "ENERGY_REGEN",
+          "rank": 0,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": "Until Satisfied"
+        },
+        {
+          "stat": "CRIT_RATE",
+          "rank": 1,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "CRIT_DMG",
+          "rank": 1,
+          "tied_with_prev": true,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_PCT",
+          "rank": 2,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "LIBERATION_DMG",
+          "rank": 3,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        },
+        {
+          "stat": "ATK_FLAT",
+          "rank": 4,
+          "tied_with_prev": false,
+          "soft_greater": false,
+          "threshold_note": null
+        }
+      ],
+      "endgame_targets": {},
+      "fetched_at": "2026-12-23"
+    }
+  }
+}
