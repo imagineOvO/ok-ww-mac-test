@@ -181,7 +181,7 @@ class TestPrydwenParser(unittest.TestCase):
 
     def test_offline_and_corrupt_response_fallback(self):
         self.assertIn('raw.githubusercontent.com', DEFAULT_GITHUB_SNAPSHOT_URL)
-        snapshot = Path('/tmp/okww-echo-builder/assets/prydwen_ww_snapshot.json')
+        snapshot = Path(__file__).resolve().parents[1] / 'assets' / 'prydwen_ww_snapshot.json'
         with tempfile.TemporaryDirectory() as tmp:
             cache_dir = Path(tmp)
 
@@ -203,7 +203,7 @@ class TestPrydwenParser(unittest.TestCase):
             self.assertGreaterEqual(len(chars2), 60)
 
     def test_custom_builds_override_and_bundled_snapshot_integrity(self):
-        snapshot = Path('/tmp/okww-echo-builder/assets/prydwen_ww_snapshot.json')
+        snapshot = Path(__file__).resolve().parents[1] / 'assets' / 'prydwen_ww_snapshot.json'
         self.assertTrue(snapshot.is_file())
         self.assertLess(snapshot.stat().st_size, 2 * 1024 * 1024)
         data = json.loads(snapshot.read_text(encoding='utf-8'))

@@ -16,15 +16,20 @@ from src.echo_builder.planner import EchoBuildPlanner, PlannerConfig
 from src.echo_builder.prydwen import PrydwenRepository
 
 
-SNAPSHOT = Path('/tmp/okww-echo-builder/assets/prydwen_ww_snapshot.json')
+SNAPSHOT = Path(__file__).resolve().parents[1] / 'assets' / 'prydwen_ww_snapshot.json'
 
 
 class TestEchoPlanner(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.repo = PrydwenRepository(cache_dir=Path('/tmp/okww-test-data/planner_cache'), snapshot_path=SNAPSHOT, remote_snapshot_url=None)
+        cls._tmp_dir = tempfile.TemporaryDirectory()
+        cls.repo = PrydwenRepository(cache_dir=Path(cls._tmp_dir.name), snapshot_path=SNAPSHOT, remote_snapshot_url=None)
         cls.jinhsi = cls.repo.get_build('jinhsi')
         cls.phrolova = cls.repo.get_build('phrolova')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp_dir.cleanup()
 
     def test_distinct_echo_species_enforced_and_main_echo_on_slot0(self):
         with tempfile.TemporaryDirectory() as tmp:

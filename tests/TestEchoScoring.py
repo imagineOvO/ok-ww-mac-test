@@ -1,3 +1,4 @@
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -6,15 +7,20 @@ from src.echo_builder.prydwen import PrydwenRepository
 from src.echo_builder.scoring import CustomScoringConfig, EchoScorer, compile_substat_weights, roll_quality
 
 
-SNAPSHOT = Path('/tmp/okww-echo-builder/assets/prydwen_ww_snapshot.json')
+SNAPSHOT = Path(__file__).resolve().parents[1] / 'assets' / 'prydwen_ww_snapshot.json'
 
 
 class TestEchoScoring(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.repo = PrydwenRepository(cache_dir=Path('/tmp/okww-test-data/scorer_cache'), snapshot_path=SNAPSHOT, remote_snapshot_url=None)
+        cls._tmp_dir = tempfile.TemporaryDirectory()
+        cls.repo = PrydwenRepository(cache_dir=Path(cls._tmp_dir.name), snapshot_path=SNAPSHOT, remote_snapshot_url=None)
         cls.jinhsi = cls.repo.get_build('jinhsi')
         cls.shorekeeper = cls.repo.get_build('the-shorekeeper')
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp_dir.cleanup()
 
     def test_roll_quality_min_mid_max_clamping(self):
         self.assertAlmostEqual(roll_quality(SubstatId.CRIT_RATE, 6.3), 0.5, places=4)
