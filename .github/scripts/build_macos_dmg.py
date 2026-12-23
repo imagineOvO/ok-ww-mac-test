@@ -436,6 +436,16 @@ def prune_bundled_python(python_dir: Path) -> None:
             if fn.endswith((".pyc", ".pyo", ".pyi", ".a")):
                 _remove_path(root_p / fn)
 
+    # Remove dangling symlinks left after pruning (codesign --verify fails on them).
+    for dirpath, dirnames, filenames in os.walk(python_dir, topdown=True):
+        root_p = Path(dirpath)
+        for name in list(dirnames) + list(filenames):
+            entry = root_p / name
+            if entry.is_symlink() and not entry.exists():
+                entry.unlink(missing_ok=True)
+                if name in dirnames:
+                    dirnames.remove(name)
+
 
 def thin_macho_binaries_to_arm64(root: Path) -> int:
     """Thin universal (fat) Mach-O binaries under root to arm64 while preserving symlinks and modes."""
@@ -488,6 +498,12 @@ def bundle_python_runtime(
     """Copy a standalone relocatable CPython prefix and install runtime dependencies into it."""
     if not (src_python_prefix / "bin" / "python3.12").exists():
         raise FileNotFoundError(f"Expected standalone python3.12 under {src_python_prefix / 'bin'}")
+    if not (src_python_prefix / "lib" / "libpython3.12.dylib").exists():
+        raise FileNotFoundError(
+            f"Expected relocatable standalone libpython3.12.dylib under {src_python_prefix / 'lib'} "
+            f"(got framework or non-standalone Python at {src_python_prefix}). "
+            "Use uv's managed standalone CPython via --python-preference only-managed."
+        )
 
     print(f"Copying standalone Python runtime from {src_python_prefix} -> {dst_python_dir}", flush=True)
     shutil.copytree(src_python_prefix, dst_python_dir, symlinks=True, ignore=_ignore_python_stdlib)
@@ -505,6 +521,12 @@ def bundle_python_runtime(
         if offline:
             cmd.append("--offline")
         _run(cmd)
+
+    if not (dst_python_dir / "lib" / "python3.12" / "site-packages" / "ok").is_dir():
+        raise RuntimeError(
+            f"Expected 'ok' package inside bundled site-packages ({dst_python_dir / 'lib' / 'python3.12' / 'site-packages'}); "
+            "uv pip install may have targeted a host Python environment instead."
+        )
 
     prune_bundled_python(dst_python_dir)
     thin_macho_binaries_to_arm64(dst_python_dir)

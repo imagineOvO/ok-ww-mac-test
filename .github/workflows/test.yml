@@ -205,7 +205,11 @@ jobs:
         env:
           BUILD_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          uv run --python 3.12 --no-project .github/scripts/build_macos_dmg.py \
+          uv python install --python-preference only-managed 3.12
+          STANDALONE_PY=$(uv python find --no-project --python-preference only-managed 3.12)
+          echo "Using standalone Python: $STANDALONE_PY"
+          uv run --python "$STANDALONE_PY" --no-project .github/scripts/build_macos_dmg.py \
+            --python "$STANDALONE_PY" \
             --version "$BUILD_VERSION" \
             --output-dir dist \
             --verify-dmg

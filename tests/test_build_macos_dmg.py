@@ -121,12 +121,19 @@ class TestBuildMacOSDMG(unittest.TestCase):
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text("x", encoding="utf-8")
 
+            dangling_link = py_dir / "Headers"
+            dangling_link.symlink_to(py_dir / "include" / "python3.12")
+            valid_link = py_dir / "lib" / "libpython_link.dylib"
+            valid_link.symlink_to(py_dir / "lib" / "libpython3.12.dylib")
+
             self.mod.prune_bundled_python(py_dir)
 
             for target in removed_targets:
                 self.assertFalse(target.exists(), f"Expected removed: {target}")
             for target in kept_targets:
                 self.assertTrue(target.exists(), f"Expected preserved: {target}")
+            self.assertFalse(dangling_link.is_symlink(), "Expected dangling symlink removed")
+            self.assertTrue(valid_link.is_symlink() and valid_link.exists(), "Expected valid symlink preserved")
 
     def test_copy_app_files_excludes_non_runtime_docs(self):
         with tempfile.TemporaryDirectory() as tmp:
