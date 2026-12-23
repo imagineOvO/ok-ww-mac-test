@@ -281,6 +281,12 @@ QWidget#kitSidebar {{
     background: {sidebar_bg};
     border-right: 1px solid {sidebar_border};
 }}
+QWidget#kitSidebar QLabel[role="section"] {{
+    color: {text_secondary};
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}}
 
 QLabel#titleBadge {{
     background: {chip_bg};
@@ -364,6 +370,9 @@ Card[look="inset"] {{
 }}
 SettingRow[first="false"] {{
     border-top: 1px solid {runbar_border};
+}}
+SettingRow[indent="true"] {{
+    border-left: 2px solid {tonal_border};
 }}
 
 Button {{
@@ -580,6 +589,15 @@ QLabel#permTitle {{
 QLabel#permDesc {{
     color: {text_secondary};
     font-size: 12px;
+}}
+QLabel#updateVersionBadge {{
+    color: {accent.name()};
+    background: {tonal_bg};
+    border: 1px solid {tonal_border};
+    border-radius: 9px;
+    padding: 2px 9px;
+    font-size: 11px;
+    font-weight: 600;
 }}
 QPlainTextEdit#updateNotes {{
     background: {card_bg};

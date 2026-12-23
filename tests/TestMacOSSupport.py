@@ -2199,7 +2199,7 @@ class TestMacOSSupport(unittest.TestCase):
         self.assertEqual((mw.ok_config['window_width'], mw.ok_config['window_height']), (1200, 800))
         mw.deleteLater()
 
-        # TasksPage.detail has compact anti-crush minimumWidth >= 360
+        # TasksPage adapts cleanly with HIG master-detail minimums
         from ok import og
         old_executor = getattr(og, 'executor', None)
         old_tm = getattr(og, 'task_manager', None)
@@ -2211,8 +2211,9 @@ class TestMacOSSupport(unittest.TestCase):
             )
             og.task_manager = None
             page = ok_tasks_page.TasksPage()
-            self.assertGreaterEqual(page.detail.minimumWidth(), 360)
-            self.assertEqual(page.list_holder.width(), 290)
+            self.assertGreaterEqual(page.detail.minimumWidth(), qt_ui.MACOS_TASKS_DETAIL_MIN_WIDTH)
+            self.assertGreaterEqual(page.list_holder.width(), qt_ui.MACOS_TASKS_LIST_MIN_WIDTH)
+            self.assertLessEqual(page.list_holder.width(), qt_ui.MACOS_TASKS_LIST_MAX_WIDTH)
             page.dispose()
             page.deleteLater()
         finally:
@@ -2696,10 +2697,14 @@ class TestMacOSSupport(unittest.TestCase):
         # Version parsing and comparisons
         self.assertEqual(updater.parse_version_tuple('v3.8.37-mac.2'), (3, 8, 37, 0, 2))
         self.assertEqual(updater.parse_version_tuple('v3.8.37'), (3, 8, 37, 1, 0))
+        self.assertEqual(updater.parse_version_tuple('v4.0-test'), (4, 0, 0, 0, 0))
+        self.assertEqual(updater.parse_version_tuple('v4.0.0'), (4, 0, 0, 1, 0))
         self.assertIsNone(updater.parse_version_tuple('dev'))
         self.assertIsNone(updater.parse_version_tuple('dev-12345678'))
         self.assertTrue(updater.is_newer_version('v3.8.37-mac.2', 'v3.8.37-mac.1'))
         self.assertTrue(updater.is_newer_version('v3.8.37', 'v3.8.37-mac.2'))
+        self.assertTrue(updater.is_newer_version('v4.0-test', 'v3.8.37-mac.2'))
+        self.assertTrue(updater.is_newer_version('v4.0.0', 'v4.0-test'))
         self.assertFalse(updater.is_newer_version('v3.8.37-mac.1', 'v3.8.37-mac.1'))
         self.assertFalse(updater.is_newer_version('v3.8.36-mac.7', 'v3.8.37-mac.1'))
         self.assertFalse(updater.is_newer_version('v3.8.37-mac.2', 'dev'))
@@ -2840,6 +2845,163 @@ class TestMacOSSupport(unittest.TestCase):
 
         for w in (row_with_desc, row_no_desc, trow, tdetail, cs, mb, fake_mw):
             w.deleteLater()
+
+    def test_macos_hig_layout_hierarchy_alignment_and_responsiveness(self):
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication, QScrollArea, QSpacerItem
+        import ok.ui.qt.about.AboutTab as ok_about
+        import ok.ui.qt.debug.diagnosis_page as ok_diag_page
+        import ok.ui.qt.kit.cards as ok_cards
+        import ok.ui.qt.kit.navigation as ok_nav
+        import ok.ui.qt.settings.GlobalConfigTab as ok_gct
+        import ok.ui.qt.settings.settings_page as ok_settings_page
+        import ok.ui.qt.shell.log_page as ok_log_page
+        import ok.ui.qt.tasks.config_editors as ok_editors
+        import ok.ui.qt.tasks.tasks_page as ok_tasks_page
+        from ok import og
+        from ok.util.config import Config, ConfigOption
+        from src.macos_support import liquid_glass, qt_ui, updater
+        from src.macos_support.permissions_ui import MacOSPermissionsDialog
+
+        app = QApplication.instance() or QApplication([])
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+
+        # Sidebar follows 8pt HIG width & spacing
+        self.assertEqual(ok_nav.EXPANDED_WIDTH, 200)
+        nav = ok_nav.NavigationView()
+        nav.add_section('main', 'Main')
+        item = nav.add_item('tasks', 'Tasks', 'tasks', section='main')
+        self.assertEqual(nav.width(), 200)
+        self.assertEqual(item.height(), 32)
+        nav.deleteLater()
+
+        # MultiSelectionEditor stacks cleanly below the title row inside SettingRow
+        cfg = Config('hig_mse_test', {'opts': ['A']})
+        editor = ok_editors.MultiSelectionEditor(
+            {'opts': 'Extra tasks description'},
+            ['Check Weekly Garden', 'Auto Farm all Nightmare Nest', 'Merge Echoes'],
+            cfg,
+            'opts',
+        )
+        self.assertTrue(editor.control.property('macStackedControl'))
+        row = ok_cards.SettingRow('Additional Tasks', 'Runs after daily', editor.control)
+        row.set_indent(True)
+        self.assertEqual(row.property('indent'), True)
+        row.resize(340, 200)
+        row.show()
+        app.processEvents()
+        self.assertTrue(row._macos_stacked)
+        self.assertGreaterEqual(editor.control.y(), row.title_label.y() + row.title_label.height() - 1)
+        self.assertLessEqual(editor.control.x() + editor.control.width(), row.width() + 1)
+
+        # TasksPage master-detail adapts smoothly without overflow at 760px (sidebar open & closed) and 1200px
+        old_executor = getattr(og, 'executor', None)
+        old_tm = getattr(og, 'task_manager', None)
+        try:
+            og.executor = Mock(
+                onetime_tasks=[],
+                trigger_tasks=[],
+                global_config=Mock(get_all_visible_configs=lambda: []),
+            )
+            og.task_manager = None
+
+            tpage = ok_tasks_page.TasksPage()
+            self.assertEqual(tpage.onetime_section.property('look'), 'inset')
+            self.assertEqual(tpage.trigger_section.property('look'), 'inset')
+            self.assertEqual(tpage.onetime_section.header.height(), 40)
+
+            # 760px window with 200px sidebar open -> TasksPage gets 560px
+            tpage.resize(560, 468)
+            tpage.show()
+            app.processEvents()
+            m = tpage.layout().contentsMargins()
+            total_needed = m.left() + m.right() + tpage.list_holder.width() + 12 + tpage.detail.minimumWidth()
+            self.assertLessEqual(total_needed, 560)
+
+            # 1200px window with sidebar closed -> list caps at 280px
+            tpage.resize(1200, 748)
+            app.processEvents()
+            self.assertEqual(tpage.list_holder.width(), qt_ui.MACOS_TASKS_LIST_MAX_WIDTH)
+            self.assertGreaterEqual(tpage.detail.width(), 800)
+
+            # Readable column centering on SettingsPage, GlobalConfigTab, AboutTab
+            spage = ok_settings_page.SettingsPage()
+            spage.resize(1280, 720)
+            spage.show()
+            app.processEvents()
+            sm = spage.column.contentsMargins()
+            self.assertGreater(sm.left(), qt_ui.MACOS_PAGE_MARGIN_H)
+            self.assertEqual(sm.left(), sm.right())
+            spage.resize(760, 520)
+            app.processEvents()
+            sm_narrow = spage.column.contentsMargins()
+            self.assertEqual(sm_narrow.left(), qt_ui.MACOS_PAGE_MARGIN_H)
+            self.assertEqual(sm_narrow.right(), qt_ui.MACOS_PAGE_MARGIN_H)
+
+            gopt = ConfigOption('Demo Tab', {'k': False}, show_at_tab=True)
+            gcfg = Config('hig_gct_test', {'k': False})
+            gct = ok_gct.GlobalConfigTab(gcfg, gopt)
+            gct.resize(1280, 720)
+            gct.show()
+            app.processEvents()
+            g_scroll = gct.findChildren(QScrollArea)[0]
+            gm = g_scroll.widget().layout().contentsMargins()
+            self.assertGreater(gm.left(), qt_ui.MACOS_PAGE_MARGIN_H)
+            self.assertEqual(gm.left(), gm.right())
+
+            about = ok_about.AboutTab(config.config, pyappify_module=Mock())
+            about.resize(1280, 720)
+            about.show()
+            app.processEvents()
+            am = about.vBoxLayout.contentsMargins()
+            self.assertGreater(am.left(), qt_ui.MACOS_PAGE_MARGIN_H)
+            self.assertEqual(am.left(), am.right())
+
+            # LogPage removes orphaned spacer after hidden display label so level_combo aligns with view
+            lpage = ok_log_page.LogPage()
+            lpage.resize(900, 500)
+            lpage.show()
+            app.processEvents()
+            toolbar = lpage.layout().itemAt(0).layout()
+            self.assertFalse(isinstance(toolbar.itemAt(1), QSpacerItem))
+            self.assertEqual(lpage.level_combo.x(), lpage.view.x())
+
+            # DiagnosisPage adapts its right Recent sidebar cleanly
+            dpage = ok_diag_page.DiagnosisPage(Mock(), debug=False)
+            dpage.resize(760, 500)
+            dpage.show()
+            app.processEvents()
+            self.assertEqual(dpage._macos_diag_side.width(), qt_ui.MACOS_DIAG_SIDEBAR_MIN_WIDTH)
+            dpage.resize(1280, 720)
+            app.processEvents()
+            self.assertEqual(dpage._macos_diag_side.width(), qt_ui.MACOS_DIAG_SIDEBAR_MAX_WIDTH)
+
+            # Dialogs use HIG 20px outer margins and theme-aware badge QSS
+            with patch('src.macos_support.permissions_ui.get_macos_permissions_status', return_value={
+                'screen_recording': True, 'accessibility': False, 'notifications': 'not_determined', 'all_granted': False,
+            }):
+                pdlg = MacOSPermissionsDialog(locale_name='en')
+                pm = pdlg.layout().contentsMargins()
+                self.assertEqual((pm.left(), pm.top(), pm.right(), pm.bottom()), (20, 16, 20, 16))
+                pdlg.deleteLater()
+
+            udlg = updater.MacOSUpdateDialog(
+                {'version': 'v4.0-test', 'body': 'Test notes', 'dmg_size': 104857600},
+                current_version='v3.8.37-mac.2',
+                locale_name='en',
+            )
+            um = udlg.layout().contentsMargins()
+            self.assertEqual((um.left(), um.top(), um.right(), um.bottom()), (20, 16, 20, 16))
+            self.assertEqual(udlg.version_badge.styleSheet(), '')
+            self.assertIn('QLabel#updateVersionBadge', liquid_glass.build_macos_liquid_glass_qss(ok_theme.theme))
+            udlg.deleteLater()
+
+            tpage.dispose()
+            for w in (row, editor, tpage, spage, gct, about, lpage, dpage):
+                w.deleteLater()
+        finally:
+            og.executor = old_executor
+            og.task_manager = old_tm
 
 
 if __name__ == '__main__':

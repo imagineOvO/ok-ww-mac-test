@@ -125,11 +125,11 @@ class MacOSPermissionsDialog(QDialog):
 
         s = self._strings
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(16)
 
         header = QHBoxLayout()
-        header.setSpacing(6)
+        header.setSpacing(8)
         title = QLabel(s['title'])
         title.setObjectName('permTitle')
         header.addWidget(title)
@@ -141,6 +141,9 @@ class MacOSPermissionsDialog(QDialog):
         header.addStretch(1)
         layout.addLayout(header)
 
+        cards_layout = QVBoxLayout()
+        cards_layout.setContentsMargins(0, 0, 0, 0)
+        cards_layout.setSpacing(8)
         rows = (
             ('screen_recording', 'ScreenCapture', s['screen_recording'], s['screen_recording_desc']),
             ('accessibility', 'Accessibility', s['accessibility'], s['accessibility_desc']),
@@ -151,7 +154,7 @@ class MacOSPermissionsDialog(QDialog):
             card = QFrame(self)
             card.setObjectName('permCard')
             row_layout = QHBoxLayout(card)
-            row_layout.setContentsMargins(12, 10, 12, 10)
+            row_layout.setContentsMargins(14, 12, 14, 12)
             row_layout.setSpacing(8)
 
             name_label = QLabel(f'<b>{label_text}</b>')
@@ -163,7 +166,7 @@ class MacOSPermissionsDialog(QDialog):
 
             status_label = QLabel()
             status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            status_label.setMinimumWidth(72)
+            status_label.setMinimumWidth(84)
             self._status_labels[key] = status_label
             row_layout.addWidget(status_label, 0, Qt.AlignmentFlag.AlignVCenter)
 
@@ -172,7 +175,8 @@ class MacOSPermissionsDialog(QDialog):
             open_btn.clicked.connect(lambda _checked=False, p=pane: open_privacy_settings(p, force=True))
             row_layout.addWidget(open_btn, 0, Qt.AlignmentFlag.AlignVCenter)
 
-            layout.addWidget(card)
+            cards_layout.addWidget(card)
+        layout.addLayout(cards_layout)
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)

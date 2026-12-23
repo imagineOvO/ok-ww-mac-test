@@ -16,10 +16,120 @@ MACOS_MONO_FONT_FAMILY = '"SF Mono", "Menlo", "Monaco", monospace'
 MACOS_MIN_WINDOW_WIDTH = 760
 MACOS_MIN_WINDOW_HEIGHT = 520
 
+# Apple HIG — Layout (8pt spatial grid, readable column, master-detail rhythm)
+MACOS_GRID_UNIT = 8
+MACOS_PAGE_MARGIN_H = 16
+MACOS_PAGE_MARGIN_TOP = 12
+MACOS_PAGE_MARGIN_BOTTOM = 16
+MACOS_SECTION_SPACING = 20
+MACOS_CARD_PADDING = 16
+MACOS_ROW_PADDING_H = 16
+MACOS_ROW_PADDING_V = 12
+MACOS_ITEM_SPACING = 8
+MACOS_READABLE_MAX_WIDTH = 760
+MACOS_SIDEBAR_WIDTH = 200
+MACOS_SUB_ROW_INDENT = 20
+MACOS_CONTROL_COLUMN = 184
+MACOS_TAB_CONTROL_MAX_WIDTH = 280
+MACOS_TASKS_SPLIT_GAP = 12
+MACOS_TASKS_LIST_MIN_WIDTH = 204
+MACOS_TASKS_LIST_MAX_WIDTH = 280
+MACOS_TASKS_DETAIL_MIN_WIDTH = 312
+MACOS_DIAG_SIDEBAR_MIN_WIDTH = 220
+MACOS_DIAG_SIDEBAR_MAX_WIDTH = 280
+
 MACOS_TITLEBAR_HEIGHT = 52
 MACOS_TITLEBAR_LEFT_WINDOWED = 94
 MACOS_TITLEBAR_LEFT_FULLSCREEN = 16
 MACOS_TITLEBAR_RIGHT = 16
+
+
+def _apply_readable_column_margins(scroll_area, layout, *,
+                                   max_width: int = MACOS_READABLE_MAX_WIDTH,
+                                   base_h: int = MACOS_PAGE_MARGIN_H,
+                                   top: int = MACOS_PAGE_MARGIN_TOP,
+                                   bottom: int = 24) -> None:
+    """Center scrollable form content within ``max_width`` while keeping safe side margins."""
+    if scroll_area is None or layout is None:
+        return
+    viewport = scroll_area.viewport() if hasattr(scroll_area, 'viewport') else None
+    vp_w = viewport.width() if viewport is not None and viewport.width() > 0 else scroll_area.width()
+    if vp_w <= 0:
+        layout.setContentsMargins(base_h, top, base_h, bottom)
+        return
+    extra = max(0, (vp_w - max_width) // 2)
+    layout.setContentsMargins(base_h + extra, top, base_h + extra, bottom)
+
+
+def _install_readable_column_margins(scroll_area, layout, *,
+                                     max_width: int = MACOS_READABLE_MAX_WIDTH,
+                                     base_h: int = MACOS_PAGE_MARGIN_H,
+                                     top: int = MACOS_PAGE_MARGIN_TOP,
+                                     bottom: int = 24) -> None:
+    """Attach a viewport event filter that keeps ``layout`` centered at ``<= max_width``."""
+    from PySide6.QtCore import QEvent, QObject
+
+    if scroll_area is None or layout is None:
+        return
+    viewport = scroll_area.viewport()
+
+    class _ReadableMarginFilter(QObject):
+        def eventFilter(self, obj, event):
+            if event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+                _apply_readable_column_margins(
+                    scroll_area, layout,
+                    max_width=max_width, base_h=base_h, top=top, bottom=bottom,
+                )
+            return False
+
+    flt = _ReadableMarginFilter(scroll_area)
+    viewport.installEventFilter(flt)
+    filters = getattr(scroll_area, '_macos_margin_filters', None)
+    if filters is None:
+        filters = []
+        scroll_area._macos_margin_filters = filters
+    filters.append(flt)
+    _apply_readable_column_margins(
+        scroll_area, layout,
+        max_width=max_width, base_h=base_h, top=top, bottom=bottom,
+    )
+
+
+def _sync_tasks_split_widths(page) -> None:
+    """Adapt TasksPage master/detail widths smoothly from 760px (sidebar open) to wide displays."""
+    list_holder = getattr(page, 'list_holder', None)
+    detail = getattr(page, 'detail', None)
+    if detail is not None:
+        detail.setMinimumWidth(MACOS_TASKS_DETAIL_MIN_WIDTH)
+    if list_holder is None:
+        return
+    page_w = page.width()
+    avail = max(0, page_w - 2 * MACOS_PAGE_MARGIN_H - MACOS_TASKS_SPLIT_GAP)
+    if page_w <= 0 or avail <= 0:
+        list_holder.setFixedWidth(MACOS_TASKS_LIST_MIN_WIDTH)
+        return
+    list_w = max(MACOS_TASKS_LIST_MIN_WIDTH, min(MACOS_TASKS_LIST_MAX_WIDTH, round(avail * 0.31)))
+    if avail >= MACOS_TASKS_LIST_MIN_WIDTH + 360:
+        list_w = min(list_w, avail - 360)
+    elif avail >= MACOS_TASKS_LIST_MIN_WIDTH + MACOS_TASKS_DETAIL_MIN_WIDTH:
+        list_w = min(list_w, avail - MACOS_TASKS_DETAIL_MIN_WIDTH)
+    else:
+        list_w = MACOS_TASKS_LIST_MIN_WIDTH
+    list_w = max(MACOS_TASKS_LIST_MIN_WIDTH, min(MACOS_TASKS_LIST_MAX_WIDTH, int(list_w)))
+    list_holder.setFixedWidth(list_w)
+
+
+def _sync_diagnosis_sidebar_width(page) -> None:
+    """Keep DiagnosisPage screenshot viewer dominant while adapting the Recent sidebar."""
+    side = getattr(page, '_macos_diag_side', None)
+    if side is None:
+        return
+    page_w = page.width()
+    if page_w <= 0:
+        side.setFixedWidth(MACOS_DIAG_SIDEBAR_MIN_WIDTH)
+        return
+    w = max(MACOS_DIAG_SIDEBAR_MIN_WIDTH, min(MACOS_DIAG_SIDEBAR_MAX_WIDTH, round(page_w * 0.27)))
+    side.setFixedWidth(int(w))
 
 
 def _show_help_popover(anchor, text: str) -> None:
@@ -538,9 +648,10 @@ def _patch_flow_layout_and_editors():
     def mac_mse_init(self, config_desc, options, config, key):
         self.options = list(options)
         holder = QWidget()
-        holder.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
-        flow = FL(holder, spacing=16, preferred_width=280, v_spacing=10)
-        flow.setContentsMargins(2, 4, 8, 4)
+        holder.setProperty('macStackedControl', True)
+        holder.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        flow = FL(holder, spacing=16, preferred_width=None, v_spacing=MACOS_ITEM_SPACING)
+        flow.setContentsMargins(0, 2, 0, 2)
         self.check_boxes = []
         for option in self.options:
             box = QCheckBox(ok_editors._app_tr(option))
@@ -548,7 +659,7 @@ def _patch_flow_layout_and_editors():
             box.toggled.connect(self._on_toggled)
             self.check_boxes.append(box)
             flow.addWidget(box)
-        ok_editors.ConfigEditor.__init__(self, config_desc, config, key, holder, control_width=280)
+        ok_editors.ConfigEditor.__init__(self, config_desc, config, key, holder, control_width=MACOS_CONTROL_COLUMN)
         self.update_value()
 
     MSE.__init__ = mac_mse_init
@@ -570,27 +681,39 @@ def _patch_navigation_and_main_window():
         logger.debug(f'Skipped schedule_index_sync patch: {error}')
 
     NV = ok_nav.NavigationView
+    ok_nav.EXPANDED_WIDTH = MACOS_SIDEBAR_WIDTH
+    ok_nav.SIDEBAR_PADDING = MACOS_GRID_UNIT
     orig_nv_init = NV.__init__
     orig_nv_add_section = NV.add_section
+    orig_nv_add_item = NV.add_item
 
     def mac_nv_init(self, parent=None):
         orig_nv_init(self, parent=parent)
+        self.setFixedWidth(MACOS_SIDEBAR_WIDTH)
         self._bottom.setSpacing(6)
         if self.layout() is not None:
-            m = self.layout().contentsMargins()
-            self.layout().setContentsMargins(m.left(), 8, m.right(), m.bottom())
-            self.layout().setSpacing(8)
+            self.layout().setContentsMargins(MACOS_GRID_UNIT, 12, MACOS_GRID_UNIT, 12)
+            self.layout().setSpacing(6)
 
     def mac_nv_add_section(self, key: str, title: str = None) -> None:
         existed = key in self._sections
         orig_nv_add_section(self, key, title=title)
         if not existed and key in self._sections:
-            _box, box_layout, _header = self._sections[key]
-            box_layout.setContentsMargins(0, 0, 0, 14)
+            _box, box_layout, header = self._sections[key]
+            box_layout.setContentsMargins(0, 0, 0, 16)
             box_layout.setSpacing(6)
+            if header is not None:
+                header.setContentsMargins(10, 4, 8, 4)
+
+    def mac_nv_add_item(self, key: str, text: str, icon=None, section: str = None, bottom: bool = False):
+        item = orig_nv_add_item(self, key, text, icon=icon, section=section, bottom=bottom)
+        if item is not None:
+            item.setFixedHeight(32)
+        return item
 
     NV.__init__ = mac_nv_init
     NV.add_section = mac_nv_add_section
+    NV.add_item = mac_nv_add_item
 
     MW = ok_mw.MainWindow
     orig_mw_init = MW.__init__
@@ -865,15 +988,25 @@ def _patch_navigation_and_main_window():
     orig_tp_init = TP.__init__
     orig_tp_refresh = TP.refresh_tasks
     orig_tp_select = TP.select_task
+    orig_tp_resize = getattr(TP, 'resizeEvent', None)
+    orig_tp_show = getattr(TP, 'showEvent', None)
 
     def mac_tp_init(self, *args, **kwargs):
         orig_tp_init(self, *args, **kwargs)
-        list_holder = getattr(self, 'list_holder', None)
-        if list_holder is not None:
-            list_holder.setFixedWidth(290)
-        detail = getattr(self, 'detail', None)
-        if detail is not None:
-            detail.setMinimumWidth(360)
+        # Calm recessed source list hierarchy vs elevated detail workspace card.
+        for sec_attr in ('onetime_section', 'trigger_section'):
+            sec = getattr(self, sec_attr, None)
+            if sec is not None:
+                sec.setProperty('look', 'inset')
+                if getattr(sec, 'header', None) is not None:
+                    sec.header.setFixedHeight(40)
+                    h_lay = sec.header.layout()
+                    if h_lay is not None:
+                        h_lay.setContentsMargins(12, 0, 12, 0)
+                        h_lay.setSpacing(MACOS_ITEM_SPACING)
+                if getattr(sec, 'rows_layout', None) is not None:
+                    sec.rows_layout.setContentsMargins(MACOS_GRID_UNIT, 6, MACOS_GRID_UNIT, MACOS_GRID_UNIT)
+                    sec.rows_layout.setSpacing(4)
         # Requirement 4: hide Tasks title ("任務") and horizontal filter bar; shown in system menu bar.
         if getattr(self, 'title_label', None) is not None:
             self.title_label.hide()
@@ -884,7 +1017,10 @@ def _patch_navigation_and_main_window():
             )
         lay = self.layout()
         if lay is not None:
-            lay.setContentsMargins(14, 8, 14, 12)
+            lay.setContentsMargins(
+                MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_TOP,
+                MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_BOTTOM,
+            )
             lay.setSpacing(0)
             top_item = lay.itemAt(0)
             if top_item is not None and top_item.layout() is not None:
@@ -892,7 +1028,20 @@ def _patch_navigation_and_main_window():
                 top_item.layout().setContentsMargins(0, 0, 0, 0)
             body_item = lay.itemAt(1)
             if body_item is not None and body_item.layout() is not None:
-                body_item.layout().setSpacing(12)
+                body_item.layout().setSpacing(MACOS_TASKS_SPLIT_GAP)
+        if getattr(self, 'list_column', None) is not None:
+            self.list_column.setSpacing(MACOS_TASKS_SPLIT_GAP)
+        _sync_tasks_split_widths(self)
+
+    def mac_tp_resize(self, event):
+        if orig_tp_resize is not None:
+            orig_tp_resize(self, event)
+        _sync_tasks_split_widths(self)
+
+    def mac_tp_show(self, event):
+        if orig_tp_show is not None:
+            orig_tp_show(self, event)
+        _sync_tasks_split_widths(self)
 
     def mac_tp_refresh(self):
         orig_tp_refresh(self)
@@ -948,6 +1097,8 @@ def _patch_navigation_and_main_window():
     TP.__init__ = mac_tp_init
     TP.refresh_tasks = mac_tp_refresh
     TP.select_task = mac_tp_select
+    TP.resizeEvent = mac_tp_resize
+    TP.showEvent = mac_tp_show
 
 
 def _patch_main_window_notifications():
@@ -1162,7 +1313,10 @@ def _hide_display_labels(widget) -> None:
 
 
 def _patch_minimal_page_headers():
-    # Requirement 4: hide redundant display word hints & section bars on non-task pages.
+    # Requirement 4: hide redundant display word hints & section bars on non-task pages,
+    # and enforce uniform Apple HIG outer margins & readable centered form columns.
+    from PySide6.QtWidgets import QSpacerItem
+
     try:
         ok_settings = importlib.import_module('ok.ui.qt.settings.settings_page')
         SP = ok_settings.SettingsPage
@@ -1177,16 +1331,27 @@ def _patch_minimal_page_headers():
                 if holder is not None and holder is not self:
                     holder.hide()
             col = getattr(self, 'column', None)
+            scroll = getattr(self, 'scroll', None)
             if col is not None:
-                col.setContentsMargins(0, 10, 12, 24)
-                col.setSpacing(20)
+                col.setSpacing(MACOS_SECTION_SPACING)
+                if scroll is not None:
+                    _install_readable_column_margins(
+                        scroll, col,
+                        max_width=MACOS_READABLE_MAX_WIDTH,
+                        base_h=MACOS_PAGE_MARGIN_H,
+                        top=MACOS_PAGE_MARGIN_TOP,
+                        bottom=24,
+                    )
+                else:
+                    col.setContentsMargins(MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_TOP, MACOS_PAGE_MARGIN_H, 24)
             lay = self.layout()
             if lay is not None:
                 first_item = lay.itemAt(0)
                 first_widget = first_item.widget() if first_item is not None else None
-                if first_widget is not None and first_widget is not getattr(self, 'scroll', None):
+                if first_widget is not None and first_widget is not scroll:
                     first_widget.hide()
-                lay.setContentsMargins(16, 10, 12, 0)
+                # Keep outer margins zero so scrollbar hugs the window edge natively.
+                lay.setContentsMargins(0, 0, 0, 0)
                 lay.setSpacing(0)
 
         SP.__init__ = mac_sp_init
@@ -1194,9 +1359,56 @@ def _patch_minimal_page_headers():
         logger.debug(f'Skipped SettingsPage header patch: {error}')
 
     try:
+        ok_gct = importlib.import_module('ok.ui.qt.settings.GlobalConfigTab')
+        from PySide6.QtWidgets import QScrollArea
+        GCT = ok_gct.GlobalConfigTab
+        orig_gct_init = GCT.__init__
+
+        def mac_gct_init(self, *args, **kwargs):
+            orig_gct_init(self, *args, **kwargs)
+            _hide_display_labels(self)
+            scrolls = self.findChildren(QScrollArea)
+            if scrolls:
+                scroll = scrolls[0]
+                contents = scroll.widget()
+                col = contents.layout() if contents is not None else None
+                if col is not None:
+                    col.setSpacing(MACOS_SECTION_SPACING)
+                    _install_readable_column_margins(
+                        scroll, col,
+                        max_width=MACOS_READABLE_MAX_WIDTH,
+                        base_h=MACOS_PAGE_MARGIN_H,
+                        top=MACOS_PAGE_MARGIN_TOP,
+                        bottom=24,
+                    )
+
+        GCT.__init__ = mac_gct_init
+    except Exception as error:
+        logger.debug(f'Skipped GlobalConfigTab layout patch: {error}')
+
+    try:
         ok_about = importlib.import_module('ok.ui.qt.about.AboutTab')
+        from PySide6.QtWidgets import QScrollArea
         AT = ok_about.AboutTab
+        orig_at_init = AT.__init__
         orig_at_build_header = AT._build_header
+
+        def mac_at_init(self, *args, **kwargs):
+            orig_at_init(self, *args, **kwargs)
+            col = getattr(self, 'vBoxLayout', None)
+            if col is not None:
+                col.setSpacing(MACOS_SECTION_SPACING)
+                scrolls = self.findChildren(QScrollArea)
+                if scrolls:
+                    _install_readable_column_margins(
+                        scrolls[0], col,
+                        max_width=MACOS_READABLE_MAX_WIDTH,
+                        base_h=MACOS_PAGE_MARGIN_H,
+                        top=MACOS_PAGE_MARGIN_TOP,
+                        bottom=24,
+                    )
+                else:
+                    col.setContentsMargins(MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_TOP, MACOS_PAGE_MARGIN_H, 24)
 
         def mac_at_build_header(self, config, pyappify_module):
             header = orig_at_build_header(self, config, pyappify_module)
@@ -1205,14 +1417,79 @@ def _patch_minimal_page_headers():
                 ver_lbl.setText(f'{ver_lbl.text()} · macOS arm64')
             return header
 
+        AT.__init__ = mac_at_init
         AT._build_header = mac_at_build_header
     except Exception as error:
         logger.debug(f'Skipped AboutTab header patch: {error}')
 
+    try:
+        ok_log = importlib.import_module('ok.ui.qt.shell.log_page')
+        LP = ok_log.LogPage
+        orig_lp_init = LP.__init__
+
+        def mac_lp_init(self, *args, **kwargs):
+            orig_lp_init(self, *args, **kwargs)
+            _hide_display_labels(self)
+            lay = self.layout()
+            if lay is not None:
+                lay.setContentsMargins(MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_TOP, MACOS_PAGE_MARGIN_H, 12)
+                lay.setSpacing(12)
+                toolbar_item = lay.itemAt(0)
+                toolbar = toolbar_item.layout() if toolbar_item is not None else None
+                if toolbar is not None:
+                    toolbar.setSpacing(MACOS_ITEM_SPACING)
+                    # Remove the orphaned 12px spacer right after the hidden display label so
+                    # level_combo aligns cleanly with the leading edge of logView.
+                    spacer_item = toolbar.itemAt(1)
+                    if isinstance(spacer_item, QSpacerItem):
+                        spacer_item.changeSize(0, 0)
+                        toolbar.removeItem(spacer_item)
+                    toolbar.invalidate()
+
+        LP.__init__ = mac_lp_init
+    except Exception as error:
+        logger.debug(f'Skipped LogPage layout patch: {error}')
+
+    try:
+        ok_diag = importlib.import_module('ok.ui.qt.debug.diagnosis_page')
+        DP = ok_diag.DiagnosisPage
+        orig_dp_init = DP.__init__
+        orig_dp_resize = getattr(DP, 'resizeEvent', None)
+
+        def mac_dp_init(self, *args, **kwargs):
+            orig_dp_init(self, *args, **kwargs)
+            _hide_display_labels(self)
+            lay = self.layout()
+            if lay is not None:
+                lay.setContentsMargins(
+                    MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_TOP,
+                    MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_BOTTOM,
+                )
+                lay.setSpacing(12)
+                header_item = lay.itemAt(0)
+                if header_item is not None and header_item.layout() is not None:
+                    header_item.layout().setSpacing(MACOS_ITEM_SPACING)
+                body_item = lay.itemAt(1)
+                body_lay = body_item.layout() if body_item is not None else None
+                if body_lay is not None:
+                    body_lay.setSpacing(12)
+                    side_item = body_lay.itemAt(1)
+                    side = side_item.widget() if side_item is not None else None
+                    if side is not None:
+                        self._macos_diag_side = side
+                        _sync_diagnosis_sidebar_width(self)
+
+        def mac_dp_resize(self, event):
+            if orig_dp_resize is not None:
+                orig_dp_resize(self, event)
+            _sync_diagnosis_sidebar_width(self)
+
+        DP.__init__ = mac_dp_init
+        DP.resizeEvent = mac_dp_resize
+    except Exception as error:
+        logger.debug(f'Skipped DiagnosisPage layout patch: {error}')
+
     for mod_name, cls_name, method_name in (
-        ('ok.ui.qt.shell.log_page', 'LogPage', '__init__'),
-        ('ok.ui.qt.debug.diagnosis_page', 'DiagnosisPage', '__init__'),
-        ('ok.ui.qt.settings.GlobalConfigTab', 'GlobalConfigTab', '__init__'),
         ('ok.ui.qt.tasks.EditTaskTab', 'EditTaskTab', '__init__'),
         ('ok.ui.qt.tasks.TemplateTab', 'TemplateTab', 'init_ui'),
         ('ok.ui.qt.tasks.ScheduleTaskTab', 'ScheduleTaskTab', '__init__'),
@@ -1229,6 +1506,12 @@ def _patch_minimal_page_headers():
                 def _wrapped(self, *args, **kwargs):
                     result = fn(self, *args, **kwargs)
                     _hide_display_labels(self)
+                    lay = self.layout()
+                    if lay is not None:
+                        lay.setContentsMargins(
+                            MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_TOP,
+                            MACOS_PAGE_MARGIN_H, MACOS_PAGE_MARGIN_BOTTOM,
+                        )
                     return result
                 return _wrapped
 
@@ -1403,17 +1686,19 @@ def _patch_apple_motion():
 
 
 def _patch_compact_help_ui():
-    """Replace inline explanation text with compact circular '?' help buttons and tighter density."""
+    """Replace inline explanation text with compact circular '?' help buttons and HIG form layout."""
     from PySide6.QtCore import Qt
-    from PySide6.QtWidgets import QHBoxLayout, QSizePolicy
+    from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout
 
     try:
         ok_cards = importlib.import_module('ok.ui.qt.kit.cards')
-        ok_cards.CONTROL_COLUMN = 190
-        ok_cards.SUB_ROW_INDENT = 16
+        ok_cards.CONTROL_COLUMN = MACOS_CONTROL_COLUMN
+        ok_cards.SUB_ROW_INDENT = MACOS_SUB_ROW_INDENT
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
         SR = ok_cards.SettingRow
         orig_sr_init = SR.__init__
         orig_sr_set_indent = SR.set_indent
+        orig_sr_set_control = SR.set_control
 
         def _sr_sync_help(self) -> None:
             btn = getattr(self, 'help_button', None)
@@ -1426,15 +1711,37 @@ def _patch_compact_help_ui():
             btn.setToolTip(text)
             btn.setVisible(bool(text))
 
+        def _sr_apply_stacked(self, control) -> None:
+            if getattr(self, '_macos_stacked', False) or control is None:
+                return
+            self._macos_stacked = True
+            self._control_box.removeWidget(control)
+            # Clear stretch item inside _control_box so nothing pushes width out
+            while self._control_box.count():
+                self._control_box.takeAt(0)
+            self._row_layout.setDirection(QHBoxLayout.Direction.TopToBottom)
+            self._row_layout.setSpacing(MACOS_ITEM_SPACING)
+            control.setMinimumWidth(0)
+            control.setMaximumWidth(16777215)
+            control.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            self._control_box.addWidget(control, 1)
+            self._row_layout.setStretch(0, 0)
+            self._row_layout.setStretch(1, 0)
+
         def mac_sr_init(self, title: str, description: str = None, control=None,
-                        control_width: int = 190, indent: bool = False, parent=None):
+                        control_width: int = MACOS_CONTROL_COLUMN, indent: bool = False, parent=None):
+            eff_ctrl_w = control_width
+            if control is not None and type(control).__name__ == 'TabStrip':
+                eff_ctrl_w = min(int(control_width), MACOS_TAB_CONTROL_MAX_WIDTH)
+            self._macos_indent = bool(indent)
+            self._macos_stacked = False
             orig_sr_init(
                 self, title, description=description, control=control,
-                control_width=control_width, indent=indent, parent=parent,
+                control_width=eff_ctrl_w, indent=indent, parent=parent,
             )
             self.description_label.hide()
             self.help_button = _create_help_button(self, lambda: self.description_label.text())
-            self._row_layout.setSpacing(12)
+            self._row_layout.setSpacing(MACOS_ROW_PADDING_H)
             text_item = self._row_layout.itemAt(0)
             text_lay = text_item.layout() if text_item is not None else None
             if text_lay is not None:
@@ -1447,14 +1754,38 @@ def _patch_compact_help_ui():
                 title_row.addWidget(self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
                 title_row.addStretch(1)
                 text_lay.insertLayout(0, title_row)
+            if self.control is not None and bool(self.control.property('macStackedControl')):
+                _sr_apply_stacked(self, self.control)
             self._sync_help_button()
 
+        def mac_sr_set_control(self, control) -> None:
+            if control is not None and type(control).__name__ == 'TabStrip':
+                self._control_width = min(int(self._control_width), MACOS_TAB_CONTROL_MAX_WIDTH)
+            orig_sr_set_control(self, control)
+            if control is not None and bool(control.property('macStackedControl')):
+                _sr_apply_stacked(self, control)
+            elif getattr(self, '_macos_stacked', False) and control is not None:
+                self._macos_stacked = False
+                self._row_layout.setDirection(QHBoxLayout.Direction.LeftToRight)
+                self._row_layout.setSpacing(MACOS_ROW_PADDING_H)
+                self._control_box.insertStretch(0, 1)
+                self._row_layout.setStretch(0, 1)
+                self._row_layout.setStretch(1, 0)
+
         def mac_sr_set_indent(self, indent: bool) -> None:
+            self._macos_indent = bool(indent)
+            ok_theme.set_style_property(self, 'indent', bool(indent))
             orig_sr_set_indent(self, indent)
-            self._row_layout.setContentsMargins(14 + (16 if indent else 0), 9, 14, 9)
+            self._row_layout.setContentsMargins(
+                MACOS_ROW_PADDING_H + (MACOS_SUB_ROW_INDENT if indent else 0),
+                MACOS_ROW_PADDING_V,
+                MACOS_ROW_PADDING_H,
+                MACOS_ROW_PADDING_V,
+            )
 
         SR._sync_help_button = _sr_sync_help
         SR.__init__ = mac_sr_init
+        SR.set_control = mac_sr_set_control
         SR.set_indent = mac_sr_set_indent
     except Exception as error:
         logger.debug(f'Skipped SettingRow compact help patch: {error}')
@@ -1462,7 +1793,7 @@ def _patch_compact_help_ui():
     try:
         ok_tasks_page = importlib.import_module('ok.ui.qt.tasks.tasks_page')
         ok_tasks_page.ROW_HEIGHT = 44
-        ok_tasks_page.LIST_WIDTH = 290
+        ok_tasks_page.LIST_WIDTH = MACOS_TASKS_LIST_MAX_WIDTH
 
         TR = ok_tasks_page.TaskRow
         orig_tr_init = TR.__init__
@@ -1476,8 +1807,8 @@ def _patch_compact_help_ui():
             self.help_button = _create_help_button(self, lambda: self._description)
             lay = self.layout()
             if lay is not None:
-                lay.setContentsMargins(8, 0, 8, 0)
-                lay.setSpacing(8)
+                lay.setContentsMargins(MACOS_GRID_UNIT, 0, MACOS_GRID_UNIT, 0)
+                lay.setSpacing(MACOS_ITEM_SPACING)
                 idx = lay.indexOf(self.status_pill)
                 if idx >= 0:
                     lay.insertWidget(idx, self.help_button, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -1506,8 +1837,8 @@ def _patch_compact_help_ui():
             self.help_button = _create_help_button(self, lambda: self.description_label.text())
             card_lay = self.card.layout()
             if card_lay is not None:
-                card_lay.setContentsMargins(16, 14, 16, 14)
-                card_lay.setSpacing(10)
+                card_lay.setContentsMargins(20, 16, 20, 16)
+                card_lay.setSpacing(12)
                 header_item = card_lay.itemAt(0)
                 header_lay = header_item.layout() if header_item is not None else None
                 text_item = header_lay.itemAt(0) if header_lay is not None else None
@@ -1559,6 +1890,8 @@ def _patch_compact_help_ui():
             desc = self.description_label.text().strip() if show_description else ''
             self.help_button = _create_help_button(self, lambda d=desc: d)
             lay = self.layout()
+            if lay is not None:
+                lay.setSpacing(10)
             header_item = lay.itemAt(0) if lay is not None else None
             header_lay = header_item.layout() if header_item is not None else None
             if header_lay is not None:

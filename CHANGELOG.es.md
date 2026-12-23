@@ -2,6 +2,24 @@
 
 El historial comienza en v3.0.0.
 
+## v4.0.1 (2026-12-23)
+- Cuando su único compañero es un sanador, Aemeath ahora permanece en el campo y ataca tanto si activa su habilidad de Intro como si no.
+- Se corrigió un fallo que podía cerrar la aplicación al reiniciar Windows Graphics Capture (WGC).
+
+## v4.0.0 (2026-12-23)
+- La Tarea Diaria cierra el aviso de recompensa gratuita con «Confirmar» y comprueba que se haya vuelto al pase de batalla antes de continuar. La vía de pago permanece bloqueada.
+
+## v3.8.39 (2026-12-22)
+- El combate automático reconoce a Anna y usa su rotación de apoyo de Fusión.
+- El inicio de sesión espera a que terminen las actualizaciones largas y se reanuda cuando el juego se reinicia, sin abrir una segunda instancia.
+- Al iniciar cada Tarea Diaria se comprueban los regalos de inicio de sesión y se recogen los adjuntos del correo. Puedes desactivar «Reclamar recompensas de versión», que viene activado de forma predeterminada.
+- Se eliminaron las tareas de los eventos ya finalizados GalGame y Rahai Blocks de la versión 3.8.
+
+## v3.8.38 (2026-12-22)
+- Al obtener Ecos del Explorador sin nombre en el desafío de F2, la tarea confirma el reintento y espera a que aparezca el jefe antes de acercarse. Si la arena sigue vacía, se detiene.
+- En el navegador del juego en la nube se oculta el cursor sobre el juego y ya no se mueve al centrar la cámara. Puedes desactivar cada opción por separado en los ajustes del juego en la nube.
+- Se añadió un módulo para transferir la configuración local con copias de seguridad. Exportar e importar los datos de inicio de sesión del navegador requiere permisos independientes. Aún no hay un botón en la interfaz.
+
 ## v3.8.37 (2026-12-21)
 - La ventana del navegador del juego en la nube se ajusta una vez para compensar los bordes y la barra de herramientas. Después puedes cambiar su tamaño manualmente.
 - En el navegador, las tareas diarias comprueban el título y el nivel del pase de batalla para evitar que la barra de experiencia impida recoger las recompensas.

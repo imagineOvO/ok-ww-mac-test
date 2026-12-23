@@ -22,6 +22,7 @@ class TestBuildMacOSDMG(unittest.TestCase):
     def test_normalize_bundle_version(self):
         self.assertEqual(self.mod.normalize_bundle_version("v3.8.31"), "3.8.31")
         self.assertEqual(self.mod.normalize_bundle_version("v3.8.31-mac.1"), "3.8.31")
+        self.assertEqual(self.mod.normalize_bundle_version("v4.0-test"), "4.0.0")
         self.assertEqual(self.mod.normalize_bundle_version("dev-cb4df354"), "0.0.1")
         self.assertEqual(self.mod.normalize_bundle_version("3.8"), "3.8.0")
 
@@ -31,6 +32,10 @@ class TestBuildMacOSDMG(unittest.TestCase):
             "ok-ww-macos-arm64-v3.8.31.dmg",
         )
         self.assertEqual(
+            self.mod.dmg_filename("v4.0-test"),
+            "ok-ww-macos-arm64-v4.0-test.dmg",
+        )
+        self.assertEqual(
             self.mod.dmg_filename("release/3.8.31 beta"),
             "ok-ww-macos-arm64-release-3.8.31-beta.dmg",
         )
@@ -38,7 +43,7 @@ class TestBuildMacOSDMG(unittest.TestCase):
     def test_extract_runtime_dependencies_excludes_dev_extras(self):
         pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
         deps = self.mod.extract_runtime_dependencies(pyproject)
-        self.assertIn("ok-script[ocr,qt]==3.0.29", deps)
+        self.assertIn("ok-script[ocr,qt]==3.0.34", deps)
         self.assertTrue(any(d.startswith("opencv-python-headless") for d in deps))
         self.assertFalse(any(d.startswith("dulwich") for d in deps))
         self.assertFalse(any(d.startswith("mcp") for d in deps))

@@ -29,12 +29,15 @@ class Aemeath(BaseChar):
         return bool(self.task.find_one('aemeath_lib2', threshold=0.7))
 
     def waits_for_intro(self):
-        # 有副C(爱达千、爱达穗、爱琳莫)时优先等待变奏入场，没有副C时直接站场输出
         if self.task is None:
             return True
         teammates = [char for char in getattr(self.task, 'chars', []) if char and char is not self]
         if not teammates:
             return True
+        # 双人队只有治疗队友时无法集齐两份增益，由爱弥斯直接站场输出。
+        if len(teammates) == 1 and teammates[0].is_healer:
+            return False
+        # 有副C(爱达千、爱达穗、爱琳莫)时优先等待变奏入场，没有副C时直接站场输出。
         return any(char.is_sub_dps for char in teammates)
 
     def do_perform(self):

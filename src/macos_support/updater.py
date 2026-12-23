@@ -43,7 +43,7 @@ DEFAULT_SIGNING_IDENTITY = "OK-WW Code Signing"
 _USER_AGENT = "OK-WW-macOS-Updater/1.0"
 
 _VERSION_RE = re.compile(
-    r"^v?(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)(?:[-.]?(?P<pre_tag>[a-zA-Z]+)[.-]?(?P<pre_num>\d+))?$"
+    r"^v?(?P<major>\d+)\.(?P<minor>\d+)(?:\.(?P<patch>\d+))?(?:[-.](?P<pre_tag>[a-zA-Z]+)(?:[.-]?(?P<pre_num>\d+))?)?$"
 )
 
 _STRINGS = {
@@ -125,7 +125,7 @@ def _updater_strings(locale_name: str | None = None) -> dict[str, str]:
 
 
 def parse_version_tuple(version_str: str | None) -> tuple[int, int, int, int, int] | None:
-    """Parse ``v3.8.37-mac.2`` or ``v3.8.37`` into a sortable 5-tuple, or ``None`` for dev builds."""
+    """Parse ``v4.0-test``, ``v3.8.37-mac.2``, or ``v3.8.37`` into a sortable 5-tuple, or ``None`` for dev builds."""
     raw = str(version_str or "").strip()
     if not raw or raw.lower().startswith("dev"):
         return None
@@ -134,10 +134,11 @@ def parse_version_tuple(version_str: str | None) -> tuple[int, int, int, int, in
         return None
     major = int(m.group("major"))
     minor = int(m.group("minor"))
-    patch = int(m.group("patch"))
+    patch = int(m.group("patch") or 0)
+    pre_tag = m.group("pre_tag")
     pre_num = m.group("pre_num")
-    if pre_num is not None:
-        return (major, minor, patch, 0, int(pre_num))
+    if pre_tag is not None:
+        return (major, minor, patch, 0, int(pre_num) if pre_num is not None else 0)
     return (major, minor, patch, 1, 0)
 
 
@@ -495,10 +496,10 @@ class MacOSUpdateDialog(QDialog):
         s = self._strings
         rel = self.release_info
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(16)
 
-        # Header row: title + '?' help button + version badge
+        # Header row: title + '?' help button + theme-aware version badge
         header = QHBoxLayout()
         header.setSpacing(8)
         title = QLabel(s["title"])
@@ -514,10 +515,6 @@ class MacOSUpdateDialog(QDialog):
         size_part = f" · {s['size_mb'].format(size=size_bytes / (1024 * 1024))}" if size_bytes > 0 else ""
         self.version_badge = QLabel(f"{self._current_version} → {rel.get('version', '')}{size_part}")
         self.version_badge.setObjectName("updateVersionBadge")
-        self.version_badge.setStyleSheet(
-            "color: #0A84FF; background: rgba(10, 132, 255, 34); border-radius: 9px; "
-            "padding: 2px 9px; font-size: 11px; font-weight: 600;"
-        )
         header.addWidget(self.version_badge, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addLayout(header)
 
