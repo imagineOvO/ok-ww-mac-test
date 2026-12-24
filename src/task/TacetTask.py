@@ -51,7 +51,7 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
         self.farm_tacet()
 
     def farm_tacet(self, daily=False, used_stamina=0, config=None, max_recovery_retries=3,
-                   open_entry=None, enter_tacet=None, stamina_policy=None, max_claims=None):
+                   open_entry=None, enter_tacet=None):
         """Farm Tacet Suppression until stamina runs out.
 
         open_entry/enter_tacet let other tasks reuse this loop from another page:
@@ -65,7 +65,6 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
         else:
             must_use = 0
         stamina_spent = 0
-        claims_done = 0
         self.info_incr('used stamina', 0)
         recovery_retries = 0
         self.realm_entry_at_heal_point = False
@@ -80,16 +79,7 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
             else:
                 open_entry()
                 current, back_up, total = self.get_stamina()
-            if stamina_policy is not None:
-                from src.task.StaminaManager import has_enough_stamina_to_enter
-
-                has_stamina = has_enough_stamina_to_enter(
-                    current, back_up, self.stamina_once, stamina_policy,
-                    getattr(self, '_solvent_exhausted', False),
-                )
-            else:
-                has_stamina = total >= self.stamina_once
-            if not has_stamina:
+            if total < self.stamina_once:
                 self.not_enough_stamina()
                 return stamina_spent
 
@@ -119,18 +109,10 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
                     self.esc_cancel()
                     self.log_info(self.tr('is not claim treasure, restart challenge'))
                     continue
-                if stamina_policy is not None:
-                    can_continue, used = self.use_stamina(
-                        once=self.stamina_once, must_use=must_use, stamina_policy=stamina_policy
-                    )
-                else:
-                    can_continue, used = self.use_stamina(once=self.stamina_once, must_use=must_use)
+                can_continue, used = self.use_stamina(once=self.stamina_once, must_use=must_use)
                 stamina_spent += used
-                claims_done += 1
                 self.info_incr('used stamina', used)
                 self.sleep(4)
-                if max_claims is not None and claims_done >= max_claims:
-                    can_continue = False
                 if not can_continue:
                     exit_button = self.find_exit_button()
                     if exit_button:

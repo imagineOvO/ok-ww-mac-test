@@ -533,56 +533,9 @@ class BaseWWTask(BaseTask):
         self.info_set('back_up_stamina', back_up)
         return current, back_up, current + back_up
 
-    def use_stamina(self, once=60, must_use=0, stamina_policy=None):
+    def use_stamina(self, once=60, must_use=0):
         self.sleep(1)
         current, back_up, total = self.get_stamina()
-        if stamina_policy is not None:
-            from src.task.StaminaManager import (
-                decide_replenish_source,
-                has_enough_stamina_to_enter,
-                replenish_stamina_dialog,
-            )
-
-            solvent_exhausted = getattr(self, '_solvent_exhausted', False)
-            if current < once:
-                source = decide_replenish_source(current, back_up, once, stamina_policy, solvent_exhausted)
-                if source is None:
-                    logger.info(f'stamina_policy {stamina_policy.mode.value}: insufficient stamina ({current}/{back_up})')
-                    return False, 0
-                if source == 'crystal_solvent':
-                    self.click_relative(0.82, 0.06, after_sleep=0.8)
-                    ok = replenish_stamina_dialog(self, source)
-                    if not ok:
-                        self._solvent_exhausted = True
-                        self.back(after_sleep=0.6)
-                        return False, 0
-                    current, back_up, total = self.get_stamina()
-
-            use_double = current >= once * 2
-            used = once * 2 if use_double else once
-            btn = self.click_dialog_right_button() if use_double else self.click_dialog_left_button()
-            if self.wait_feature('gem_add_stamina', horizontal_variance=0.4, vertical_variance=0.05,
-                                 time_out=2, settle_time=0.5):
-                source = decide_replenish_source(current, back_up, once, stamina_policy, solvent_exhausted)
-                if source is None:
-                    self.back(after_sleep=1)
-                    return False, 0
-                ok = replenish_stamina_dialog(self, source)
-                if not ok:
-                    if source == 'crystal_solvent':
-                        self._solvent_exhausted = True
-                    self.back(after_sleep=1)
-                    return False, 0
-                self.back(after_sleep=1)
-                self.click(btn, after_sleep=1)
-            deficit = max(0, used - current)
-            current = max(0, current - used)
-            back_up = max(0, back_up - deficit)
-            can_continue = has_enough_stamina_to_enter(
-                current, back_up, once, stamina_policy, getattr(self, '_solvent_exhausted', False)
-            )
-            return can_continue, used
-
         if current >= once * 2:
             used = once * 2
             use_double = True
