@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, patch
 
 from ok import Box
 from ok.device.interaction_methods.browser import BrowserInteraction
@@ -114,6 +114,7 @@ class TestBattlePass(unittest.TestCase):
         page.keyboard.down.assert_not_awaited()
         page.mouse.click.assert_not_awaited()
 
+    @patch('src.task.DailyTask.sys.platform', 'win32')
     def test_pc_rewards_require_page_marker(self):
         interaction = self.task._executor.interaction
         self.task.ocr.return_value = []
@@ -182,6 +183,7 @@ class TestBattlePass(unittest.TestCase):
         task.log_warning.assert_called_once()
         task.ensure_main.assert_called_once()
 
+    @patch('src.task.DailyTask.sys.platform', 'win32')
     def test_pc_interruption_releases_alt_before_any_click(self):
         interaction = self.task._executor.interaction
         self.task.sleep.side_effect = InterruptedError
@@ -190,9 +192,82 @@ class TestBattlePass(unittest.TestCase):
         interaction.send_key_up.assert_called_once_with('alt')
         interaction.click.assert_not_called()
 
+    @patch('src.task.DailyTask.sys.platform', 'win32')
     def test_click_failure_releases_alt(self):
         interaction = self.task._executor.interaction
         interaction.click.side_effect = RuntimeError('input lost')
         with self.assertRaisesRegex(RuntimeError, 'input lost'):
             self.task.claim_battle_pass()
         interaction.send_key_up.assert_called_once_with('alt')
+
+
+@patch('src.task.DailyTask.sys.platform', 'darwin')
+class TestMacBattlePass(unittest.TestCase):
+    """macOS client: ESC opens the Terminal; 先約電臺 is the 3rd icon of the first row."""
+
+    def setUp(self):
+        self.task = object.__new__(DailyTask)
+        self.task.tr = str
+        self.task.is_browser = Mock(return_value=False)
+        self.task._executor = Mock()
+        self.task._executor.method.width = 1270
+        self.task._executor.method.height = 820
+        self.task.wait_until = Mock(side_effect=lambda condition, **kwargs: condition())
+        for name in ('log_info', 'log_warning', 'sleep', 'ensure_main', 'send_key', 'click',
+                     'click_relative', 'send_key_down', 'send_key_up'):
+            setattr(self.task, name, Mock())
+        self.task.in_team = Mock(return_value=(False, -1, 1))
+        self.task.in_world = Mock(return_value=False)
+        self.terminal_open = True
+        self.task.find_one = Mock(side_effect=lambda *_: Box(1180, 780, 40, 30, name='esc_setting')
+                                  if self.terminal_open else None)
+
+    def ocr(self, caption=('先約電臺',), title='先約電臺'):
+        def read(x, y, right, bottom, match=None, **kwargs):
+            if x == 0.40:
+                return [Box(923, 200, 60, 22, name=n) for n in caption if match.search(n)] \
+                    if self.terminal_open else []
+            if x == 0.048 and title and not self.terminal_open:
+                return [Box(100, 40, 120, 30, name=title)] if match.search(title) else []
+            return []
+        self.task.ocr = Mock(side_effect=read)
+
+    def close_terminal_on_click(self, mock):
+        def closed(*args, **kwargs):
+            self.terminal_open = False
+        mock.side_effect = closed
+
+    def test_esc_then_click_icon_above_zh_tw_caption(self):
+        self.ocr()
+        self.close_terminal_on_click(self.task.click)
+        self.assertTrue(self.task._open_battle_pass())
+        self.task.send_key.assert_called_once_with('esc')
+        self.task.send_key_down.assert_not_called()
+        self.task.click.assert_called_once_with(953, round(820 * 0.159))
+
+    def test_falls_back_to_third_icon_position_when_caption_unreadable(self):
+        self.ocr(caption=())
+        self.close_terminal_on_click(self.task.click_relative)
+        self.assertTrue(self.task._open_battle_pass())
+        self.task.click_relative.assert_called_once_with(0.750, 0.159)
+        self.task.click.assert_not_called()
+
+    def test_caption_alone_is_enough_when_setting_icon_not_matched(self):
+        self.ocr()
+        self.task.find_one = Mock(return_value=None)
+        self.close_terminal_on_click(self.task.click)
+        self.assertTrue(self.task._open_battle_pass())
+        self.task.click.assert_called_once()
+
+    def test_no_terminal_skips_without_clicking(self):
+        self.terminal_open = False
+        self.ocr(caption=())
+        self.assertFalse(self.task._open_battle_pass())
+        self.task.click.assert_not_called()
+        self.task.click_relative.assert_not_called()
+
+    def test_page_not_open_while_terminal_still_visible(self):
+        self.ocr()
+        self.assertFalse(self.task.battle_pass_open())
+        self.terminal_open = False
+        self.assertTrue(self.task.battle_pass_open())
