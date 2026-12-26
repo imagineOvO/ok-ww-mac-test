@@ -1,4 +1,4 @@
-# ok-ww-mac (macOS Apple Silicon 版)
+# ok-ww-mac (macOS Apple Silicon 版) 【STOP UPDATE 停止更新】
 
 [English Guide](MACOS.md) | 中文
 
