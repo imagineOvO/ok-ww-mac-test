@@ -165,7 +165,7 @@ config = {
                              'garden_not_interested_confirm', 'garden_not_interested', 'a_garden_back',
                              'garden_get_confirm_gray', 'the_garden_max', 'garden_shop_buy',
                              'garden_shop_close', 'garden_new_stage',
-                             'a_garden_restart', 'suisui_forte2', 'e_forte', 'f_break_full']
+                             'a_garden_restart', 'suisui_forte2', 'e_forte', 'f_break_full', 'anna_phantom']
     },
     # ok-script DeviceManager expects desktop window configuration under the 'windows' key.
     'windows': {

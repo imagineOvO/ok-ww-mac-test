@@ -878,6 +878,10 @@ class TestMacOSSupport(unittest.TestCase):
         ):
             self.assertIn(feat, vcenter, f'{feat} must be in vcenter_features for 16:10 centering')
 
+    def test_hcenter_features_include_anna_phantom(self):
+        hcenter = set(config.config['template_matching']['hcenter_features'])
+        self.assertIn('anna_phantom', hcenter, 'anna_phantom must be in hcenter_features for 16:10 centering')
+
     def test_has_claim_stamina_ocr_fallback_traditional_and_simplified(self):
         from types import SimpleNamespace
         from ok import Box

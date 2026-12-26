@@ -70,30 +70,80 @@ class TestAnnaRotation(unittest.TestCase):
         anna.send_resonance_key.side_effect = press
         anna.do_perform()
         self.assertEqual(self.actions.mock_calls[:3], [
-            call.continues_normal_attack(1.2), call.click_echo(time_out=0),
+            call.continues_normal_attack(1.2), call.send_resonance_key(post_sleep=0.2),
             call.click_liberation(wait_if_cd_ready=0, click_f=False)])
         self.assertEqual(anna.continues_click_until.call_args_list,
                          [call(anna.pyre_ready, time_out=7), call(anna.eclipse_ready, time_out=6)])
         self.assertEqual(anna.send_resonance_key.call_count, 3)
         anna.click_resonance.assert_called_once()
-        self.assertEqual(self.actions.mock_calls[-2:], [
+        anna.click_echo.assert_called_once_with(time_out=0)
+        self.assertEqual(self.actions.mock_calls[-6:], [
+            call.click_echo(time_out=0), call.sleep(0.1),
+            call.send_resonance_key(post_sleep=0.12), call.sleep(1.5),
             call.continues_normal_attack(4, until_con_full=True), call.switch_next_char()])
+
+    def test_intro_with_liberation_follows_e_r_pyre_e_left_q_eclipse_order(self):
+        anna = self.anna
+        anna.has_intro = True
+        anna.click_liberation.return_value = True
+        anna.click_echo.return_value = True
+        anna.is_con_full = Mock(return_value=True)
+
+        def build(ready, time_out):
+            ready.return_value = True
+            return True
+
+        def press(post_sleep):
+            anna.pyre_ready.return_value = False
+            anna.eclipse_ready.return_value = False
+
+        anna.continues_click_until.side_effect = build
+        anna.send_resonance_key.side_effect = press
+        anna.do_perform()
+        self.assertEqual(self.actions.mock_calls, [
+            call.continues_normal_attack(1.2),
+            call.send_resonance_key(post_sleep=0.2),
+            call.click_liberation(wait_if_cd_ready=0, click_f=False),
+            call.continues_click_until(anna.pyre_ready, time_out=7),
+            call.send_resonance_key(post_sleep=0.12),
+            call.click_resonance(send_click=False, time_out=1),
+            call.continues_click_until(anna.eclipse_ready, time_out=6),
+            call.click_echo(time_out=0),
+            call.sleep(0.1),
+            call.send_resonance_key(post_sleep=0.12),
+            call.sleep(1.5),
+            call.switch_next_char(),
+        ])
+        anna.click_echo.assert_called_once_with(time_out=0)
 
     def test_ready_finisher_skips_builders_and_retries_missed_input(self):
         anna = self.anna
-        anna.eclipse_ready.side_effect = [True, True, True, True, True, False]
+        anna.eclipse_ready.side_effect = [True] * 6 + [False]
         anna.is_con_full = Mock(return_value=True)
         anna.do_perform()
         self.assertEqual(anna.send_resonance_key.call_count, 2)
+        anna.click_echo.assert_called_once_with(time_out=0)
         anna.click_resonance.assert_not_called()
         anna.continues_click_until.assert_not_called()
         anna.continues_normal_attack.assert_not_called()
+        anna.switch_next_char.assert_called_once()
+
+    def test_echo_on_cooldown_at_eclipse_skips_settle_and_retries_fallback(self):
+        anna = self.anna
+        anna.eclipse_ready.side_effect = [True] * 5 + [False]
+        anna.click_echo.side_effect = [False, False]
+        anna.is_con_full = Mock(return_value=True)
+        anna.do_perform()
+        self.assertEqual(anna.click_echo.call_args_list, [call(time_out=0), call(time_out=0)])
+        self.assertNotIn(call.sleep(0.1), self.actions.mock_calls)
+        self.assertIn(call.sleep(1.5), self.actions.mock_calls)
         anna.switch_next_char.assert_called_once()
 
     def test_wait_for_last_concerto_after_finisher_but_stop_as_soon_as_full(self):
         anna = self.anna
         anna.enter_phantom = Mock(return_value=True)
         anna.eclipse_ready.return_value = True
+        anna.click_echo.return_value = True
         anna.cast_enhanced = Mock(return_value=True)
         del anna.continues_normal_attack  # Exercise the real basic attack loop.
         clock = 0
@@ -103,7 +153,7 @@ class TestAnnaRotation(unittest.TestCase):
             clock += seconds
 
         anna.sleep.side_effect = advance
-        # 1.5 seconds locked in Eclipse, then 2.6 seconds of attacks.
+        # 0.1s Echo settle + 1.5s locked in Eclipse, then 2.5s of attacks.
         anna.is_con_full = Mock(side_effect=lambda: clock >= 4.1)
         with patch('src.char.BaseChar.time.time', side_effect=lambda: clock):
             anna.do_perform()
@@ -116,6 +166,7 @@ class TestAnnaRotation(unittest.TestCase):
         self.anna.continues_click_until.return_value = False
         self.anna.do_perform()
         self.anna.send_resonance_key.assert_not_called()
+        self.anna.click_echo.assert_called_once_with(time_out=0)
         self.anna.switch_next_char.assert_called_once()
 
     def test_low_concerto_gets_extra_attacks_before_pyre(self):
