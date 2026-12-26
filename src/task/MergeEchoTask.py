@@ -5,6 +5,7 @@ from src.task.BaseWWTask import BaseWWTask
 from src.task.task_icons import task_icon
 
 FULL_BATCH_PATTERN = re.compile(r"100\s*/\s*100")
+ECHO_TAB_POS = (0.034, 0.293)
 
 
 class MergeEchoTask(BaseWWTask):
@@ -37,10 +38,19 @@ class MergeEchoTask(BaseWWTask):
             return
         self.sleep(3)
 
-        if self.has_discard_merge_dialog():
+        has_dialog = self.has_discard_merge_dialog()
+        if not has_dialog:
+            self.click_relative(*ECHO_TAB_POS, after_sleep=1)
+            has_dialog = bool(self.wait_until(
+                self.has_discard_merge_dialog,
+                time_out=2,
+                raise_if_not_found=False,
+            ))
+
+        if has_dialog:
             self.click_dialog_left_button()
             self.sleep(2)
-            self.click_relative(0.034, 0.293, after_sleep=1)
+            self.click_relative(*ECHO_TAB_POS, after_sleep=1)
             self.click_relative(0.580, 0.911, after_sleep=4)
         else:
             if self.notify_if_not_enough:

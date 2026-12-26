@@ -149,6 +149,51 @@ class TestMergeEchoTask(unittest.TestCase):
         self.task.click_relative.assert_not_called()
         self.assertEqual(self.task.ensure_main.call_count, 1)
 
+    def test_switches_to_echo_tab_before_checking_discard_dialog(self):
+        self.task.has_discard_merge_dialog.side_effect = [False, True]
+        events = []
+        orig_click_relative = self.task.click_relative
+        orig_click_dialog_left = self.task.click_dialog_left_button
+        self.task.click_relative = Mock(
+            side_effect=lambda *args, **kwargs: (
+                events.append(("click_relative", args, kwargs)),
+                orig_click_relative(*args, **kwargs),
+            )[1]
+        )
+        self.task.click_dialog_left_button = Mock(
+            side_effect=lambda *args, **kwargs: (
+                events.append(("click_dialog_left_button", args, kwargs)),
+                orig_click_dialog_left(*args, **kwargs),
+            )[1]
+        )
+
+        self.task.run()
+
+        self.assertEqual(self.task.wait_until.call_count, 2)
+        first_wait, second_wait = self.task.wait_until.call_args_list
+        self.assertTrue(first_wait.args[0]())
+        self.assertEqual(first_wait.kwargs, {"time_out": 5, "raise_if_not_found": False})
+        self.assertIs(second_wait.args[0], self.task.has_discard_merge_dialog)
+        self.assertEqual(second_wait.kwargs, {"time_out": 2, "raise_if_not_found": False})
+        self.task.click_dialog_left_button.assert_called_once_with()
+        self.assertEqual(
+            events[:2],
+            [
+                ("click_relative", (0.034, 0.293), {"after_sleep": 1}),
+                ("click_dialog_left_button", (), {}),
+            ],
+        )
+        self.task.log_error.assert_not_called()
+        self.assertEqual(
+            self.task.click_relative.call_args_list[:3],
+            [
+                call(0.034, 0.293, after_sleep=1),
+                call(0.034, 0.293, after_sleep=1),
+                call(0.580, 0.911, after_sleep=4),
+            ],
+        )
+        self.assertEqual(self.task.ensure_main.call_count, 2)
+
     def test_alerts_and_returns_to_main_when_1000_echo_dialog_is_absent(self):
         self.task.has_discard_merge_dialog.return_value = False
 
@@ -159,7 +204,11 @@ class TestMergeEchoTask(unittest.TestCase):
             notify=True,
         )
         self.assertEqual(self.task.ensure_main.call_count, 2)
-        self.task.click_relative.assert_not_called()
+        self.assertEqual(self.task.wait_until.call_count, 2)
+        second_wait = self.task.wait_until.call_args_list[1]
+        self.assertIs(second_wait.args[0], self.task.has_discard_merge_dialog)
+        self.assertEqual(second_wait.kwargs, {"time_out": 2, "raise_if_not_found": False})
+        self.task.click_relative.assert_called_once_with(0.034, 0.293, after_sleep=1)
         self.task.ocr.assert_not_called()
 
     def test_quietly_returns_when_not_enough_notification_is_disabled(self):
@@ -170,7 +219,11 @@ class TestMergeEchoTask(unittest.TestCase):
 
         self.task.log_error.assert_not_called()
         self.assertEqual(self.task.ensure_main.call_count, 2)
-        self.task.click_relative.assert_not_called()
+        self.assertEqual(self.task.wait_until.call_count, 2)
+        second_wait = self.task.wait_until.call_args_list[1]
+        self.assertIs(second_wait.args[0], self.task.has_discard_merge_dialog)
+        self.assertEqual(second_wait.kwargs, {"time_out": 2, "raise_if_not_found": False})
+        self.task.click_relative.assert_called_once_with(0.034, 0.293, after_sleep=1)
         self.task.ocr.assert_not_called()
 
 
