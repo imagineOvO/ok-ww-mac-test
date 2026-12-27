@@ -47,6 +47,7 @@ class TestBattlePass(unittest.TestCase):
             setattr(self.task, name, Mock())
         self.task.in_team = Mock(return_value=(False, -1, 1))
         self.task.in_world = Mock(return_value=False)
+        self.task.find_one = Mock(return_value=None)
         self.task.ocr = Mock(return_value=[SimpleNamespace(name='10')])
 
     def browser(self, entries=('先约电台',), level='58', terminal_stays=False, title='先约电台'):
