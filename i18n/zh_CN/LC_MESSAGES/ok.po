@@ -1059,8 +1059,8 @@ msgid "Merge Discarded Echoes"
 msgstr "融合已弃置声骸"
 
 msgid ""
-"Must have 1000 discarded Echo to Run, Merge discarded Echoes in full "
-"batches of 100."
+"Must have 1000 discarded Echo to Run, Merge discarded Echoes in full batches"
+" of 100."
 msgstr "运行前必须有1000个已弃置声骸，每批融合100个。"
 
 msgid "Bag Key"
@@ -1087,13 +1087,18 @@ msgstr "已弃置声骸超过1000时融合"
 msgid "Additional Tasks to Run After Daily Task"
 msgstr "每日任务后运行的附加任务"
 
-msgid "Nightmare Nest runs after stamina farming. If Tacet Suppression yielded rewards, daily rewards are claimed before Nightmare Nest."
+msgid ""
+"Nightmare Nest runs after stamina farming. If Tacet Suppression yielded "
+"rewards, daily rewards are claimed before Nightmare Nest."
 msgstr "梦魇巢穴会在消耗波片后运行。如果已领取无音区奖励，会先领取每日奖励，再刷梦魇巢穴。"
 
-msgid "Teleport and Farm 4C Echo requires \"Teleport to Boss\" to be enabled in Farm Echo Task."
+msgid ""
+"Teleport and Farm 4C Echo requires \"Teleport to Boss\" to be enabled in "
+"Farm Echo Task."
 msgstr "选择“传送并刷取4C声骸”时，必须在刷取声骸任务中启用“传送至首领”。"
 
-msgid "Auto Farm all Nightmare Nest requires at least one \"Which to Farm\" option."
+msgid ""
+"Auto Farm all Nightmare Nest requires at least one \"Which to Farm\" option."
 msgstr "选择“自动刷取所有梦魇巢穴”时，“刷取目标”必须至少选择一项。"
 
 msgid "Daily Task Completed"
@@ -1207,7 +1212,9 @@ msgstr "景燃"
 msgid "Multi Account Config Task"
 msgstr "多账号配置执行"
 
-msgid "Log in to accounts in card order and run tasks with independent configurations"
+msgid ""
+"Log in to accounts in card order and run tasks with independent "
+"configurations"
 msgstr "按卡片顺序登录账号，并使用各账号的独立配置执行任务"
 
 msgid "Hsin"
@@ -1218,7 +1225,6 @@ msgstr "特异梦魇"
 
 msgid "Which Special Nightmare to Teleport"
 msgstr "传送到第几个特异梦魇"
-
 
 msgid "Failed to read game assets quality config. Starting with HD assets."
 msgstr "读取游戏资源画质配置失败，将使用高清（HD）资源启动。"
@@ -1841,8 +1847,7 @@ msgstr "多账号"
 
 #: src/task/DailyTask.py src/task/FarmEchoTask.py src/task/ForgeryTask.py
 #: src/task/GardenTask.py src/task/NightmareNestTask.py
-#: src/task/SimulationTask.py
-#: src/task/TacetTask.py
+#: src/task/SimulationTask.py src/task/TacetTask.py
 msgid "Daily Activities"
 msgstr "日常活动"
 
@@ -1851,11 +1856,16 @@ msgid "Cultivation Resource Farm"
 msgstr "刷共鸣者材料"
 
 #: src/task/CultivationTask.py
-msgid "Farm Ascension and Skill Materials for the selected Guidebook cultivation target. Skill Materials allow 3 reward claims per week. Simplified Chinese, 16:9. Uses current Waveplates only."
+msgid ""
+"Farm Ascension and Skill Materials for the selected Guidebook cultivation "
+"target. Skill Materials allow 3 reward claims per week. Simplified Chinese, "
+"16:9. Uses current Waveplates only."
 msgstr "按索拉指南的培养目标刷取共鸣者突破材料和技能升级材料。技能升级材料每周只能领取 3 次奖励。支持简体中文和 16:9。仅使用当前结晶波片。"
+
 #: src/task/CultivationTask.py
 msgid "Ascension Materials"
 msgstr "共鸣者突破材料"
+
 msgid "Skill Materials"
 msgstr "技能升级材料"
 
@@ -1888,7 +1898,9 @@ msgid "Failed to read {label}. Stopped. Check the game screen and retry."
 msgstr "{label}识别失败。已停止，请检查游戏界面后重试。"
 
 #: src/task/CultivationTask.py
-msgid "Cultivation target page did not open. Select a cultivation target in the Guidebook."
+msgid ""
+"Cultivation target page did not open. Select a cultivation target in the "
+"Guidebook."
 msgstr "未打开培养目标页。请在索拉指南中选择培养目标。"
 
 #: src/task/CultivationTask.py
@@ -1908,7 +1920,9 @@ msgid "{material} quantities changed. Stopped. Run the task again."
 msgstr "{material}数量发生变化。已停止，请重新运行任务。"
 
 #: src/task/CultivationTask.py
-msgid "Weekly claims left for Skill Materials not recognized. Stopped. Check the cultivation target."
+msgid ""
+"Weekly claims left for Skill Materials not recognized. Stopped. Check the "
+"cultivation target."
 msgstr "未识别技能升级材料本周剩余次数。已停止，请检查培养目标。"
 
 #: src/task/CultivationTask.py
@@ -1916,7 +1930,9 @@ msgid "Material details"
 msgstr "培养材料详情"
 
 #: src/task/CultivationTask.py
-msgid "Material inventory does not match the cultivation page. Stopped. Check the cultivation target."
+msgid ""
+"Material inventory does not match the cultivation page. Stopped. Check the "
+"cultivation target."
 msgstr "材料库存与培养页不一致。已停止，请检查培养目标。"
 
 #: src/task/CultivationTask.py
@@ -1968,11 +1984,14 @@ msgid "Waveplates below {cost}. Claim cancelled."
 msgstr "当前结晶波片不足 {cost} 点。已取消领取。"
 
 #: src/task/CultivationTask.py
-msgid "Claim result not confirmed. Stopped. Check the rewards before running again."
+msgid ""
+"Claim result not confirmed. Stopped. Check the rewards before running again."
 msgstr "未确认奖励领取结果。已停止，请核对奖励后再运行。"
 
 #: src/task/CultivationTask.py
-msgid "Unexpected cultivation material count. Stopped. Check the cultivation target."
+msgid ""
+"Unexpected cultivation material count. Stopped. Check the cultivation "
+"target."
 msgstr "培养目标材料数量异常。已停止，请检查培养目标。"
 
 #: src/task/CultivationTask.py
@@ -1984,7 +2003,8 @@ msgid "Reward material inventory"
 msgstr "奖励材料库存"
 
 #: src/task/CultivationTask.py
-msgid "Reward slot 5 is {name}, not a target material. Stopped. Check the rewards."
+msgid ""
+"Reward slot 5 is {name}, not a target material. Stopped. Check the rewards."
 msgstr "结算第 5 格为{name}，不是目标材料。已停止，请核对奖励。"
 
 #: src/task/CultivationTask.py
@@ -1992,11 +2012,15 @@ msgid "Unknown material in the reward inventory. Stopped. Check the rewards."
 msgstr "奖励库存出现未知材料。已停止，请核对奖励。"
 
 #: src/task/CultivationTask.py
-msgid "Reward inventory is lower than before the claim. Stopped. Check the materials."
+msgid ""
+"Reward inventory is lower than before the claim. Stopped. Check the "
+"materials."
 msgstr "奖励库存小于领取前库存。已停止，请核对材料。"
 
 #: src/task/CultivationTask.py
-msgid "Target materials did not increase after the claim. Stopped. Check the rewards."
+msgid ""
+"Target materials did not increase after the claim. Stopped. Check the "
+"rewards."
 msgstr "领取后目标材料未增加。已停止，请核对奖励。"
 
 #: src/task/CultivationTask.py
@@ -2044,11 +2068,14 @@ msgid "Challenge failed 2 times in a row. Stopped. Check the team."
 msgstr "挑战连续失败 2 次。已停止，请检查队伍。"
 
 #: src/task/CultivationTask.py
-msgid "Cultivation target or inventory changed after a failed challenge. Stopped."
+msgid ""
+"Cultivation target or inventory changed after a failed challenge. Stopped."
 msgstr "挑战失败后培养目标或库存发生变化。已停止。"
 
 #: src/task/CultivationTask.py
-msgid "Remaining Waveplates after the claim not confirmed. Stopped. Check the rewards."
+msgid ""
+"Remaining Waveplates after the claim not confirmed. Stopped. Check the "
+"rewards."
 msgstr "未确认奖励扣费后的剩余体力。已停止，请核对奖励。"
 
 #: src/task/CultivationTask.py
@@ -2072,7 +2099,9 @@ msgid "Echo Set Nightmare Nest"
 msgstr "声骸套装梦魇聚落"
 
 #: src/task/CultivationTask.py
-msgid "Spend Waveplates on the echo set Tacet Suppression once no material row needs them."
+msgid ""
+"Spend Waveplates on the echo set Tacet Suppression once no material row "
+"needs them."
 msgstr "材料行不再需要体力后，用剩余结晶波片刷声骸套装无音区。"
 
 #: src/task/CultivationTask.py
@@ -2084,7 +2113,9 @@ msgid "Cultivation Target"
 msgstr "培养目标"
 
 #: src/task/CultivationTask.py
-msgid "Cultivation Target follows the Guidebook cultivation target and the Cultivation Resource Farm task settings (Simplified Chinese, 16:9)."
+msgid ""
+"Cultivation Target follows the Guidebook cultivation target and the "
+"Cultivation Resource Farm task settings (Simplified Chinese, 16:9)."
 msgstr "培养目标按索拉指南中的培养目标和“刷共鸣者材料”任务设置刷取（简体中文，16:9）。"
 
 #: src/task/CultivationTask.py
@@ -2104,8 +2135,13 @@ msgid "Farm echo set Tacet Suppression {name}"
 msgstr "刷声骸套装无音区 {name}"
 
 #: src/task/CultivationTask.py
-msgid "Farm the selected Guidebook cultivation target: Ascension and Skill Materials first, then the echo set Tacet Suppression with the remaining Waveplates. The echo set Nightmare Nest is always farmed. Simplified Chinese, 16:9."
-msgstr "按索拉指南的培养目标刷取：先刷共鸣者突破材料和技能升级材料，再用剩余结晶波片刷声骸套装无音区；声骸套装梦魇聚落总会刷取。支持简体中文和 16:9。"
+msgid ""
+"Farm the selected Guidebook cultivation target: Ascension and Skill "
+"Materials first, then the echo set Tacet Suppression with the remaining "
+"Waveplates. The echo set Nightmare Nest is always farmed. Simplified "
+"Chinese, 16:9."
+msgstr ""
+"按索拉指南的培养目标刷取：先刷共鸣者突破材料和技能升级材料，再用剩余结晶波片刷声骸套装无音区；声骸套装梦魇聚落总会刷取。支持简体中文和 16:9。"
 
 #: src/task/CultivationTask.py
 msgid "Nightmare Nest"
@@ -2217,14 +2253,21 @@ msgid "Could not return to the open world after the Echo box step: {error}"
 msgstr "声骸箱子流程结束后返回大世界失败：{error}"
 
 #: src/task/DailyTask.py
-msgid "Cultivation Target requires Simplified Chinese; farming Tacet Suppression instead."
+msgid ""
+"Cultivation Target requires Simplified Chinese; farming Tacet Suppression "
+"instead."
 msgstr "培养目标仅支持简体中文，改为刷无音区。"
 
 msgid "🎁 4.0 Livestream Code Redemption"
 msgstr "🎁 4.0前瞻兑换码"
 
-msgid "Redeem the 4.0 livestream codes NEWFEDERATION, CHAPTEROFTHEYEAR and MECHREADY and claim the mail rewards. The Daily Task also runs this once per account until the codes expire."
-msgstr "兑换4.0前瞻兑换码 NEWFEDERATION、CHAPTEROFTHEYEAR、MECHREADY 并领取邮件奖励。兑换码过期前，日常一条龙也会为每个账号执行一次。"
+msgid ""
+"Redeem the 4.0 livestream codes NEWFEDERATION, CHAPTEROFTHEYEAR and "
+"MECHREADY and claim the mail rewards. The Daily Task also runs this once per"
+" account until the codes expire."
+msgstr ""
+"兑换4.0前瞻兑换码 NEWFEDERATION、CHAPTEROFTHEYEAR、MECHREADY "
+"并领取邮件奖励。兑换码过期前，日常一条龙也会为每个账号执行一次。"
 
 msgid "Code redemption failed"
 msgstr "兑换码兑换失败"
@@ -2264,13 +2307,15 @@ msgstr "梦魇巢穴重试次数已达上限，本次跳过该巢穴。"
 msgid "Enable Cloud Game"
 msgstr "启用云游戏"
 
-msgid "Turn off to remove the browser from the device list. Restart OK-WW to apply."
+msgid ""
+"Turn off to remove the browser from the device list. Restart OK-WW to apply."
 msgstr "关闭后，设备列表中将不再显示浏览器。重启 OK-WW 后生效。"
 
 msgid "Alternate Substats"
 msgstr "备选有效词条"
 
-msgid "Optional second group. Either group must meet the same rules on its own."
+msgid ""
+"Optional second group. Either group must meet the same rules on its own."
 msgstr "可选的第二组有效词条。两组分别判断，任一组达标即可保留。"
 
 msgid "The map opened instead of the challenge. Check the cultivation target."
@@ -2279,7 +2324,9 @@ msgstr "打开了地图，未进入挑战。请检查培养目标。"
 msgid "Battle Pass page not detected. Skipping rewards."
 msgstr "未识别到先约电台页面，跳过奖励领取。"
 
-msgid "Daily tasks finished. Battle Pass rewards skipped because the page was not detected."
+msgid ""
+"Daily tasks finished. Battle Pass rewards skipped because the page was not "
+"detected."
 msgstr "每日任务已结束。未识别到先约电台页面，已跳过奖励领取。"
 
 msgid "Could not verify the Rechallenge button. Stopped."
@@ -2294,7 +2341,9 @@ msgstr "隐藏系统光标"
 msgid "Middle Click Without Moving"
 msgstr "原地点击中键"
 
-msgid "Hide the pointer over the cloud game until you switch devices or disable this option."
+msgid ""
+"Hide the pointer over the cloud game until you switch devices or disable "
+"this option."
 msgstr "在云游戏页面隐藏光标。切换设备或关闭此选项后恢复显示。"
 
 msgid "Keep the pointer in place when centering the camera in cloud games."
@@ -2303,5 +2352,143 @@ msgstr "在云游戏中重置视角时，保持鼠标指针位置不变。"
 msgid "Claim Version Rewards"
 msgstr "领取版本奖励"
 
-msgid "Check event gifts and collect all mail attachments at the start of each run."
+msgid ""
+"Check event gifts and collect all mail attachments at the start of each run."
 msgstr "每次开始日常任务时，检查并领取签到等活动赠礼和全部邮件附件。"
+
+msgid "✨ Echo Auto-Farmer & Upgrader"
+msgstr "✨ 声骸自动刷取与强化"
+
+msgid ""
+"Farm and upgrade 5 user-configured Echo cards with persistent checkpoints. "
+"Never spends Astrite."
+msgstr "刷取并强化 5 张自定义声骸卡，自动保存进度断点。绝不消耗星声。"
+
+msgid "Echo Cards"
+msgstr "声骸卡配置"
+
+msgid "Min Useful Substats"
+msgstr "最少有效副词条数"
+
+msgid "Require Double Crit"
+msgstr "要求双暴（暴击+暴伤）"
+
+msgid "First Substat Must Be Useful"
+msgstr "首条副词条必须有效"
+
+msgid "Early Cut Before Double Crit"
+msgstr "双暴前出无效词条提前止损"
+
+msgid "Min Crit Value"
+msgstr "最低双暴分（CV）"
+
+msgid "Backup Stamina Mode"
+msgstr "备用体力策略"
+
+msgid "Enable 4C Boss Farm"
+msgstr "启用 4C Boss 刷取"
+
+msgid "4C Boss Kills per Batch"
+msgstr "每轮 4C Boss 击杀次数"
+
+msgid "Enable Nightmare Nest Farm"
+msgstr "启用梦魇残象刷取"
+
+msgid "Clear All Daily Nests"
+msgstr "清空全部每日梦魇残象"
+
+msgid "Enable Tacet Farm"
+msgstr "启用无音区刷取"
+
+msgid "Tacet Claims per Batch"
+msgstr "每轮无音区领奖次数"
+
+msgid "Max Bag Scan Pages"
+msgstr "背包最大扫描页数"
+
+msgid "Manual F2 Tacet Index"
+msgstr "手动指定 F2 无音区序号"
+
+msgid "Manual F2 Boss Tab"
+msgstr "手动指定 F2 Boss 分页"
+
+msgid "Manual F2 Boss Index"
+msgstr "手动指定 F2 Boss 序号"
+
+msgid "None"
+msgstr "不使用"
+
+msgid "Waveplate Crystal Only"
+msgstr "仅使用结晶单质"
+
+msgid "Crystal Solvent Only"
+msgstr "仅使用结晶溶剂"
+
+msgid "Both"
+msgstr "两者皆可使用"
+
+msgid "Auto"
+msgstr "自动"
+
+msgid ""
+"Configure 5 Echo slots (set icon, 4C Echo, main stat, and useful substats). "
+"Progress saves automatically."
+msgstr "配置 5 个声骸槽位（套装图标、4C 声骸、主属性与有效副词条），进度会自动保存。"
+
+msgid ""
+"Minimum checked useful substats required (clamped to each card if fewer are "
+"checked)."
+msgstr "最少需要命中的有效副词条数量（若某张声骸卡勾选少于此值，则自动下调为该卡勾选数）。"
+
+msgid ""
+"Require both CRIT Rate and CRIT DMG on cards that check both Crit substats."
+msgstr "对于同时勾选暴击与暴击伤害的声骸卡，要求两条双暴词条同时出现。"
+
+msgid ""
+"Stop and mark discarded immediately at +5 if the first substat is not "
+"checked."
+msgstr "强化至 +5 时若首条副词条不在勾选清单中，立即停止并标记为弃置。"
+
+msgid "Stop early if a dead substat rolls before either Crit line appears."
+msgstr "若在任一双暴词条出现前先开出无效副词条，则提前停止强化止损。"
+
+msgid "Optional minimum CRIT Rate + CRIT DMG / 2 at +25 (0 disables)."
+msgstr "可选的 +25 最低双暴分（暴击 + 暴击伤害 / 2，填 0 表示停用）。"
+
+msgid "Allowed Waveplate backup sources. Astrite is never used."
+msgstr "允许补充结晶波片的备用来源，绝不使用星声。"
+
+msgid ""
+"Farm pending 4C Echo bosses when the Echo bag runs out of matching +0 "
+"pieces."
+msgstr "当背包中没有符合条件的 +0 声骸时，自动刷取待完成的 4C 声骸 Boss。"
+
+msgid "Number of boss kills per batch before returning to check the bag."
+msgstr "每轮返回检查背包前击杀 4C Boss 的次数。"
+
+msgid "Farm daily Nightmare Nests for Nightmare-only 3C/1C Sonata sets."
+msgstr "为仅限梦魇残象掉落的 3C/1C 套装刷取每日梦魇残象。"
+
+msgid "Run the full NightmareNestTask instead of only the target Sonata nest."
+msgstr "执行完整的梦魇残象任务，而非仅刷取目标套装对应的残象。"
+
+msgid ""
+"Farm Tacet Suppressions for missing 3C/1C pieces or EXP/Tuner refueling."
+msgstr "刷取无音区以获取缺少的 3C/1C 声骸或补充密音筒／调谐器。"
+
+msgid "Reward claims per Tacet batch before re-checking the bag."
+msgstr "每轮重新检查背包前的无音区领奖次数。"
+
+msgid ""
+"Maximum bag pages scanned per pass (up to 25 Echoes/page; pre-filtering in-"
+"game speeds up very large bags)."
+msgstr "每次扫描背包的最大页数（每页最多 25 个声骸；在游戏内预先筛选可加快大型背包扫描）。"
+
+msgid "Optional 1-based F2 Tacet row override (0 = Auto OCR match)."
+msgstr "可选的手动指定 F2 无音区行序号（从 1 开始，0 表示自动 OCR 匹配）。"
+
+msgid "Optional F2 tab override for 4C Boss farming."
+msgstr "可选的 4C Boss 刷取 F2 分页覆盖设置。"
+
+msgid "Optional 1-based F2 Boss row override (0 = Auto OCR match)."
+msgstr "可选的手动指定 F2 Boss 行序号（从 1 开始，0 表示自动 OCR 匹配）。"

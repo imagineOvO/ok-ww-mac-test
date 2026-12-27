@@ -99,21 +99,21 @@ class CharacterEchoTask(WWOneTimeTask, BaseCombatTask):
         }
         self.config_type = {
             'Echo Cards': {'type': 'echo_cards'},
-            'Min Useful Substats': {'type': 'int', 'min': 1, 'max': 5},
-            'Min Crit Value': {'type': 'float', 'min': 0.0, 'max': 42.0},
+            'Min Useful Substats': {'min': 1, 'max': 5},
+            'Min Crit Value': {'min': 0.0, 'max': 42.0, 'step': 0.5},
             'Backup Stamina Mode': {
                 'type': 'drop_down',
                 'options': [m.value for m in StaminaMode],
             },
-            '4C Boss Kills per Batch': {'type': 'int', 'min': 1, 'max': 50},
-            'Tacet Claims per Batch': {'type': 'int', 'min': 1, 'max': 20},
-            'Max Bag Scan Pages': {'type': 'int', 'min': 1, 'max': 40},
-            'Manual F2 Tacet Index': {'type': 'int', 'min': 0, 'max': 30},
+            '4C Boss Kills per Batch': {'min': 1, 'max': 50},
+            'Tacet Claims per Batch': {'min': 1, 'max': 20},
+            'Max Bag Scan Pages': {'min': 1, 'max': 40},
+            'Manual F2 Tacet Index': {'min': 0, 'max': 30},
             'Manual F2 Boss Tab': {
                 'type': 'drop_down',
                 'options': ['Auto', 'Boss Challenge', 'Weekly Challenge', 'Special Nightmare'],
             },
-            'Manual F2 Boss Index': {'type': 'int', 'min': 0, 'max': 40},
+            'Manual F2 Boss Index': {'min': 0, 'max': 40},
         }
         self.config_description = {
             'Echo Cards': 'Configure 5 Echo slots (set icon, 4C Echo, main stat, and useful substats). Progress saves automatically.',

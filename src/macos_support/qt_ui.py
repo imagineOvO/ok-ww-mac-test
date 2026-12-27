@@ -582,87 +582,104 @@ def _patch_flow_layout_and_editors():
     from PySide6.QtWidgets import QCheckBox, QSizePolicy, QWidget
     import ok.ui.qt.kit.layout as ok_layout
     import ok.ui.qt.tasks.config_editors as ok_editors
+    import ok.ui.qt.tasks.config_form as ok_config_form
 
     FL = ok_layout.FlowLayout
 
-    def _item_hint(item) -> QSize:
-        hint = item.sizeHint()
-        widget = item.widget()
-        if widget is not None:
-            return hint.expandedTo(widget.sizeHint())
-        return hint
+    if getattr(FL.__init__, '__name__', '') != 'mac_fl_init':
+        def _item_hint(item) -> QSize:
+            hint = item.sizeHint()
+            widget = item.widget()
+            if widget is not None:
+                return hint.expandedTo(widget.sizeHint())
+            return hint
 
-    orig_fl_init = FL.__init__
+        orig_fl_init = FL.__init__
 
-    def mac_fl_init(self, parent=None, spacing: int = 8, preferred_width: int = None, v_spacing: int = None):
-        orig_fl_init(self, parent=parent, spacing=spacing, preferred_width=preferred_width)
-        self._v_spacing = spacing if v_spacing is None else v_spacing
+        def mac_fl_init(self, parent=None, spacing: int = 8, preferred_width: int = None, v_spacing: int = None):
+            orig_fl_init(self, parent=parent, spacing=spacing, preferred_width=preferred_width)
+            self._v_spacing = spacing if v_spacing is None else v_spacing
 
-    def mac_fl_size_hint(self) -> QSize:
-        minimum = self.minimumSize()
-        if self._preferred_width is None:
-            return minimum
+        def mac_fl_size_hint(self) -> QSize:
+            minimum = self.minimumSize()
+            if self._preferred_width is None:
+                return minimum
 
-        widths = [_item_hint(item).width() for item in self._items if not item.isEmpty()]
-        margins = self.contentsMargins()
-        margin_h = margins.left() + margins.right()
-        max_item_width = max(widths, default=0) + margin_h
-        single_row_width = sum(widths) + max(0, len(widths) - 1) * self._spacing + margin_h
-        width = max(minimum.width(), max_item_width, min(single_row_width, self._preferred_width))
-        return QSize(width, self.heightForWidth(width))
+            widths = [_item_hint(item).width() for item in self._items if not item.isEmpty()]
+            margins = self.contentsMargins()
+            margin_h = margins.left() + margins.right()
+            max_item_width = max(widths, default=0) + margin_h
+            single_row_width = sum(widths) + max(0, len(widths) - 1) * self._spacing + margin_h
+            width = max(minimum.width(), max_item_width, min(single_row_width, self._preferred_width))
+            return QSize(width, self.heightForWidth(width))
 
-    def mac_fl_minimum_size(self) -> QSize:
-        size = QSize()
-        for item in self._items:
-            if not item.isEmpty():
-                size = size.expandedTo(item.minimumSize().expandedTo(_item_hint(item)))
-        margins = self.contentsMargins()
-        return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
+        def mac_fl_minimum_size(self) -> QSize:
+            size = QSize()
+            for item in self._items:
+                if not item.isEmpty():
+                    size = size.expandedTo(item.minimumSize().expandedTo(_item_hint(item)))
+            margins = self.contentsMargins()
+            return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom())
 
-    def mac_fl_arrange(self, rect: QRect, apply: bool) -> int:
-        margins = self.contentsMargins()
-        area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
-        x, y, line_height = area.x(), area.y(), 0
-        v_spacing = getattr(self, '_v_spacing', self._spacing)
-        for item in self._items:
-            if item.isEmpty():
-                continue
-            hint = _item_hint(item)
-            if x + hint.width() > area.right() + 1 and line_height > 0:
-                x = area.x()
-                y += line_height + v_spacing
-                line_height = 0
-            if apply:
-                item.setGeometry(QRect(QPoint(x, y), hint))
-            x += hint.width() + self._spacing
-            line_height = max(line_height, hint.height())
-        return y + line_height - rect.y() + margins.bottom()
+        def mac_fl_arrange(self, rect: QRect, apply: bool) -> int:
+            margins = self.contentsMargins()
+            area = rect.adjusted(margins.left(), margins.top(), -margins.right(), -margins.bottom())
+            x, y, line_height = area.x(), area.y(), 0
+            v_spacing = getattr(self, '_v_spacing', self._spacing)
+            for item in self._items:
+                if item.isEmpty():
+                    continue
+                hint = _item_hint(item)
+                if x + hint.width() > area.right() + 1 and line_height > 0:
+                    x = area.x()
+                    y += line_height + v_spacing
+                    line_height = 0
+                if apply:
+                    item.setGeometry(QRect(QPoint(x, y), hint))
+                x += hint.width() + self._spacing
+                line_height = max(line_height, hint.height())
+            return y + line_height - rect.y() + margins.bottom()
 
-    FL.__init__ = mac_fl_init
-    FL.sizeHint = mac_fl_size_hint
-    FL.minimumSize = mac_fl_minimum_size
-    FL._arrange = mac_fl_arrange
+        FL.__init__ = mac_fl_init
+        FL.sizeHint = mac_fl_size_hint
+        FL.minimumSize = mac_fl_minimum_size
+        FL._arrange = mac_fl_arrange
 
     MSE = ok_editors.MultiSelectionEditor
 
-    def mac_mse_init(self, config_desc, options, config, key):
-        self.options = list(options)
-        holder = QWidget()
-        holder.setProperty('macStackedControl', True)
-        holder.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        flow = FL(holder, spacing=16, preferred_width=None, v_spacing=MACOS_ITEM_SPACING)
-        flow.setContentsMargins(0, 2, 0, 2)
-        self.check_boxes = []
-        for option in self.options:
-            box = QCheckBox(ok_editors._app_tr(option))
-            box.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-            box.toggled.connect(self._on_toggled)
-            self.check_boxes.append(box)
-            flow.addWidget(box)
-        ok_editors.ConfigEditor.__init__(self, config_desc, config, key, holder, control_width=MACOS_CONTROL_COLUMN)
-        self.update_value()
+    if getattr(MSE.__init__, '__name__', '') != 'mac_mse_init':
+        def mac_mse_init(self, config_desc, options, config, key):
+            self.options = list(options)
+            holder = QWidget()
+            holder.setProperty('macStackedControl', True)
+            holder.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+            flow = FL(holder, spacing=16, preferred_width=None, v_spacing=MACOS_ITEM_SPACING)
+            flow.setContentsMargins(0, 2, 0, 2)
+            self.check_boxes = []
+            for option in self.options:
+                box = QCheckBox(ok_editors._app_tr(option))
+                box.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+                box.toggled.connect(self._on_toggled)
+                self.check_boxes.append(box)
+                flow.addWidget(box)
+            ok_editors.ConfigEditor.__init__(self, config_desc, config, key, holder, control_width=MACOS_CONTROL_COLUMN)
+            self.update_value()
 
-    MSE.__init__ = mac_mse_init
+        MSE.__init__ = mac_mse_init
+
+    if not getattr(ok_editors.config_editor, '_ok_ww_echo_cards_patched', False):
+        orig_config_editor = ok_editors.config_editor
+
+        def mac_config_editor(config_type, config_desc, config, key, value, task):
+            the_type = config_type.get(key) if isinstance(config_type, dict) else None
+            if isinstance(the_type, dict) and the_type.get('type') == 'echo_cards':
+                from src.macos_support.echo_cards_editor import EchoCardsEditor
+                return EchoCardsEditor(config_desc, config, key, task=task)
+            return orig_config_editor(config_type, config_desc, config, key, value, task)
+
+        mac_config_editor._ok_ww_echo_cards_patched = True
+        ok_editors.config_editor = mac_config_editor
+        ok_config_form.config_editor = mac_config_editor
 
 
 def _patch_navigation_and_main_window():
