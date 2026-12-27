@@ -1432,7 +1432,6 @@ class TestMacOSSupport(unittest.TestCase):
     def test_echo_tasks_open_screenshots_via_macos_open_not_startfile(self):
         from unittest.mock import PropertyMock
         from src.task.ChangeEchoTask import ChangeEchoTask
-        from src.task.EnhanceEchoTask import EnhanceEchoTask
 
         expected_dir = os.path.abspath('screenshots')
 
@@ -1445,26 +1444,12 @@ class TestMacOSSupport(unittest.TestCase):
         change_task.log_error = Mock()
         change_task.tr = lambda s: s
 
-        enhance_task = EnhanceEchoTask.__new__(EnhanceEchoTask)
-        enhance_task.info_set = Mock()
-        enhance_task.find_echo_enhance = Mock(return_value=object())
-        enhance_task.select_0_level_echo = Mock(return_value=False)
-        enhance_task.info_get = Mock(side_effect=lambda k: 1 if k == '成功声骸数量' else 0)
-        enhance_task.log_info = Mock()
-        enhance_task.log_error = Mock()
-        enhance_task.tr = lambda s: s
-
         with patch.object(ChangeEchoTask, 'debug', new_callable=PropertyMock, return_value=False), \
-                patch.object(EnhanceEchoTask, 'debug', new_callable=PropertyMock, return_value=False), \
-                patch('subprocess.Popen') as mock_popen, \
-                patch('src.task.EnhanceEchoTask.clear_folder'):
+                patch('subprocess.Popen') as mock_popen:
             change_task.run()
-            enhance_task.run()
-            self.assertEqual(mock_popen.call_count, 2)
-            for call in mock_popen.call_args_list:
-                self.assertEqual(call.args, (['/usr/bin/open', expected_dir],))
+            self.assertEqual(mock_popen.call_count, 1)
+            self.assertEqual(mock_popen.call_args_list[0].args, (['/usr/bin/open', expected_dir],))
             change_task.log_error.assert_not_called()
-            enhance_task.log_error.assert_not_called()
 
     def test_headless_show_notification_pops_caution_tone_and_sets_error_flag(self):
         from types import SimpleNamespace
