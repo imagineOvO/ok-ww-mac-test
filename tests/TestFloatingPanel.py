@@ -356,5 +356,236 @@ class TestFloatingPanelPureCore(unittest.TestCase):
         self.assertEqual(g.on_release('paused'), 'none')
 
 
+class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
+    def setUp(self):
+        import os, tempfile
+        from pathlib import Path
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        self.tmp = tempfile.TemporaryDirectory()
+        self.state_path = Path(self.tmp.name) / 'floating_panel.json'
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _make_fake_env(self):
+        trigger_task = MagicMock()
+        trigger_task.name = '⚔️ Auto Combat'
+        trigger_task.visible = True
+        trigger_task.enabled = False
+        trigger_task.paused = False
+        trigger_task.running = False
+        trigger_task.icon = None
+        trigger_task.group_name = None
+
+        daily = MagicMock()
+        daily.name = '📅 Daily Task'
+        daily.visible = True
+        daily.enabled = False
+        daily.paused = False
+        daily.running = False
+        daily.first_run_alert = None
+        daily.config = {}
+        daily.icon = None
+        daily.group_name = 'Daily Activities'
+
+        executor = MagicMock()
+        executor.trigger_tasks = [trigger_task]
+        executor.onetime_tasks = [daily]
+        executor.current_task = None
+        executor.paused = True
+        executor.waiting_for_task.return_value = None
+
+        dm = MagicMock()
+        dm.get_preferred_device.return_value = {
+            'connected': True, 'nick': 'Wuthering Waves', 'device': 'windows', 'resolution': '1280x832'
+        }
+        dm.get_preferred_capture.return_value = 'SCK'
+
+        start_ctrl = MagicMock()
+        start_ctrl.is_task_pending.return_value = False
+        fake_app = MagicMock()
+        fake_app.start_controller = start_ctrl
+
+        mw = MagicMock()
+        mw.executor = executor
+        mw.global_config = MagicMock()
+        mw.global_config.get_config.return_value = {
+            'Floating Mode on Launch': True,
+            'Floating Panel Shortcut': 'Option+Space',
+        }
+        mw.isMinimized.return_value = False
+        mw.isVisible.return_value = False
+        return mw, executor, dm, fake_app, start_ctrl, trigger_task, daily
+
+    def _build_controller(self):
+        from PySide6.QtWidgets import QApplication
+        from ok import og
+        from src.macos_support import floating_panel as fp
+
+        QApplication.instance() or QApplication([])
+        mw, executor, dm, fake_app, start_ctrl, trigger_task, daily = self._make_fake_env()
+        og_patch = patch.multiple(og, executor=executor, device_manager=dm, app=fake_app, task_manager=None)
+        og_patch.start()
+        self.addCleanup(og_patch.stop)
+        with patch('src.macos_support.register_macos_shortcut', return_value='carbon') as mock_reg, \
+                patch('src.macos_support.unregister_macos_shortcut'), \
+                patch('src.macos_support.floating_panel.set_macos_activation_policy') as mock_pol, \
+                patch('src.macos_support.floating_panel.configure_macos_floating_panel', return_value=True), \
+                patch('src.macos_support.floating_panel.hide_macos_floating_panel', return_value=True):
+            ctrl = fp.install_floating_hud(mw, state_path=self.state_path)
+            self.addCleanup(ctrl.dispose)
+            return ctrl, mw, executor, dm, start_ctrl, trigger_task, daily, mock_reg, mock_pol
+
+    def test_panel_layout_has_no_close_button_and_switches_tabs_persisting_state(self):
+        from PySide6.QtWidgets import QPushButton
+        from src.macos_support import floating_panel as fp
+
+        ctrl, *_ = self._build_controller()
+        panel = ctrl.panel
+        self.assertEqual(panel.width(), fp.PANEL_WIDTH)
+        self.assertEqual(panel.height(), fp.PANEL_HEIGHT)
+        self.assertIsNotNone(panel.expand_button)
+        self.assertIsNotNone(panel.master_toggle_button)
+        self.assertIsNotNone(panel.status_pill)
+        # Ensure zero close ('×' / '✕' / 'Close') buttons exist anywhere on the panel
+        for btn in panel.findChildren(QPushButton):
+            self.assertNotIn(btn.text().strip(), ('×', '✕', 'x', 'X', 'Close', '關閉', '关闭'))
+
+        self.assertEqual(panel.tab_stack.currentIndex(), 0)
+        panel.tasks_tab_btn.click()
+        self.assertEqual(panel.tab_stack.currentIndex(), 1)
+        self.assertEqual(fp.load_panel_state(self.state_path).active_tab, 'tasks')
+
+    def test_trigger_switch_auto_unpauses_only_when_game_connected(self):
+        ctrl, _mw, executor, dm, start_ctrl, trigger_task, _daily, *_ = self._build_controller()
+        panel = ctrl.panel
+
+        mock_set = MagicMock()
+        fake_tp = types.SimpleNamespace(set_trigger_enabled=mock_set)
+        with patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}):
+            # Connected + paused -> auto-unpauses via start_controller.start()
+            executor.paused = True
+            dm.get_preferred_device.return_value = {'connected': True, 'nick': 'WW', 'device': 'windows'}
+            panel._on_trigger_toggled(trigger_task, True)
+            mock_set.assert_called_once_with(trigger_task, True)
+            start_ctrl.start.assert_called_once()
+
+            # Disconnected + paused -> does NOT launch game unexpectedly
+            mock_set.reset_mock()
+            start_ctrl.start.reset_mock()
+            dm.get_preferred_device.return_value = {'connected': False, 'nick': 'WW', 'device': 'windows'}
+            panel._on_trigger_toggled(trigger_task, True)
+            mock_set.assert_called_once_with(trigger_task, True)
+            start_ctrl.start.assert_not_called()
+
+    def test_onetime_task_gesture_button_pause_doubletap_stop_and_2s_hold_never_hides_panel(self):
+        ctrl, _mw, _executor, _dm, _start_ctrl, _trigger, daily, *_ = self._build_controller()
+        panel = ctrl.panel
+        panel.show_floating()
+        self.assertTrue(panel.isVisible())
+
+        mock_start = MagicMock()
+        mock_stop = MagicMock()
+        fake_tp = types.SimpleNamespace(start_task=mock_start, stop_task=mock_stop)
+        with patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}):
+            panel._on_task_action(daily, 'start')
+            mock_start.assert_called_once()
+            self.assertTrue(panel.isVisible())
+
+            # Running -> pause
+            daily.enabled = True
+            daily.running = True
+            daily.paused = False
+            panel._on_task_action(daily, 'pause')
+            daily.pause.assert_called_once()
+            self.assertTrue(panel.isVisible())
+
+            # Double-tap / 2s hold -> stop (never hides)
+            panel._on_task_action(daily, 'stop')
+            mock_stop.assert_called_once_with(daily)
+            self.assertTrue(panel.isVisible())
+
+            # Exercise _TaskGestureButton paint & hold timer paths directly
+            _t, _row, btn, _badge = panel.task_rows[0]
+            btn.set_task_state('running')
+            btn._ring_progress = 0.5
+            btn.repaint()
+            btn._ring_progress = 0.8
+            btn.repaint()
+            emitted = []
+            btn.action_triggered.connect(emitted.append)
+            btn._gesture.reset()
+            btn._gesture._press_ts = 0.0
+            btn._gesture._press_state = 'running'
+            btn._gesture._clock = lambda: 2.0
+            btn._on_hold_tick()
+            btn._gesture._clock = lambda: 2.3
+            self.assertEqual(btn._gesture.on_release('running'), 'none')
+            self.assertEqual(emitted, ['stop'])
+
+    def test_onetime_task_first_run_alert_opens_full_window(self):
+        ctrl, mw, _executor, _dm, _start_ctrl, _trigger, daily, *_ = self._build_controller()
+        daily.first_run_alert = 'Confirm once before running'
+        daily.config = {}
+
+        mock_start = MagicMock()
+        fake_tp = types.SimpleNamespace(start_task=mock_start, stop_task=MagicMock())
+        with patch.object(ctrl, 'open_full_window') as mock_open, \
+                patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}):
+            ctrl.panel._on_task_action(daily, 'start')
+            mock_open.assert_called_once()
+            mock_start.assert_called_once_with(daily, mw)
+
+    def test_master_toggle_button_starts_and_pauses_executor(self):
+        ctrl, _mw, executor, _dm, start_ctrl, *_ = self._build_controller()
+        executor.paused = True
+        ctrl.panel.refresh_master_button()
+        ctrl.panel._on_master_toggle_clicked()
+        start_ctrl.start.assert_called_once()
+
+        executor.paused = False
+        executor.current_task = None
+        ctrl.panel.refresh_master_button()
+        ctrl.panel._on_master_toggle_clicked()
+        executor.pause.assert_called_once()
+
+    def test_log_card_receives_communicate_log_and_filters_debug(self):
+        import logging
+        from ok.core.events import communicate
+
+        ctrl, *_ = self._build_controller()
+        panel = ctrl.panel
+        panel.log_view.clear()
+        panel._log_buffer.clear()
+
+        communicate.log.emit(logging.DEBUG, 'hidden debug line')
+        communicate.log.emit(logging.INFO, '2026-12-27 03:00:01,000 INFO Thread-1 App:Hello HUD')
+        communicate.log.emit(logging.WARNING, 'Low stamina warning')
+        text = panel.log_view.toPlainText()
+        self.assertNotIn('hidden debug line', text)
+        self.assertIn('Hello HUD', text)
+        self.assertIn('Low stamina warning', text)
+
+    def test_controller_open_close_full_window_and_dispose_switches_policy(self):
+        ctrl, mw, *_ = self._build_controller()
+        with patch('src.macos_support.floating_panel.set_macos_activation_policy') as mock_pol, \
+                patch('src.macos_support.floating_panel.configure_macos_floating_panel', return_value=True), \
+                patch('src.macos_support.floating_panel.hide_macos_floating_panel', return_value=True), \
+                patch('src.macos_support.unregister_macos_shortcut') as mock_unreg:
+            ctrl.enter_floating_mode_on_launch()
+            mock_pol.assert_called_with(accessory=True)
+            self.assertTrue(ctrl.panel.isVisible())
+
+            ctrl.open_full_window()
+            mock_pol.assert_called_with(accessory=False)
+            mw.show.assert_called()
+
+            ctrl.on_full_window_hidden()
+            mock_pol.assert_called_with(accessory=True)
+
+            ctrl.dispose()
+            mock_unreg.assert_called()
+
+
 if __name__ == '__main__':
     unittest.main()
