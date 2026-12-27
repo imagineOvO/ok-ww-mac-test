@@ -4,8 +4,7 @@
 
 ### 注意事项
 
-- macOS 暂不支持向未聚焦的 3D 窗口发送后台输入，运行时需保持《鸣潮》在前台；可随时通过热键（`F9`–`F12`）、悬浮窗快捷键（默认 `⌥Space`）或菜单栏图标暂停/停止。
-- 可在 **Settings → macOS Config** 中设置 `Game Language`、`Screen Aspect Ratio`、`Floating Mode on Launch` 与 `Floating Panel Shortcut`。
+macOS 暂不支持向未聚焦的 3D 窗口发送后台输入，**运行时需保持《鸣潮》在前台**；可随时通过热键（`F9`–`F12`）、悬浮窗快捷键（默认 `⌥Space`）或菜单栏图标暂停/停止。
 
 ### 简介
 
