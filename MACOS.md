@@ -63,16 +63,15 @@ Restart OK-WW (and your terminal/IDE if prompted) after toggling either permissi
 
 By default (`Floating Mode on Launch: True`), OK-WW opens directly into a compact, non-activating floating HUD overlay without stealing focus from the game:
 
-- **Full-Screen Overlay:** Frameless `360×480` Liquid Glass `NSPanel` (`NSStatusWindowLevel`, joins all Spaces including full-screen *Wuthering Waves*). It never auto-hides and has no close button — toggle visibility anytime with your global shortcut.
-- **Global Shortcut:** Registered via native Carbon `RegisterEventHotKey` (with `NSEvent` fallback). Default is **`⌥Space`** (`Option+Space`); configurable in **Settings → macOS Config → Floating Panel Shortcut** (`Option+Space`, `Cmd+Shift+O`, `Option+Backquote`, `Option+K`, or `Disabled`).
-- **Header Controls:**
-  - Top-left **`↗`**: Open/expand the **Full Window** (closing the Full Window returns to Accessory/floating mode without quitting).
+- **Full-Screen Overlay:** Compact frameless `380×420` Liquid Glass `NSPanel` (`NSStatusWindowLevel`, joins all Spaces including full-screen *Wuthering Waves*) with slim Apple-style pill scrollbars and right-elided long task titles so toggles and action buttons never clip. It never auto-hides and has no close button — toggle visibility anytime with your global shortcut.
+- **Global Shortcut (Live Hot-Swap):** Registered via native Carbon `RegisterEventHotKey` (with `NSEvent` fallback). Default is **`⌥Space`** (`Option+Space`). Click the recorder in **Settings → macOS Config → Floating Panel Shortcut** to capture any key combination (or press `Backspace` / `✕` to disable) — changes apply immediately without restarting OK-WW.
+- **Header Controls & Mutual Exclusivity:**
+  - Top-left **`↗`**: Opens the **Full Window** and automatically closes the Floating HUD (and clicking the **`↙`** button in the Full Window title bar — or closing the Full Window — hides the Full Window and switches back to Accessory/floating mode without quitting).
   - Top-right **`▶ / ⏸`**: Master Start/Pause toggle.
   - **Game Window Status pill**: Live connection state for *Wuthering Waves*.
 - **Body Pill Tabs:**
   - **`Triggers`**: Toggle trigger tasks (`AutoCombatTask`, `AutoPickTask`, etc.); automatically unpauses when the game window connects.
   - **`Tasks`**: Launch and control one-time tasks with a single gesture button — **`1×` tap = Pause/Resume**, **`2×` tap (within `450ms`) or `2.0s` hold (circular progress ring) = Stop**.
-- **Docked Log Card:** Displays a rolling tail of `INFO+` log entries (`DEBUG` filtered), pre-seeded from startup logs.
 - **Menu Bar (Tray) & Hotkeys:** Click the OK-WW menu bar icon to inspect live/paused/queued tasks and elapsed time, pause/resume/stop, launch tasks from **Start On-Demand Task**, or toggle the Floating Panel. Emergency Start/Stop hotkeys (`F9`–`F12`) remain active in **Settings → Basic Options**.
 
 ---

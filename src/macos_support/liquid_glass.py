@@ -319,8 +319,9 @@ ConnectionPill[open="true"] {{
     border-color: {tonal_border};
 }}
 
-QPushButton#macSidebarToggle {{
+QPushButton#macSidebarToggle, QPushButton#macFloatingSwitchBtn {{
     background: {pill_bg};
+    color: {text_primary};
     border: 1px solid {pill_border};
     border-radius: 17px;
     min-width: 32px;
@@ -328,8 +329,10 @@ QPushButton#macSidebarToggle {{
     min-height: 32px;
     max-height: 32px;
     padding: 0;
+    font-size: 14px;
+    font-weight: 600;
 }}
-QPushButton#macSidebarToggle:hover {{
+QPushButton#macSidebarToggle:hover, QPushButton#macFloatingSwitchBtn:hover {{
     background: {pill_hover};
     border-color: {pill_border};
 }}
@@ -337,8 +340,47 @@ QPushButton#macSidebarToggle:checked {{
     background: {pill_hover};
     border-color: {tonal_border};
 }}
-QPushButton#macSidebarToggle:pressed {{
+QPushButton#macSidebarToggle:pressed, QPushButton#macFloatingSwitchBtn:pressed {{
     background: {ctrl_pressed};
+}}
+
+QPushButton#macShortcutRecorder {{
+    background: {ctrl_bg};
+    color: {text_primary};
+    border: 1px solid {ctrl_border};
+    border-radius: 10px;
+    padding: 0 12px;
+    font-size: 12px;
+    font-weight: 600;
+}}
+QPushButton#macShortcutRecorder:hover {{
+    background: {ctrl_hover};
+}}
+QPushButton#macShortcutRecorder[recording="true"] {{
+    background: {tonal_bg};
+    color: {accent.name()};
+    border: 1.5px solid {accent.name()};
+}}
+QPushButton#macShortcutClear {{
+    background: {chip_bg};
+    color: {text_secondary};
+    border: 1px solid {pill_border};
+    border-radius: 13px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    padding: 0;
+    font-size: 11px;
+    font-weight: 600;
+}}
+QPushButton#macShortcutClear:hover {{
+    background: {pill_hover};
+    color: {text_primary};
+}}
+QPushButton#macShortcutClear:disabled {{
+    color: rgba(142, 142, 147, 0.55);
+    background: transparent;
 }}
 
 QWidget#kitTitleBar ConnectionPill {{
@@ -547,6 +589,22 @@ QScrollBar::handle:horizontal {{
 }}
 QScrollBar::handle:hover {{
     background: {scroll_hover};
+}}
+QScrollBar::add-line, QScrollBar::sub-line {{
+    width: 0px;
+    height: 0px;
+    background: none;
+    border: none;
+}}
+QScrollBar::up-arrow, QScrollBar::down-arrow {{
+    width: 0px;
+    height: 0px;
+    background: none;
+    border: none;
+}}
+QScrollBar::add-page, QScrollBar::sub-page {{
+    background: none;
+    border: none;
 }}
 
 /* Compact circular '?' help button */

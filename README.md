@@ -38,9 +38,9 @@ All automation runs purely via screen capture and simulated UI input — **no me
 ### Key Features
 
 - **Floating HUD Panel (Full-Screen Overlay)**
-  - Frameless `360×480` Liquid Glass `NSPanel` (`NSStatusWindowLevel`) that floats above *Wuthering Waves* even in full-screen Spaces and never auto-hides.
-  - Toggle show/hide anytime via global shortcut **`⌥Space`** (`Option+Space` default; configurable in **Settings → macOS Config** to `Cmd+Shift+O`, `Option+Backquote`, `Option+K`, or `Disabled`).
-  - Header provides **`↗` Full Window**, master **`▶ / ⏸`**, and a live **Game Window Status** pill; body uses **`Triggers`** (auto-unpauses when the game connects) and **`Tasks`** (`1×` tap Pause, `2×` tap or `2.0s` hold circular ring Stop) pill tabs above a live rolling **`INFO+` log card**.
+  - Compact frameless `380×420` Liquid Glass `NSPanel` (`NSStatusWindowLevel`) with Apple-style pill scrollbars that floats above *Wuthering Waves* even in full-screen Spaces and never auto-hides.
+  - Record **any** global shortcut freely in **Settings → macOS Config** (default **`⌥Space`**) — hot-swaps immediately with no restart required.
+  - Mutually exclusive with the Full Window: **`↗`** opens the Full Window and hides the HUD; the matching **`↙`** toolbar button in the Full Window switches straight back to the HUD. Provides master **`▶ / ⏸`**, live **Game Window Status** pill, **`Triggers`** (auto-unpauses when connected), and **`Tasks`** (`1×` tap Pause, `2×` tap or `2.0s` hold circular ring Stop).
 - **5-Card Character Echo Auto-Farmer & Upgrader (`CharacterEchoTask`)**
   - Replaced legacy `EnhanceEchoTask` with a fully local, Prydwen-free 5-card Echo Set Builder (`configs/echo_builder/`).
   - Pick each slot's Sonata set (with bundled icons), 4-Cost Echo, main stat, and useful substat checklist chips directly inside Settings.
@@ -148,9 +148,9 @@ See **[MACOS.md](MACOS.md)** for full setup details, Echo Auto-Farmer notes, and
 ### 核心特性
 
 - **悬浮 HUD 面板（全屏置顶覆盖）**
-  - 无边框 `360×480` 液态玻璃 `NSPanel`（`NSStatusWindowLevel`），即使《鸣潮》处于全屏模式也可稳定悬浮在游戏上方，且不会自动隐藏。
-  - 通过全局快捷键 **`⌥Space`**（默认 `Option+Space`；可在 **Settings → macOS Config** 中改为 `Cmd+Shift+O`、`Option+Backquote`、`Option+K` 或 `Disabled`）随时显示/隐藏。
-  - 顶部包含 **`↗` 展开完整窗口**、主 **`▶ / ⏸`** 按钮与实时**游戏窗口状态**胶囊；主体提供 **`Triggers`**（连接游戏后自动取消暂停）与 **`Tasks`**（单击暂停、双击或长按 `2.0s` 进度环停止）双标签页，底部停靠实时滚动的 **`INFO+` 日志卡片**。
+  - 紧凑无边框 `380×420` 液态玻璃 `NSPanel`（`NSStatusWindowLevel`），配备 Apple 风格圆角滚动条，即使《鸣潮》处于全屏模式也可稳定悬浮在游戏上方，且不会自动隐藏。
+  - 可在 **Settings → macOS Config** 中自由录制**任意**全局快捷键（默认 **`⌥Space`**），修改后立即生效，无需重启。
+  - 与完整窗口互斥切换：**`↗`** 打开完整窗口并自动隐藏悬浮窗；完整窗口标题栏的 **`↙`** 按钮可一键切回悬浮窗。提供主 **`▶ / ⏸`** 按钮、实时**游戏窗口状态**胶囊、**`Triggers`**（连接游戏后自动取消暂停）与 **`Tasks`**（单击暂停、双击或长按 `2.0s` 进度环停止）。
 - **5 卡位声骸自动刷取与强化（`CharacterEchoTask`）**
   - 移除旧版 `EnhanceEchoTask`（批量强化声骸），替换为纯本地、无 Prydwen 依赖的 5 卡位声骸套装构建器（数据保存于 `configs/echo_builder/`）。
   - 在设置页中直接为 5 个槽位选择套装（内置套装图标）、4C 声骸、主词条与有效副词条勾选清单。

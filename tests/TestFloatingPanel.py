@@ -1,3 +1,4 @@
+import sys
 import types
 import unittest
 from unittest.mock import MagicMock, patch
@@ -18,8 +19,8 @@ class TestMacOSShortcutAndConfig(unittest.TestCase):
         self.assertIs(mac_opt.default_config.get('Floating Mode on Launch'), True)
         self.assertEqual(mac_opt.default_config.get('Floating Panel Shortcut'), 'Option+Space')
         self.assertEqual(
-            mac_opt.config_type['Floating Panel Shortcut']['options'],
-            ['Option+Space', 'Cmd+Shift+O', 'Option+Backquote', 'Option+K', 'Disabled'],
+            mac_opt.config_type['Floating Panel Shortcut'],
+            {'type': 'macos_shortcut'},
         )
         self.assertIn('Floating Mode on Launch', mac_opt.config_description)
         self.assertIn('Floating Panel Shortcut', mac_opt.config_description)
@@ -191,6 +192,65 @@ class TestFloatingPanelPureCore(unittest.TestCase):
         self.assertEqual(fp.shortcut_badge('Cmd+Shift+O'), '⌘⇧O')
         self.assertIsNone(fp.resolve_shortcut_preset('Disabled'))
         self.assertEqual(fp.shortcut_badge('Disabled'), '')
+
+    def test_arbitrary_shortcut_parsing_and_qt_key_event_conversion(self):
+        from PySide6.QtCore import Qt
+        from src.macos_support import floating_panel as fp
+
+        self.assertEqual(fp.parse_macos_shortcut('Cmd+Shift+F'), (0x03, ('command', 'shift'), '⌘⇧F'))
+        self.assertEqual(fp.parse_macos_shortcut('Ctrl+Option+1'), (0x12, ('control', 'option'), '⌃⌥1'))
+        self.assertEqual(fp.parse_macos_shortcut('F8'), (0x64, (), 'F8'))
+        self.assertIsNone(fp.parse_macos_shortcut('Disabled'))
+        self.assertIsNone(fp.parse_macos_shortcut(''))
+        # Bare non-function keys and Escape are rejected
+        self.assertIsNone(fp.parse_macos_shortcut('A'))
+        self.assertIsNone(fp.parse_macos_shortcut('Space'))
+        self.assertIsNone(fp.parse_macos_shortcut('Escape'))
+        self.assertIsNone(fp.parse_macos_shortcut('Cmd+Escape'))
+
+        # Non-darwin Qt modifiers: Control -> control, Meta -> command
+        self.assertEqual(
+            fp.qt_key_event_to_shortcut(
+                Qt.Key.Key_F.value,
+                (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier).value,
+                is_darwin=False,
+            ),
+            'Ctrl+Shift+F',
+        )
+        # macOS Qt modifier swap: ControlModifier -> command, MetaModifier -> control
+        self.assertEqual(
+            fp.qt_key_event_to_shortcut(
+                Qt.Key.Key_O.value,
+                (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier).value,
+                is_darwin=True,
+            ),
+            'Cmd+Shift+O',
+        )
+        # macOS native_vk takes priority so Option dead-keys (e.g. Option+K producing '˚') map cleanly
+        self.assertEqual(
+            fp.qt_key_event_to_shortcut(
+                ord('˚'),
+                Qt.KeyboardModifier.AltModifier.value,
+                native_vk=0x28,
+                is_darwin=True,
+            ),
+            'Option+K',
+        )
+        self.assertEqual(
+            fp.qt_key_event_to_shortcut(
+                0,
+                Qt.KeyboardModifier.AltModifier.value,
+                native_vk=0x31,
+                is_darwin=True,
+            ),
+            'Option+Space',
+        )
+        self.assertIsNone(
+            fp.qt_key_event_to_shortcut(Qt.Key.Key_A.value, 0, is_darwin=False)
+        )
+        self.assertIsNone(
+            fp.qt_key_event_to_shortcut(Qt.Key.Key_Escape.value, Qt.KeyboardModifier.AltModifier.value, is_darwin=False)
+        )
 
     def test_state_atomic_roundtrip_and_corrupt_json_fallback(self):
         import tempfile
@@ -593,42 +653,269 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
         ctrl.panel._on_master_toggle_clicked()
         executor.pause.assert_called_once()
 
-    def test_log_card_receives_communicate_log_and_filters_debug(self):
-        import logging
-        from ok.core.events import communicate
+    def test_floating_panel_has_no_log_section_uses_kit_switch_and_never_clips_toggles_on_long_titles(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QApplication, QCheckBox
+        from ok.ui.qt.kit.switch import Switch as KitSwitch
+        from src.macos_support import floating_panel as fp
 
-        ctrl, *_ = self._build_controller()
+        ctrl, _mw, executor, _dm, _sc, trigger_task, daily, *_ = self._build_controller()
+        trigger_task.name = '⚔️ 超级长名称触发任务测试(仅用于验证绝对不会遮挡右侧开关按钮)'
+        long_task = MagicMock()
+        long_task.name = '🎛️ 批量修改声骸主属性(仅支持简中游戏语言)'
+        long_task.visible = True
+        long_task.enabled = False
+        long_task.paused = False
+        long_task.running = False
+        long_task.first_run_alert = None
+        long_task.config = {}
+        long_task.icon = None
+        long_task.group_name = 'Echo Management'
+        executor.onetime_tasks = [daily, long_task] + [
+            MagicMock(
+                name=f'Task {i}',
+                visible=True,
+                enabled=False,
+                paused=False,
+                running=False,
+                first_run_alert=None,
+                config={},
+                icon=None,
+                group_name=None,
+            )
+            for i in range(11)
+        ]
+        for i, extra in enumerate(executor.onetime_tasks[2:]):
+            extra.name = f'📅 测试任务 #{i + 1}'
+
         panel = ctrl.panel
-        panel.log_view.clear()
-        panel._log_buffer.clear()
+        self.assertEqual(panel.width(), 380)
+        self.assertEqual(panel.height(), 420)
+        self.assertFalse(hasattr(panel, 'log_card'))
+        self.assertFalse(hasattr(panel, 'log_view'))
 
-        communicate.log.emit(logging.DEBUG, 'hidden debug line')
-        communicate.log.emit(logging.INFO, '2026-12-27 03:00:01,000 INFO Thread-1 App:Hello HUD')
-        communicate.log.emit(logging.WARNING, 'Low stamina warning')
-        text = panel.log_view.toPlainText()
-        self.assertNotIn('hidden debug line', text)
-        self.assertIn('Hello HUD', text)
-        self.assertIn('Low stamina warning', text)
+        ss = panel.styleSheet()
+        self.assertIn('QScrollBar:vertical', ss)
+        self.assertIn('width: 7px', ss)
+        self.assertIn('QScrollBar::add-line:vertical', ss)
 
-    def test_controller_open_close_full_window_and_dispose_switches_policy(self):
+        panel.refresh_tasks()
+        panel.show_floating()
+        QApplication.processEvents()
+
+        # Trigger tab: must use real KitSwitch (not QCheckBox) and fit inside viewport
+        panel.set_active_tab('triggers', persist=False)
+        QApplication.processEvents()
+        trig_vp = panel._triggers_container.viewport()
+        self.assertGreater(len(panel.trigger_rows), 0)
+        for task, row in panel.trigger_rows:
+            sw = panel._trigger_switches[id(task)]
+            self.assertIsInstance(sw, KitSwitch)
+            self.assertNotIsInstance(sw, QCheckBox)
+            self.assertLessEqual(row.width(), trig_vp.width())
+            sw_right = sw.mapTo(row, QPoint(sw.width(), 0)).x()
+            self.assertLessEqual(sw_right, row.width())
+
+        # Tasks tab: 13 rows activate scrollbar; long CJK title must elide instead of clipping button
+        panel.set_active_tab('tasks', persist=False)
+        QApplication.processEvents()
+        task_vp = panel._tasks_container.viewport()
+        self.assertEqual(len(panel.task_rows), 13)
+        self.assertGreater(panel._tasks_container.verticalScrollBar().maximum(), 0)
+        for _task, row, btn, _badge in panel.task_rows:
+            self.assertLessEqual(row.width(), task_vp.width())
+            btn_right = btn.mapTo(row, QPoint(btn.width(), 0)).x()
+            self.assertLessEqual(btn_right, row.width())
+
+    def test_shortcut_recorder_editor_records_clears_cancels_and_hotswaps_without_restart(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtWidgets import QApplication
+        from src.macos_support.shortcut_editor import ShortcutRecorderEditor
+        from src.macos_support import floating_panel as fp
+
+        QApplication.instance() or QApplication([])
         ctrl, mw, *_ = self._build_controller()
+        from ok import og
+        og.app.tr.side_effect = lambda s: s
+        mac_cfg = {'Floating Panel Shortcut': 'Option+Space'}
+        mw.global_config.get_config.return_value = mac_cfg
+
+        # Lightweight dict-like config wrapper matching ok-script Config API
+        class FakeConfig(dict):
+            def get_default(self, k):
+                return 'Option+Space'
+
+        cfg = FakeConfig({'Floating Panel Shortcut': 'Option+Space'})
+        mac_cfg_ref = mac_cfg
+
+        class _ConfigProxy(FakeConfig):
+            def __setitem__(self, k, v):
+                super().__setitem__(k, v)
+                mac_cfg_ref[k] = v
+
+        proxy = _ConfigProxy({'Floating Panel Shortcut': 'Option+Space'})
+        editor = ShortcutRecorderEditor({'Floating Panel Shortcut': 'desc'}, proxy, 'Floating Panel Shortcut')
+        self.addCleanup(editor.deleteLater)
+
+        self.assertEqual(editor.recorder_button.text(), '⌥Space')
+
+        with patch('src.macos_support.register_macos_shortcut', return_value='carbon') as mock_reg, \
+                patch('src.macos_support.unregister_macos_shortcut') as mock_unreg:
+            # Start recording pauses active shortcut
+            editor.start_recording()
+            self.assertTrue(editor._recording)
+            mock_unreg.assert_called_with(fp.SHORTCUT_NAME)
+
+            # Escape cancels recording and restores Option+Space immediately
+            esc_ev = QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier)
+            editor.eventFilter(editor.recorder_button, esc_ev)
+            self.assertFalse(editor._recording)
+            self.assertEqual(proxy['Floating Panel Shortcut'], 'Option+Space')
+            mock_reg.assert_called_with(fp.SHORTCUT_NAME, 0x31, ('option',), ctrl._on_hotkey_fired)
+
+            # Record Ctrl+Shift+F -> saves AND hot-swaps live without restart
+            mock_reg.reset_mock()
+            editor.start_recording()
+            combo_ev = QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_F,
+                Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+            )
+            editor.eventFilter(editor.recorder_button, combo_ev)
+            self.assertFalse(editor._recording)
+            expected = 'Cmd+Shift+F' if sys.platform == 'darwin' else 'Ctrl+Shift+F'
+            expected_mods = ('command', 'shift') if sys.platform == 'darwin' else ('control', 'shift')
+            self.assertEqual(proxy['Floating Panel Shortcut'], expected)
+            mock_reg.assert_called_with(fp.SHORTCUT_NAME, 0x03, expected_mods, ctrl._on_hotkey_fired)
+
+            # Clear button disables and unregisters immediately
+            mock_reg.reset_mock()
+            mock_unreg.reset_mock()
+            editor.clear_button.click()
+            self.assertEqual(proxy['Floating Panel Shortcut'], 'Disabled')
+            self.assertFalse(editor.clear_button.isEnabled())
+            mock_unreg.assert_called_with(fp.SHORTCUT_NAME)
+            mock_reg.assert_not_called()
+
+            # Reset Config -> update_value() hot-swaps back to Option+Space
+            proxy['Floating Panel Shortcut'] = 'Option+Space'
+            editor.update_value()
+            self.assertTrue(editor.clear_button.isEnabled())
+            self.assertEqual(editor.recorder_button.text(), '⌥Space')
+            mock_reg.assert_called_with(fp.SHORTCUT_NAME, 0x31, ('option',), ctrl._on_hotkey_fired)
+
+    def test_mutual_exclusivity_between_floating_panel_and_full_window(self):
+        ctrl, mw, *_ = self._build_controller()
+        mw_visible = [False]
+        mw.isVisible.side_effect = lambda: mw_visible[0]
+        mw.show.side_effect = lambda: mw_visible.__setitem__(0, True)
+        mw.hide.side_effect = lambda: mw_visible.__setitem__(0, False)
+
         with patch('src.macos_support.floating_panel.set_macos_activation_policy') as mock_pol, \
                 patch('src.macos_support.floating_panel.configure_macos_floating_panel', return_value=True), \
                 patch('src.macos_support.floating_panel.hide_macos_floating_panel', return_value=True), \
                 patch('src.macos_support.unregister_macos_shortcut') as mock_unreg:
+            # Launch into floating mode: panel visible, MainWindow hidden, Accessory policy
             ctrl.enter_floating_mode_on_launch()
             mock_pol.assert_called_with(accessory=True)
             self.assertTrue(ctrl.panel.isVisible())
+            self.assertFalse(mw.isVisible())
 
+            # Opening Full Window hides floating panel, sets Regular policy, shows MainWindow
             ctrl.open_full_window()
             mock_pol.assert_called_with(accessory=False)
-            mw.show.assert_called()
+            self.assertFalse(ctrl.panel.isVisible())
+            self.assertTrue(mw.isVisible())
 
+            # Switching back to floating window hides MainWindow, sets Accessory, shows panel
+            ctrl.switch_to_floating_window()
+            mock_pol.assert_called_with(accessory=True)
+            self.assertFalse(mw.isVisible())
+            self.assertTrue(ctrl.panel.isVisible())
+
+            # Toggle while MainWindow is visible switches straight to floating (hides MainWindow)
+            ctrl.panel.hide_floating()
+            mw_visible[0] = True
+            self.assertFalse(ctrl.panel.isVisible())
+            ctrl.toggle_floating_panel()
+            self.assertFalse(mw.isVisible())
+            self.assertTrue(ctrl.panel.isVisible())
+
+            # Toggle again hides floating panel
+            ctrl.toggle_floating_panel()
+            self.assertFalse(ctrl.panel.isVisible())
+
+            # Closing Full Window returns to Accessory policy
             ctrl.on_full_window_hidden()
             mock_pol.assert_called_with(accessory=True)
 
             ctrl.dispose()
             mock_unreg.assert_called()
+
+    def test_main_window_toolbar_has_switch_to_floating_button(self):
+        from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
+        from src.macos_support import qt_ui
+
+        QApplication.instance() or QApplication([])
+
+        class DummyMW(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.title_bar = QWidget(self)
+                self.title_bar.setLayout(QHBoxLayout(self.title_bar))
+                self.navigation = None
+                self.run_bar = None
+                self.ok_config = {}
+                self.tray = None
+
+            def apply_navigation_state(self):
+                pass
+
+            def switch_to(self, _w):
+                pass
+
+            def set_window_size(self, *args):
+                pass
+
+            def update_ok_config(self):
+                pass
+
+        hud_mock = MagicMock()
+        fake_mw_mod = types.SimpleNamespace(MainWindow=DummyMW)
+        fake_tp_cls = type('DummyTP', (), {
+            '__init__': lambda self: None,
+            'refresh_tasks': lambda self: None,
+            'select_task': lambda self, _t=None: None,
+            'resizeEvent': lambda self, _e=None: None,
+            'showEvent': lambda self, _e=None: None,
+        })
+        fake_tp_mod = types.SimpleNamespace(TasksPage=fake_tp_cls)
+        fake_nav_cls = type('DummyNav', (), {
+            '__init__': lambda self, parent=None: None,
+            'add_section': lambda self, key, title=None: None,
+            'add_item': lambda self, key, text, icon=None, section=None, bottom=False: None,
+        })
+        fake_nav_mod = types.SimpleNamespace(NavigationView=fake_nav_cls, EXPANDED_WIDTH=200, SIDEBAR_PADDING=8)
+        fake_sched_mod = types.SimpleNamespace(resolve_current_schedule_task=None)
+        with patch.dict('sys.modules', {
+            'ok.ui.qt.MainWindow': fake_mw_mod,
+            'ok.ui.qt.tasks.tasks_page': fake_tp_mod,
+            'ok.ui.qt.kit.navigation': fake_nav_mod,
+            'ok.ui.qt.tasks.schedule_index_sync': fake_sched_mod,
+        }), patch('src.macos_support.qt_ui.ok_theme', MagicMock(), create=True), \
+                patch('src.macos_support.floating_panel.install_floating_hud', return_value=hud_mock), \
+                patch('src.macos_support.menu_bar.install_macos_menu_bar', return_value=None), \
+                patch('src.macos_support.tray_menu.install_macos_tray_menu', return_value=None), \
+                patch('PySide6.QtCore.QTimer.singleShot'):
+            qt_ui._patch_navigation_and_main_window()
+            mw = DummyMW()
+            self.addCleanup(mw.deleteLater)
+            btn = mw.title_bar.findChild(QPushButton, 'macFloatingSwitchBtn')
+            self.assertIsNotNone(btn)
+            self.assertEqual(btn.text(), '↙')
+            btn.click()
+            hud_mock.switch_to_floating_window.assert_called_once()
 
 
 class TestFloatingHudIntegration(unittest.TestCase):

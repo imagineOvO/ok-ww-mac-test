@@ -102,8 +102,7 @@ macos_config_option = ConfigOption('macOS Config', {
         'options': ['Auto', '16:10', '16:9'],
     },
     'Floating Panel Shortcut': {
-        'type': 'drop_down',
-        'options': ['Option+Space', 'Cmd+Shift+O', 'Option+Backquote', 'Option+K', 'Disabled'],
+        'type': 'macos_shortcut',
     },
 }, config_description={
     'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',

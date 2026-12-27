@@ -675,6 +675,9 @@ def _patch_flow_layout_and_editors():
             if isinstance(the_type, dict) and the_type.get('type') == 'echo_cards':
                 from src.macos_support.echo_cards_editor import EchoCardsEditor
                 return EchoCardsEditor(config_desc, config, key, task=task)
+            if isinstance(the_type, dict) and the_type.get('type') == 'macos_shortcut':
+                from src.macos_support.shortcut_editor import ShortcutRecorderEditor
+                return ShortcutRecorderEditor(config_desc, config, key)
             return orig_config_editor(config_type, config_desc, config, key, value, task)
 
         mac_config_editor._ok_ww_echo_cards_patched = True
@@ -827,6 +830,11 @@ def _patch_navigation_and_main_window():
         cur = getattr(self, '_macos_sidebar_target_visible', bool(nav is not None and nav.isVisible()))
         self._set_macos_sidebar_visible(not cur, animate=True)
 
+    def _switch_to_macos_floating_panel(self) -> None:
+        hud_ctrl = getattr(self, '_macos_floating_controller', None)
+        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'switch_to_floating_window', None)):
+            hud_ctrl.switch_to_floating_window()
+
     def _install_tahoe_toolbar(self) -> None:
         from PySide6.QtCore import QSize, Qt
         from PySide6.QtWidgets import QPushButton
@@ -861,6 +869,25 @@ def _patch_navigation_and_main_window():
         toggle_btn.clicked.connect(lambda _c=False: self._toggle_macos_sidebar())
         tb.layout().insertWidget(0, toggle_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._macos_sidebar_toggle = toggle_btn
+
+        def _floating_switch_tooltip() -> str:
+            from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
+            bucket = _locale_bucket(get_ui_locale_name())
+            if bucket == 'zh_TW':
+                return '切換至懸浮視窗'
+            if bucket == 'zh_CN':
+                return '切换至悬浮窗口'
+            return 'Switch to Floating Panel'
+
+        floating_btn = QPushButton('↙', tb)
+        floating_btn.setObjectName('macFloatingSwitchBtn')
+        floating_btn.setFixedSize(34, 34)
+        floating_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        floating_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        floating_btn.setToolTip(_floating_switch_tooltip())
+        floating_btn.clicked.connect(lambda _c=False: self._switch_to_macos_floating_panel())
+        tb.layout().insertWidget(1, floating_btn, 0, Qt.AlignmentFlag.AlignVCenter)
+        self._macos_floating_switch_button = floating_btn
 
         nav = getattr(self, 'navigation', None)
         if nav is not None and getattr(nav, 'collapse_button', None) is not None:
@@ -1002,6 +1029,7 @@ def _patch_navigation_and_main_window():
 
     MW._set_macos_sidebar_visible = _set_macos_sidebar_visible
     MW._toggle_macos_sidebar = _toggle_macos_sidebar
+    MW._switch_to_macos_floating_panel = _switch_to_macos_floating_panel
     MW._install_tahoe_toolbar = _install_tahoe_toolbar
     MW.__init__ = mac_mw_init
     MW.apply_navigation_state = mac_mw_apply_nav_state
@@ -2002,12 +2030,32 @@ def _patch_floating_hud_lifecycle():
 
         MW = ok_mw.MainWindow
         orig_mw_close = MW.closeEvent
+        orig_mw_show_event = getattr(MW, 'showEvent', None)
         orig_mw_dispose = getattr(MW, 'dispose', None)
 
         def mac_mw_close_event(self, event):
             handle_macos_main_window_close(self, event, orig_mw_close)
 
         MW.closeEvent = mac_mw_close_event
+
+        if orig_mw_show_event is not None:
+            def mac_mw_show_event(self, event):
+                hud_ctrl = getattr(self, '_macos_floating_controller', None)
+                if hud_ctrl is not None:
+                    panel = getattr(hud_ctrl, 'panel', None)
+                    try:
+                        if panel is not None and panel.isVisible():
+                            panel.hide_floating()
+                    except Exception:
+                        pass
+                    try:
+                        from src.macos_support.floating_panel import set_macos_activation_policy
+                        set_macos_activation_policy(accessory=False)
+                    except Exception:
+                        pass
+                return orig_mw_show_event(self, event)
+
+            MW.showEvent = mac_mw_show_event
 
         if orig_mw_dispose is not None:
             def mac_mw_dispose(self):

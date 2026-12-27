@@ -13,11 +13,91 @@ import re
 import time
 from typing import Callable
 
-PANEL_WIDTH = 360
-PANEL_HEIGHT = 480
+PANEL_WIDTH = 380
+PANEL_HEIGHT = 420
 PANEL_CORNER_RADIUS = 20.0
 DEFAULT_INSET = 24
 SHORTCUT_NAME = 'floating_hud_toggle'
+
+MAC_KEYCODE_MAP: dict[str, int] = {
+    'A': 0x00, 'S': 0x01, 'D': 0x02, 'F': 0x03, 'H': 0x04, 'G': 0x05, 'Z': 0x06,
+    'X': 0x07, 'C': 0x08, 'V': 0x09, 'B': 0x0B, 'Q': 0x0C, 'W': 0x0D, 'E': 0x0E,
+    'R': 0x0F, 'Y': 0x10, 'T': 0x11, 'O': 0x1F, 'U': 0x20, 'I': 0x22, 'P': 0x23,
+    'L': 0x25, 'J': 0x26, 'K': 0x28, 'N': 0x2D, 'M': 0x2E,
+    '1': 0x12, '2': 0x13, '3': 0x14, '4': 0x15, '6': 0x16, '5': 0x17, '9': 0x19,
+    '7': 0x1A, '8': 0x1C, '0': 0x1D,
+    'F1': 0x7A, 'F2': 0x78, 'F3': 0x63, 'F4': 0x76, 'F5': 0x60, 'F6': 0x61,
+    'F7': 0x62, 'F8': 0x64, 'F9': 0x65, 'F10': 0x6D, 'F11': 0x67, 'F12': 0x6F,
+    'F13': 0x69, 'F14': 0x6B, 'F15': 0x71, 'F16': 0x6A, 'F17': 0x40, 'F18': 0x4F,
+    'F19': 0x50, 'F20': 0x5A,
+    'Space': 0x31, 'Tab': 0x30, 'Return': 0x24, 'Backquote': 0x32,
+    'Minus': 0x1B, 'Equal': 0x18, 'LeftBracket': 0x21, 'RightBracket': 0x1E,
+    'Backslash': 0x2A, 'Semicolon': 0x29, 'Quote': 0x27, 'Comma': 0x2B,
+    'Period': 0x2F, 'Slash': 0x2C, 'Delete': 0x33, 'ForwardDelete': 0x75,
+    'Home': 0x73, 'PageUp': 0x74, 'End': 0x77, 'PageDown': 0x79,
+    'Left': 0x7B, 'Right': 0x7C, 'Down': 0x7D, 'Up': 0x7E,
+}
+_MAC_KEYCODE_TO_KEY_NAME: dict[int, str] = {kc: name for name, kc in MAC_KEYCODE_MAP.items()}
+_MODIFIER_HARDWARE_KEYCODES = frozenset({0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x3F})
+_FUNCTION_KEYS = frozenset(f'F{i}' for i in range(1, 21))
+
+_MOD_CANON_ORDER = ('control', 'option', 'command', 'shift')
+_MOD_ALIASES: dict[str, str] = {
+    'ctrl': 'control', 'control': 'control', '⌃': 'control',
+    'option': 'option', 'opt': 'option', 'alt': 'option', '⌥': 'option',
+    'cmd': 'command', 'command': 'command', 'meta': 'command', 'super': 'command', '⌘': 'command',
+    'shift': 'shift', '⇧': 'shift',
+}
+_MOD_GLYPHS: dict[str, str] = {
+    'control': '⌃', 'option': '⌥', 'command': '⌘', 'shift': '⇧',
+}
+_MOD_CANON_LABELS: dict[str, str] = {
+    'control': 'Ctrl', 'option': 'Option', 'command': 'Cmd', 'shift': 'Shift',
+}
+_KEY_ALIASES: dict[str, str] = {name.lower(): name for name in MAC_KEYCODE_MAP}
+_KEY_ALIASES.update({
+    ' ': 'Space',
+    'enter': 'Return',
+    'grave': 'Backquote',
+    '`': 'Backquote',
+    '~': 'Backquote',
+    '-': 'Minus',
+    '=': 'Equal',
+    'equals': 'Equal',
+    '[': 'LeftBracket',
+    ']': 'RightBracket',
+    '\\': 'Backslash',
+    ';': 'Semicolon',
+    "'": 'Quote',
+    ',': 'Comma',
+    '.': 'Period',
+    '/': 'Slash',
+    'backspace': 'Delete',
+    'del': 'ForwardDelete',
+    'pgup': 'PageUp',
+    'pgdn': 'PageDown',
+})
+_KEY_GLYPHS: dict[str, str] = {
+    'Backquote': '`',
+    'Minus': '-',
+    'Equal': '=',
+    'LeftBracket': '[',
+    'RightBracket': ']',
+    'Backslash': '\\',
+    'Semicolon': ';',
+    'Quote': "'",
+    'Comma': ',',
+    'Period': '.',
+    'Slash': '/',
+    'Delete': '⌫',
+    'ForwardDelete': '⌦',
+    'Return': '↩',
+    'Tab': '⇥',
+    'Left': '←',
+    'Right': '→',
+    'Up': '↑',
+    'Down': '↓',
+}
 
 SHORTCUT_PRESETS: dict[str, tuple[int, tuple[str, ...], str] | None] = {
     'Option+Space': (0x31, ('option',), '⌥Space'),
@@ -54,8 +134,6 @@ _UI_STRINGS = {
         'status_queued': 'Queued',
         'empty_triggers': 'No trigger tasks available',
         'empty_tasks': 'No one-time tasks available',
-        'log_placeholder': 'Ready · Press {badge} to hide',
-        'log_placeholder_nobadge': 'Ready',
         'tooltip_window': 'Window',
         'tooltip_capture': 'Capture',
         'tooltip_fps': 'FPS',
@@ -79,8 +157,6 @@ _UI_STRINGS = {
         'status_queued': '排隊中',
         'empty_triggers': '無可用的觸發任務',
         'empty_tasks': '無可用的單次任務',
-        'log_placeholder': '就緒 · 按 {badge} 隱藏',
-        'log_placeholder_nobadge': '就緒',
         'tooltip_window': '視窗',
         'tooltip_capture': '擷取',
         'tooltip_fps': 'FPS',
@@ -104,8 +180,6 @@ _UI_STRINGS = {
         'status_queued': '排队中',
         'empty_triggers': '无可用的触发任务',
         'empty_tasks': '无可用的单次任务',
-        'log_placeholder': '就绪 · 按 {badge} 隐藏',
-        'log_placeholder_nobadge': '就绪',
         'tooltip_window': '窗口',
         'tooltip_capture': '截取',
         'tooltip_fps': 'FPS',
@@ -132,15 +206,177 @@ def _strings(locale_name: str | None = None) -> dict[str, str]:
     return _UI_STRINGS[_locale_key(locale_name)]
 
 
+def format_shortcut_canonical(modifiers, key_name: str) -> str:
+    """Format modifiers + canonical key name (e.g. ``('command', 'shift'), 'O'`` -> ``'Cmd+Shift+O'``)."""
+    mod_set = {_MOD_ALIASES.get(str(m).strip().lower(), '') for m in (modifiers or ())}
+    mod_parts = [_MOD_CANON_LABELS[m] for m in _MOD_CANON_ORDER if m in mod_set]
+    canon_key = _KEY_ALIASES.get(str(key_name or '').strip().lower(), str(key_name or '').strip())
+    return '+'.join((*mod_parts, canon_key)) if canon_key else '+'.join(mod_parts)
+
+
+def parse_macos_shortcut(raw: str | None) -> tuple[int, tuple[str, ...], str] | None:
+    """Parse any valid macOS shortcut string to ``(mac_keycode, mods_tuple, glyph_badge)`` or ``None``."""
+    text = str(raw or '').strip()
+    if not text or text.lower() in ('disabled', 'none'):
+        return None
+    parts = [p.strip() for p in text.split('+') if p.strip()]
+    if not parts:
+        return None
+    mods: set[str] = set()
+    key_name: str | None = None
+    for token in parts:
+        low = token.lower()
+        if low in _MOD_ALIASES:
+            mods.add(_MOD_ALIASES[low])
+            continue
+        if low in ('esc', 'escape'):
+            return None
+        resolved_key = _KEY_ALIASES.get(low)
+        if resolved_key is None or key_name is not None:
+            return None
+        key_name = resolved_key
+    if key_name is None:
+        return None
+    if not mods and key_name not in _FUNCTION_KEYS:
+        return None
+    ordered_mods = tuple(m for m in _MOD_CANON_ORDER if m in mods)
+    badge = ''.join(_MOD_GLYPHS[m] for m in ordered_mods) + _KEY_GLYPHS.get(key_name, key_name)
+    return (MAC_KEYCODE_MAP[key_name], ordered_mods, badge)
+
+
+def qt_key_event_to_shortcut(
+    qt_key,
+    qt_modifiers,
+    *,
+    native_vk: int | None = None,
+    is_darwin: bool | None = None,
+) -> str | None:
+    """Convert a Qt key event into a canonical macOS shortcut string, or ``None`` if invalid."""
+    import sys
+    from PySide6.QtCore import Qt
+
+    def _ei(val) -> int:
+        return int(val.value) if hasattr(val, 'value') else int(val)
+
+    darwin = (sys.platform == 'darwin') if is_darwin is None else bool(is_darwin)
+    mods_val = _ei(qt_modifiers or 0)
+    key_val = _ei(qt_key or 0)
+
+    if key_val == _ei(Qt.Key.Key_Escape):
+        return None
+    mod_only_keys = {
+        _ei(Qt.Key.Key_Control), _ei(Qt.Key.Key_Shift), _ei(Qt.Key.Key_Alt),
+        _ei(Qt.Key.Key_Meta), _ei(Qt.Key.Key_AltGr), _ei(Qt.Key.Key_CapsLock),
+        _ei(Qt.Key.Key_Super_L), _ei(Qt.Key.Key_Super_R),
+    }
+    if key_val in mod_only_keys:
+        return None
+
+    key_name: str | None = None
+    if darwin and native_vk is not None:
+        vk = int(native_vk)
+        if vk == 0x35 or vk in _MODIFIER_HARDWARE_KEYCODES:
+            return None
+        key_name = _MAC_KEYCODE_TO_KEY_NAME.get(vk)
+
+    if key_name is None:
+        if _ei(Qt.Key.Key_A) <= key_val <= _ei(Qt.Key.Key_Z):
+            key_name = chr(key_val)
+        elif _ei(Qt.Key.Key_0) <= key_val <= _ei(Qt.Key.Key_9):
+            key_name = chr(key_val)
+        elif _ei(Qt.Key.Key_F1) <= key_val <= _ei(Qt.Key.Key_F20):
+            key_name = f'F{key_val - _ei(Qt.Key.Key_F1) + 1}'
+        else:
+            special_qt_keys = {
+                _ei(Qt.Key.Key_Space): 'Space',
+                _ei(Qt.Key.Key_Tab): 'Tab',
+                _ei(Qt.Key.Key_Return): 'Return',
+                _ei(Qt.Key.Key_Enter): 'Return',
+                _ei(Qt.Key.Key_QuoteLeft): 'Backquote',
+                _ei(Qt.Key.Key_AsciiTilde): 'Backquote',
+                _ei(Qt.Key.Key_Minus): 'Minus',
+                _ei(Qt.Key.Key_Underscore): 'Minus',
+                _ei(Qt.Key.Key_Equal): 'Equal',
+                _ei(Qt.Key.Key_Plus): 'Equal',
+                _ei(Qt.Key.Key_BracketLeft): 'LeftBracket',
+                _ei(Qt.Key.Key_BraceLeft): 'LeftBracket',
+                _ei(Qt.Key.Key_BracketRight): 'RightBracket',
+                _ei(Qt.Key.Key_BraceRight): 'RightBracket',
+                _ei(Qt.Key.Key_Backslash): 'Backslash',
+                _ei(Qt.Key.Key_Bar): 'Backslash',
+                _ei(Qt.Key.Key_Semicolon): 'Semicolon',
+                _ei(Qt.Key.Key_Colon): 'Semicolon',
+                _ei(Qt.Key.Key_Apostrophe): 'Quote',
+                _ei(Qt.Key.Key_QuoteDbl): 'Quote',
+                _ei(Qt.Key.Key_Comma): 'Comma',
+                _ei(Qt.Key.Key_Less): 'Comma',
+                _ei(Qt.Key.Key_Period): 'Period',
+                _ei(Qt.Key.Key_Greater): 'Period',
+                _ei(Qt.Key.Key_Slash): 'Slash',
+                _ei(Qt.Key.Key_Question): 'Slash',
+                _ei(Qt.Key.Key_Backspace): 'Delete',
+                _ei(Qt.Key.Key_Delete): 'ForwardDelete',
+                _ei(Qt.Key.Key_Home): 'Home',
+                _ei(Qt.Key.Key_PageUp): 'PageUp',
+                _ei(Qt.Key.Key_End): 'End',
+                _ei(Qt.Key.Key_PageDown): 'PageDown',
+                _ei(Qt.Key.Key_Left): 'Left',
+                _ei(Qt.Key.Key_Right): 'Right',
+                _ei(Qt.Key.Key_Down): 'Down',
+                _ei(Qt.Key.Key_Up): 'Up',
+            }
+            key_name = special_qt_keys.get(key_val)
+
+    if key_name is None:
+        return None
+
+    swap_ctrl_meta = darwin
+    if darwin:
+        try:
+            from PySide6.QtCore import QCoreApplication
+            if QCoreApplication.testAttribute(Qt.ApplicationAttribute.AA_MacDontSwapCtrlAndMeta):
+                swap_ctrl_meta = False
+        except Exception:
+            pass
+
+    mods: list[str] = []
+    if swap_ctrl_meta:
+        if mods_val & _ei(Qt.KeyboardModifier.MetaModifier):
+            mods.append('control')
+        if mods_val & _ei(Qt.KeyboardModifier.AltModifier):
+            mods.append('option')
+        if mods_val & _ei(Qt.KeyboardModifier.ControlModifier):
+            mods.append('command')
+        if mods_val & _ei(Qt.KeyboardModifier.ShiftModifier):
+            mods.append('shift')
+    else:
+        if mods_val & _ei(Qt.KeyboardModifier.ControlModifier):
+            mods.append('control')
+        if mods_val & _ei(Qt.KeyboardModifier.AltModifier):
+            mods.append('option')
+        if mods_val & _ei(Qt.KeyboardModifier.MetaModifier):
+            mods.append('command')
+        if mods_val & _ei(Qt.KeyboardModifier.ShiftModifier):
+            mods.append('shift')
+
+    canonical = format_shortcut_canonical(mods, key_name)
+    return canonical if parse_macos_shortcut(canonical) is not None else None
+
+
 def resolve_shortcut_preset(name: str | None) -> tuple[int, tuple[str, ...], str] | None:
-    """Resolve a configured shortcut option name to ``(mac_keycode, modifiers, badge)``."""
-    if not name:
+    """Resolve a configured shortcut string to ``(mac_keycode, modifiers, badge)`` or ``None``."""
+    if name is None:
         return SHORTCUT_PRESETS['Option+Space']
-    return SHORTCUT_PRESETS.get(str(name), None)
+    raw = str(name).strip()
+    if raw.lower() in ('', 'disabled', 'none'):
+        return None
+    if raw in SHORTCUT_PRESETS:
+        return SHORTCUT_PRESETS[raw]
+    return parse_macos_shortcut(raw)
 
 
 def shortcut_badge(name: str | None) -> str:
-    """Return the compact display glyph badge (e.g. ``⌥Space``) for a shortcut preset."""
+    """Return the compact display glyph badge (e.g. ``⌥Space``) for a shortcut string."""
     resolved = resolve_shortcut_preset(name)
     return resolved[2] if resolved is not None else ''
 
@@ -477,6 +713,40 @@ class TaskActionGestureController:
 # ---------------------------------------------------------------------------
 
 
+_ACTIVE_CONTROLLER = None
+
+
+def get_active_floating_controller():
+    """Return the currently installed ``_FloatingHudController`` instance, if any."""
+    return _ACTIVE_CONTROLLER
+
+
+def pause_active_floating_shortcut() -> None:
+    """Temporarily unregister the global floating-panel shortcut while recording a new combo."""
+    try:
+        from src.macos_support import unregister_macos_shortcut
+        unregister_macos_shortcut(SHORTCUT_NAME)
+    except Exception:
+        pass
+
+
+def sync_active_floating_shortcut() -> bool:
+    """Re-read the configured floating-panel shortcut and hot-swap it live without restarting."""
+    ctrl = _ACTIVE_CONTROLLER
+    if ctrl is None:
+        return False
+    try:
+        import shiboken6
+        if not shiboken6.isValid(ctrl):
+            return False
+    except Exception:
+        pass
+    if getattr(ctrl, '_disposed', False):
+        return False
+    ctrl.sync_shortcut_from_config()
+    return True
+
+
 def configure_macos_floating_panel(widget, *, dark: bool = False, corner_radius: float = PANEL_CORNER_RADIUS, order_front: bool = True) -> bool:
     from src.macos_support.liquid_glass import configure_macos_floating_panel as _impl
     return _impl(widget, dark=dark, corner_radius=corner_radius, order_front=order_front)
@@ -513,14 +783,13 @@ def _theme_obj():
 
 def _build_qt_classes():
     from PySide6.QtCore import QObject, QPoint, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
-    from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextCharFormat, QTextCursor
+    from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
     from PySide6.QtWidgets import (
         QApplication,
         QCheckBox,
         QFrame,
         QHBoxLayout,
         QLabel,
-        QPlainTextEdit,
         QPushButton,
         QScrollArea,
         QSizePolicy,
@@ -531,7 +800,7 @@ def _build_qt_classes():
     import shiboken6
 
     try:
-        from ok.ui.qt.kit.controls import Switch as _KitSwitch
+        from ok.ui.qt.kit.switch import Switch as _KitSwitch
     except Exception:
         _KitSwitch = None
 
@@ -593,6 +862,47 @@ def _build_qt_classes():
             return ('start', '')
         return ('pause', '')
 
+    class _ElidedLabel(QLabel):
+        """Single-line label that elides overflow with ellipsis so rows never widen the scroll area."""
+
+        def __init__(self, text: str = '', parent=None):
+            super().__init__(text, parent)
+            self.setMinimumWidth(0)
+            self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            self._full_text = str(text or '')
+
+        def setText(self, text: str) -> None:
+            self._full_text = str(text or '')
+            super().setText(self._full_text)
+            self.update()
+
+        def minimumSizeHint(self) -> QSize:
+            return QSize(0, super().minimumSizeHint().height())
+
+        def sizeHint(self) -> QSize:
+            sh = super().sizeHint()
+            return QSize(min(180, sh.width()), sh.height())
+
+        def paintEvent(self, _event) -> None:
+            rect = self.contentsRect()
+            fm = QFontMetrics(self.font())
+            elided = fm.elidedText(self._full_text, Qt.TextElideMode.ElideRight, max(0, rect.width()))
+            tip = self._full_text if elided != self._full_text else ''
+            if self.toolTip() != tip:
+                self.setToolTip(tip)
+            painter = QPainter(self)
+            painter.setFont(self.font())
+            self.style().drawItemText(
+                painter,
+                rect,
+                int(self.alignment() | Qt.AlignmentFlag.AlignVCenter),
+                self.palette(),
+                self.isEnabled(),
+                elided,
+                self.foregroundRole(),
+            )
+            painter.end()
+
     class _TaskGestureButton(QPushButton):
         """Compact task control: ``Start`` pill when idle; 1x Pause / 2x or 2.0s-ring Stop when active."""
 
@@ -621,11 +931,11 @@ def _build_qt_classes():
                 self._task_state = state
             if state == 'idle':
                 self.setText(s['btn_start'])
-                self.setFixedSize(56, 26)
+                self.setFixedSize(58, 26)
                 self.setToolTip('')
             elif state == 'queued':
                 self.setText(s['btn_cancel'])
-                self.setFixedSize(52, 26)
+                self.setFixedSize(54, 26)
                 self.setToolTip(s['btn_cancel'])
             elif state == 'paused':
                 self.setText('▶')
@@ -697,14 +1007,12 @@ def _build_qt_classes():
             super().__init__(parent)
             self.controller = controller
             self._state = load_panel_state(controller.state_path)
-            self._log_buffer = LogRingBuffer(maxlen=50)
             self._window_visible: bool | None = None
             self._win_width = 0
             self._win_height = 0
             self._starting = False
             self._fps = 0.0
             self._drag_offset: QPoint | None = None
-            self._shortcut_badge = controller.shortcut_badge()
             self._locale = self._detect_locale()
             self._disposed = False
 
@@ -818,32 +1126,8 @@ def _build_qt_classes():
             self.tab_stack.addWidget(self._tasks_container)
             card_lay.addWidget(self.tab_stack, 1)
 
-            # Bottom rounded log card (~4-5 lines visible)
-            self.log_card = QFrame(self.card)
-            self.log_card.setObjectName('hudLogCard')
-            self.log_card.setFixedHeight(116)
-            log_lay = QVBoxLayout(self.log_card)
-            log_lay.setContentsMargins(10, 8, 10, 8)
-            log_lay.setSpacing(0)
-
-            self.log_view = QPlainTextEdit(self.log_card)
-            self.log_view.setObjectName('hudLogView')
-            self.log_view.setReadOnly(True)
-            self.log_view.setFrameShape(QFrame.Shape.NoFrame)
-            self.log_view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-            self.log_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-            self.log_view.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
-            log_font = QFont('SF Mono')
-            log_font.setStyleHint(QFont.StyleHint.Monospace)
-            log_font.setPointSize(10)
-            self.log_view.setFont(log_font)
-            log_lay.addWidget(self.log_view)
-            card_lay.addWidget(self.log_card)
-
-            self.update_shortcut_hint(self._shortcut_badge)
             self.set_active_tab(self._state.active_tab, persist=False)
             self.apply_theme()
-            self._seed_early_logs()
             self.refresh_tasks()
             self.refresh_status()
             self.refresh_master_button()
@@ -859,12 +1143,14 @@ def _build_qt_classes():
             scroll = QScrollArea(self.card)
             scroll.setWidgetResizable(True)
             scroll.setFrameShape(QFrame.Shape.NoFrame)
+            scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
             scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
             scroll.setStyleSheet('QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; border: none; }')
             body = QWidget(scroll)
+            body.setMinimumWidth(0)
             body.setStyleSheet('background: transparent;')
             lay = QVBoxLayout(body)
-            lay.setContentsMargins(2, 2, 2, 2)
+            lay.setContentsMargins(0, 2, 4, 2)
             lay.setSpacing(6)
             lay.addStretch(1)
             scroll.setWidget(body)
@@ -885,9 +1171,11 @@ def _build_qt_classes():
             row_bg = 'rgba(255, 255, 255, 0.06)' if dark else 'rgba(255, 255, 255, 0.72)'
             fg = '#F5F5F7' if dark else '#1D1D1F'
             fg2 = '#AEAEB2' if dark else '#636366'
-            log_bg = 'rgba(18, 18, 22, 0.68)' if dark else 'rgba(255, 255, 255, 0.80)'
             tab_on_bg = 'rgba(255, 255, 255, 0.20)' if dark else '#FFFFFF'
             accent = '#0A84FF' if dark else '#007AFF'
+            sb_thumb = 'rgba(255, 255, 255, 0.28)' if dark else 'rgba(0, 0, 0, 0.22)'
+            sb_hover = 'rgba(255, 255, 255, 0.48)' if dark else 'rgba(0, 0, 0, 0.38)'
+            sb_press = 'rgba(255, 255, 255, 0.62)' if dark else 'rgba(0, 0, 0, 0.52)'
 
             self.setStyleSheet(
                 f'QFrame#floatingHudCard {{ background: {bg}; border: 1px solid {border}; border-radius: 20px; }}'
@@ -904,14 +1192,19 @@ def _build_qt_classes():
                 f'QFrame#hudRow {{ background: {row_bg}; border: 1px solid {border}; border-radius: 12px; }}'
                 f'QLabel#hudRowTitle {{ color: {fg}; font-size: 12px; font-weight: 500; background: transparent; }}'
                 f'QLabel#hudRowBadge {{ color: {fg2}; font-size: 10px; background: transparent; }}'
-                f'QFrame#hudLogCard {{ background: {log_bg}; border: 1px solid {border}; border-radius: 16px; }}'
-                f'QPlainTextEdit#hudLogView {{ background: transparent; color: {fg2}; border: none; }}'
                 f'QPushButton#hudTaskAction {{ background: {accent}; color: white; border: none; '
                 f'border-radius: 13px; font-size: 11px; font-weight: 600; padding: 0 8px; }}'
                 f'QPushButton#hudTaskAction[active="true"] {{ background: {sub_bg}; color: {fg}; border: 1px solid {border}; }}'
+                f'QScrollBar:vertical {{ background: transparent; width: 7px; margin: 4px 1px; border: none; }}'
+                f'QScrollBar::handle:vertical {{ background: {sb_thumb}; border-radius: 3px; min-height: 28px; border: none; }}'
+                f'QScrollBar::handle:vertical:hover {{ background: {sb_hover}; }}'
+                f'QScrollBar::handle:vertical:pressed {{ background: {sb_press}; }}'
+                f'QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0px; width: 0px; background: none; border: none; }}'
+                f'QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {{ width: 0px; height: 0px; background: none; border: none; }}'
+                f'QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: none; border: none; }}'
+                f'QScrollBar:horizontal {{ height: 0px; width: 0px; background: none; border: none; }}'
             )
             self.refresh_status()
-            self._rerender_logs()
 
         def set_active_tab(self, tab: str, *, persist: bool = True) -> None:
             norm = 'tasks' if tab == 'tasks' else 'triggers'
@@ -1032,6 +1325,8 @@ def _build_qt_classes():
             row = QFrame()
             row.setObjectName('hudRow')
             row.setFixedHeight(44)
+            row.setMinimumWidth(0)
+            row.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             lay = QHBoxLayout(row)
             lay.setContentsMargins(10, 6, 10, 6)
             lay.setSpacing(8)
@@ -1043,19 +1338,21 @@ def _build_qt_classes():
                 icon_lbl.setFixedSize(20, 20)
                 lay.addWidget(icon_lbl)
 
-            title = QLabel(_safe_task_name(task))
+            title = _ElidedLabel(_safe_task_name(task), row)
             title.setObjectName('hudRowTitle')
-            title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
             lay.addWidget(title, 1)
 
+            enabled = bool(getattr(task, 'enabled', False))
             if _KitSwitch is not None:
-                sw = _KitSwitch(row)
+                sw = _KitSwitch(enabled, row)
             else:
                 sw = QCheckBox(row)
+                sw.setChecked(enabled)
+            sw.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             with QSignalBlocker(sw):
-                sw.setChecked(bool(getattr(task, 'enabled', False)))
+                sw.setChecked(enabled)
             sw.toggled.connect(lambda checked, t=task: self._on_trigger_toggled(t, bool(checked)))
-            lay.addWidget(sw)
+            lay.addWidget(sw, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             self._trigger_switches[id(task)] = sw
             return row
 
@@ -1063,6 +1360,8 @@ def _build_qt_classes():
             row = QFrame()
             row.setObjectName('hudRow')
             row.setFixedHeight(46)
+            row.setMinimumWidth(0)
+            row.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             lay = QHBoxLayout(row)
             lay.setContentsMargins(10, 6, 8, 6)
             lay.setSpacing(8)
@@ -1077,7 +1376,7 @@ def _build_qt_classes():
             text_col = QVBoxLayout()
             text_col.setContentsMargins(0, 0, 0, 0)
             text_col.setSpacing(1)
-            title = QLabel(_safe_task_name(task))
+            title = _ElidedLabel(_safe_task_name(task), row)
             title.setObjectName('hudRowTitle')
             text_col.addWidget(title)
 
@@ -1097,10 +1396,11 @@ def _build_qt_classes():
             gesture = self._task_gestures.setdefault(id(task), TaskActionGestureController())
             btn = _TaskGestureButton(self._locale, row, gesture=gesture)
             btn.setObjectName('hudTaskAction')
+            btn.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
             btn.setProperty('active', state != 'idle')
             btn.set_task_state(state)
             btn.action_triggered.connect(lambda act, t=task: self._on_task_action(t, act))
-            lay.addWidget(btn)
+            lay.addWidget(btn, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
             return row, btn, badge
 
         def _on_trigger_toggled(self, task, enabled: bool) -> None:
@@ -1225,59 +1525,6 @@ def _build_qt_classes():
             self.refresh_status()
             self.refresh_master_button()
 
-        def update_shortcut_hint(self, badge: str) -> None:
-            self._shortcut_badge = str(badge or '')
-            s = _strings(self._locale)
-            if self._shortcut_badge:
-                placeholder = s['log_placeholder'].format(badge=self._shortcut_badge)
-            else:
-                placeholder = s['log_placeholder_nobadge']
-            self.log_view.setPlaceholderText(placeholder)
-
-        def _seed_early_logs(self) -> None:
-            try:
-                from src.macos_support import get_recent_macos_logs
-                for lvl, msg in get_recent_macos_logs():
-                    self._log_buffer.append(lvl, msg)
-            except Exception:
-                pass
-            self._rerender_logs()
-
-        def _append_entry_to_view(self, entry: LogEntry) -> None:
-            dark = _is_dark_theme()
-            if entry.level >= logging.ERROR:
-                color = '#FF453A' if dark else '#D70015'
-            elif entry.level >= logging.WARNING:
-                color = '#FF9F0A' if dark else '#B86B00'
-            else:
-                color = '#E5E5EA' if dark else '#3A3A3C'
-            sb = self.log_view.verticalScrollBar()
-            at_bottom = sb.value() >= max(0, sb.maximum() - 4)
-            cursor = self.log_view.textCursor()
-            cursor.movePosition(QTextCursor.MoveOperation.End)
-            if self.log_view.document().characterCount() > 1:
-                cursor.insertBlock()
-            time_fmt = QTextCharFormat()
-            time_fmt.setForeground(QColor('#8E8E93'))
-            cursor.insertText(f'{entry.time_str}  ', time_fmt)
-            msg_fmt = QTextCharFormat()
-            msg_fmt.setForeground(QColor(color))
-            cursor.insertText(entry.message, msg_fmt)
-            if at_bottom:
-                sb.setValue(sb.maximum())
-
-        def _rerender_logs(self) -> None:
-            self.log_view.clear()
-            for entry in self._log_buffer.entries():
-                self._append_entry_to_view(entry)
-
-        def append_log(self, levelno: int, message: str) -> None:
-            if self._disposed or not shiboken6.isValid(self):
-                return
-            entry = self._log_buffer.append(levelno, message)
-            if entry is not None:
-                self._append_entry_to_view(entry)
-
         def _restore_clamped_position(self) -> None:
             screen = self.screen() or QApplication.primaryScreen()
             if screen is None:
@@ -1365,6 +1612,7 @@ def _build_qt_classes():
         _toggle_requested = Signal()
 
         def __init__(self, main_window, *, state_path=None):
+            global _ACTIVE_CONTROLLER
             super().__init__(None)
             self.main_window = main_window
             self.state_path = panel_state_path(state_path) if state_path is None else Path(state_path)
@@ -1373,6 +1621,7 @@ def _build_qt_classes():
             self.panel = _FloatingHudPanel(self)
             self._toggle_requested.connect(self.toggle_floating_panel, Qt.ConnectionType.QueuedConnection)
             self._connect_events()
+            _ACTIVE_CONTROLLER = self
             self.sync_shortcut_from_config()
 
         def _configured_shortcut_name(self) -> str:
@@ -1386,7 +1635,8 @@ def _build_qt_classes():
             if gc is not None and callable(getattr(gc, 'get_config', None)):
                 try:
                     mac_cfg = gc.get_config('macOS Config') or {}
-                    return str(mac_cfg.get('Floating Panel Shortcut', 'Option+Space') or 'Option+Space')
+                    raw = mac_cfg.get('Floating Panel Shortcut', 'Option+Space')
+                    return 'Option+Space' if raw is None else str(raw)
                 except Exception:
                     pass
             return 'Option+Space'
@@ -1398,13 +1648,16 @@ def _build_qt_classes():
             from src.macos_support import register_macos_shortcut, unregister_macos_shortcut
             name = self._configured_shortcut_name()
             resolved = resolve_shortcut_preset(name)
-            badge = resolved[2] if resolved is not None else ''
-            self.panel.update_shortcut_hint(badge)
-            if resolved is None:
-                unregister_macos_shortcut(SHORTCUT_NAME)
-                return
-            keycode, modifiers, _badge = resolved
-            register_macos_shortcut(SHORTCUT_NAME, keycode, modifiers, self._on_hotkey_fired)
+            unregister_macos_shortcut(SHORTCUT_NAME)
+            if resolved is not None:
+                keycode, modifiers, _badge = resolved
+                register_macos_shortcut(SHORTCUT_NAME, keycode, modifiers, self._on_hotkey_fired)
+            tray_ctrl = getattr(self.main_window, '_macos_tray_controller', None)
+            if tray_ctrl is not None and callable(getattr(tray_ctrl, 'rebuild', None)):
+                try:
+                    tray_ctrl.rebuild()
+                except Exception:
+                    pass
 
         def _on_hotkey_fired(self) -> None:
             if self._disposed or not shiboken6.isValid(self):
@@ -1422,7 +1675,6 @@ def _build_qt_classes():
         def _connect_events(self) -> None:
             try:
                 from ok.core.events import communicate
-                self._connect(getattr(communicate, 'log', None), self._on_log)
                 self._connect(getattr(communicate, 'window', None), self._on_window)
                 self._connect(getattr(communicate, 'fps', None), self._on_fps)
                 self._connect(getattr(communicate, 'task', None), self._on_task)
@@ -1436,10 +1688,6 @@ def _build_qt_classes():
             theme_obj = _theme_obj()
             if theme_obj is not None and hasattr(theme_obj, 'changed'):
                 self._connect(theme_obj.changed, self._on_theme_changed)
-
-        def _on_log(self, levelno, message) -> None:
-            if not self._disposed and shiboken6.isValid(self.panel):
-                self.panel.append_log(levelno, message)
 
         def _on_window(self, *args) -> None:
             if not self._disposed and shiboken6.isValid(self.panel):
@@ -1477,11 +1725,37 @@ def _build_qt_classes():
                         order_front=False,
                     )
 
+        def _is_main_window_visible(self) -> bool:
+            mw = self.main_window
+            if mw is None:
+                return False
+            try:
+                if not shiboken6.isValid(mw):
+                    return False
+            except TypeError:
+                pass
+            try:
+                return bool(mw.isVisible())
+            except Exception:
+                return False
+
         def enter_floating_mode_on_launch(self) -> None:
+            if self._is_main_window_visible():
+                self.main_window.hide()
+            set_macos_activation_policy(accessory=True)
+            self.panel.show_floating()
+
+        def switch_to_floating_window(self) -> None:
+            if self._disposed or not shiboken6.isValid(self.panel):
+                return
+            if self._is_main_window_visible():
+                self.main_window.hide()
             set_macos_activation_policy(accessory=True)
             self.panel.show_floating()
 
         def open_full_window(self) -> None:
+            if not self._disposed and shiboken6.isValid(self.panel) and self.panel.isVisible():
+                self.panel.hide_floating()
             set_macos_activation_policy(accessory=False)
             try:
                 import AppKit
@@ -1512,13 +1786,23 @@ def _build_qt_classes():
             set_macos_activation_policy(accessory=True)
 
         def toggle_floating_panel(self) -> None:
-            if not self._disposed and shiboken6.isValid(self.panel):
-                self.panel.toggle_floating()
+            if self._disposed or not shiboken6.isValid(self.panel):
+                return
+            if self.panel.isVisible():
+                self.panel.hide_floating()
+            elif self._is_main_window_visible():
+                self.switch_to_floating_window()
+            else:
+                set_macos_activation_policy(accessory=True)
+                self.panel.show_floating()
 
         def dispose(self) -> None:
+            global _ACTIVE_CONTROLLER
             if self._disposed:
                 return
             self._disposed = True
+            if _ACTIVE_CONTROLLER is self:
+                _ACTIVE_CONTROLLER = None
             try:
                 from src.macos_support import unregister_macos_shortcut
                 unregister_macos_shortcut(SHORTCUT_NAME)
