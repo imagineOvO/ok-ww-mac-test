@@ -2,7 +2,7 @@
 
 [← Back to README](README.md)
 
-This fork (`imagineOvO/ok-ww-mac-test`) provides native **Apple Silicon macOS** support for [ok-oldking/ok-wuthering-waves](https://github.com/ok-oldking/ok-wuthering-waves) (synced through upstream **`v4.0.1`**, `ok-script==3.0.34`). A single arm64 `.dmg` supports both the Mac App Store **Global** (`WutheringWaves.app`) and **CN** (`鸣潮.app`) clients.
+This fork (`imagineOvO/ok-ww-mac-test`) provides native **Apple Silicon macOS** support for [ok-oldking/ok-wuthering-waves](https://github.com/ok-oldking/ok-wuthering-waves) (synced through upstream **`v4.0.2`**, `ok-script==3.0.35`). A single arm64 `.dmg` supports both the Mac App Store **Global** (`WutheringWaves.app`) and **CN** (`鸣潮.app`) clients.
 
 > **Foreground mode:** Windows-only subsystems (Win32 `PostMessage`/`Pynput`, `WGC`/`BitBlt`, ADB/emulators, Cloud Game/Browser mode, OpenVINO/DirectML/CUDA, and Windows Task Scheduler) are intentionally removed. Because macOS does not allow background input injection into unfocused 3D Metal/Unreal windows, OK-WW keeps *Wuthering Waves* in the foreground and drives input via `Quartz`.
 

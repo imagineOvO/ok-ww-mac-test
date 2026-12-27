@@ -43,7 +43,7 @@ class TestBuildMacOSDMG(unittest.TestCase):
     def test_extract_runtime_dependencies_excludes_dev_extras(self):
         pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
         deps = self.mod.extract_runtime_dependencies(pyproject)
-        self.assertIn("ok-script[ocr,qt]==3.0.34", deps)
+        self.assertIn("ok-script[ocr,qt]==3.0.35", deps)
         self.assertTrue(any(d.startswith("opencv-python-headless") for d in deps))
         self.assertFalse(any(d.startswith("dulwich") for d in deps))
         self.assertFalse(any(d.startswith("mcp") for d in deps))

@@ -8,7 +8,7 @@ macOS 暂不支持向未聚焦的 3D 窗口发送后台输入，**运行时需�
 
 ### 简介
 
-本仓库是 [原版 ok-ww](https://github.com/ok-oldking/ok-wuthering-waves) 的 **macOS (Apple Silicon)** 移植分支（已同步上游至 `v4.0.1`），在保留核心自动化功能的基础上实现了原生 macOS 运行支持。单个 `.dmg` 构建同时支持国际服（`WutheringWaves.app`）与国服（`鸣潮.app`）客户端。
+本仓库是 [原版 ok-ww](https://github.com/ok-oldking/ok-wuthering-waves) 的 **macOS (Apple Silicon)** 移植分支（已同步上游至 `v4.0.2`），在保留核心自动化功能的基础上实现了原生 macOS 运行支持。单个 `.dmg` 构建同时支持国际服（`WutheringWaves.app`）与国服（`鸣潮.app`）客户端。
 
 ### 实现方式与新增特性
 

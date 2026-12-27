@@ -95,6 +95,12 @@ def _lower_connect_boundary(task):
             return Box(int(w * 0.25), int(h * 0.63), int(w * 0.50), int(h * 0.37), name='lower_connect')
     return task.box_of_screen(0.37, 0.63, 0.63, 0.99, hcenter=True, vcenter=True)
 RECHALLENGE_TEXT = re.compile(r'^\s*(?:重新挑战|重新挑戰|再次挑战|再次挑戰|Rechallenge)\s*$', re.IGNORECASE)
+CONTINUE_PROMPT_PATTERN = re.compile(
+    r'点击(?:任意)?空白处(?:继续|关闭)|點擊(?:任意)?空白處(?:繼續|關閉)|'
+    r'(?:click|tap)\s+(?:anywhere|(?:the\s+)?blank\s+(?:area|space))\s+to\s+(?:continue|close)|'
+    r'(?:click|tap)\s+to\s+continue',
+    re.IGNORECASE,
+)
 CLAIM_DIALOG_TITLE_TEXT = re.compile(r'領取獎勵|领取奖励|Claim\s*Reward|報酬を受け取る|보상\s*수령', re.IGNORECASE)
 CLAIM_DIALOG_BODY_TEXT = re.compile(r'結晶波片|结晶波片|Waveplate|結晶波長板|결정\s*웨이브', re.IGNORECASE)
 SINGLE_CLAIM_TEXT = re.compile(r'單倍領取|单倍领取|Single\s*Claim|通常受け取り|1배\s*수령', re.IGNORECASE)
@@ -450,9 +456,11 @@ class BaseWWTask(BaseTask):
         return "w" if delta_y > 0 else "s"
 
     def find_treasure_icon(self):
-        return self.find_one('treasure_icon', box=self.box_of_screen(0.03, 0.1, 0.97, 0.81, hcenter=True, vcenter=True),
-                             threshold=0.8,
-                             target_height=720)
+        box = self.box_of_screen(0.03, 0.1, 0.97, 0.81, hcenter=True, vcenter=True)
+        # Downscaling blurs the thin icon when it starts on odd pixels (0.79 instead of 0.99 at 1440p),
+        # and a still scene never changes that. Check at full size before reporting it missing.
+        return (self.find_one('treasure_icon', box=box, threshold=0.8, target_height=720)
+                or self.find_one('treasure_icon', box=box, threshold=0.8))
 
     def click(self, x=-1, y=-1, move_back=False, name=None, interval=-1, move=False, down_time=0.01, after_sleep=0,
               key="left"):
