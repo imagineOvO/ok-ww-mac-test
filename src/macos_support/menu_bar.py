@@ -27,6 +27,7 @@ _STRINGS = {
         'hide_sidebar': '隱藏側邊欄',
         'minimize': '最小化',
         'toggle_fullscreen': '切換全螢幕',
+        'toggle_floating': '顯示／隱藏懸浮視窗',
         'bring_to_front': '將 OK-WW 移至最前',
         'log_level': '日誌等級',
         'pause': '暫停',
@@ -60,6 +61,7 @@ _STRINGS = {
         'hide_sidebar': '隐藏侧边栏',
         'minimize': '最小化',
         'toggle_fullscreen': '切换全屏',
+        'toggle_floating': '显示／隐藏悬浮窗口',
         'bring_to_front': '将 OK-WW 移至最前',
         'log_level': '日志等级',
         'pause': '暂停',
@@ -93,6 +95,7 @@ _STRINGS = {
         'hide_sidebar': 'Hide Sidebar',
         'minimize': 'Minimize',
         'toggle_fullscreen': 'Toggle Full Screen',
+        'toggle_floating': 'Toggle Floating Panel',
         'bring_to_front': 'Bring OK-WW to Front',
         'log_level': 'Log Level',
         'pause': 'Pause',
@@ -203,6 +206,7 @@ class MacOSMenuBarController(QObject):
 
         self._window_menu.addAction(s['minimize'], self._minimize_window, QKeySequence('Ctrl+M'))
         self._window_menu.addAction(s['toggle_fullscreen'], self._toggle_fullscreen)
+        self._window_menu.addAction(s['toggle_floating'], self._toggle_floating_panel)
         self._window_menu.addSeparator()
         self._window_menu.addAction(s['bring_to_front'], self._bring_to_front)
 
@@ -449,8 +453,19 @@ class MacOSMenuBarController(QObject):
         else:
             self.main_window.showFullScreen()
 
+    def _toggle_floating_panel(self) -> None:
+        if not shiboken6.isValid(self.main_window):
+            return
+        hud_ctrl = getattr(self.main_window, '_macos_floating_controller', None)
+        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'toggle_floating_panel', None)):
+            hud_ctrl.toggle_floating_panel()
+
     def _bring_to_front(self) -> None:
         if not shiboken6.isValid(self.main_window):
+            return
+        hud_ctrl = getattr(self.main_window, '_macos_floating_controller', None)
+        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'open_full_window', None)):
+            hud_ctrl.open_full_window()
             return
         self.main_window.show()
         bring = getattr(self.main_window, 'bring_to_front', None)

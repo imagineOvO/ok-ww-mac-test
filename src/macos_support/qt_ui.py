@@ -903,6 +903,16 @@ def _patch_navigation_and_main_window():
         orig_mw_init(self, *args, **kwargs)
         self._install_tahoe_toolbar()
         ensure_cocoa_hotkey_monitor()
+        try:
+            global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
+            from src.macos_support.floating_panel import install_floating_hud
+            self._macos_floating_controller = install_floating_hud(self)
+            if _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD:
+                _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD = False
+                self._macos_floating_controller.panel.show_floating()
+        except Exception as error:
+            logger.debug(f'Skipped floating HUD install: {error}')
+            self._macos_floating_controller = None
         from src.macos_support.tray_menu import install_macos_tray_menu
         self._macos_tray_controller = install_macos_tray_menu(self)
         from src.macos_support.menu_bar import install_macos_menu_bar
@@ -1926,6 +1936,115 @@ def _patch_compact_help_ui():
         logger.debug(f'Skipped ConfigSection compact help patch: {error}')
 
 
+_MACOS_FLOATING_VISIBLE_BEFORE_REBUILD = False
+
+
+def bootstrap_runtime_without_showing_main_window(main_window) -> bool:
+    """Run ``MainWindow.showEvent``'s one-time runtime bootstrap while keeping ``MainWindow`` hidden."""
+    if main_window is None or getattr(main_window, 'shown', False):
+        return False
+    from PySide6.QtCore import QTimer
+    from ok import og
+
+    main_window.shown = True
+    runtime = getattr(og, 'ok', None)
+    if runtime is not None and callable(getattr(runtime, 'start_runtime', None)):
+        runtime.start_runtime()
+
+    basic_cfg = getattr(main_window, 'basic_global_config', None) or {}
+    if basic_cfg.get('Kill Launcher After Start'):
+        try:
+            from ok.util.process import request_pyappify_shutdown
+            request_pyappify_shutdown()
+        except Exception:
+            pass
+
+    check_args = getattr(main_window, '_check_okscript_args', None)
+    if callable(check_args):
+        check_args()
+
+    post_startup = getattr(main_window, '_post_show_startup', None)
+    if callable(post_startup):
+        try:
+            import ok.ui.qt.MainWindow as ok_mw
+            delay_ms = int(getattr(ok_mw, 'POST_SHOW_STARTUP_DELAY_MS', 500))
+        except Exception:
+            delay_ms = 500
+        QTimer.singleShot(delay_ms, post_startup)
+    return True
+
+
+def handle_macos_main_window_close(main_window, event, orig_close) -> None:
+    """Hide Full Window back to Accessory mode on close unless OK-WW is quitting."""
+    app = getattr(main_window, 'app', None)
+    exit_event = getattr(app, 'exit_event', None) if app is not None else None
+    is_exiting = bool(exit_event is not None and exit_event.is_set())
+    hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
+    if is_exiting:
+        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'dispose', None)):
+            hud_ctrl.dispose()
+        orig_close(main_window, event)
+        return
+    if hud_ctrl is not None:
+        event.ignore()
+        main_window.hide()
+        if callable(getattr(hud_ctrl, 'on_full_window_hidden', None)):
+            hud_ctrl.on_full_window_hidden()
+        return
+    orig_close(main_window, event)
+
+
+def _patch_floating_hud_lifecycle():
+    global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
+    try:
+        import ok as ok_pkg
+        import ok.ui.qt.MainWindow as ok_mw
+
+        MW = ok_mw.MainWindow
+        orig_mw_close = MW.closeEvent
+        orig_mw_dispose = getattr(MW, 'dispose', None)
+
+        def mac_mw_close_event(self, event):
+            handle_macos_main_window_close(self, event, orig_mw_close)
+
+        MW.closeEvent = mac_mw_close_event
+
+        if orig_mw_dispose is not None:
+            def mac_mw_dispose(self):
+                global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
+                hud_ctrl = getattr(self, '_macos_floating_controller', None)
+                if hud_ctrl is not None:
+                    panel = getattr(hud_ctrl, 'panel', None)
+                    _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD = bool(panel is not None and panel.isVisible())
+                    if callable(getattr(hud_ctrl, 'dispose', None)):
+                        hud_ctrl.dispose()
+                return orig_mw_dispose(self)
+
+            MW.dispose = mac_mw_dispose
+
+        app_cls = getattr(ok_pkg, 'App', None)
+        if app_cls is not None and hasattr(app_cls, 'do_show_main'):
+            orig_do_show_main = app_cls.do_show_main
+
+            def mac_do_show_main(self):
+                gc = getattr(self, 'global_config', None)
+                mac_cfg = gc.get_config('macOS Config') if gc is not None and callable(getattr(gc, 'get_config', None)) else {}
+                floating_on_launch = bool((mac_cfg or {}).get('Floating Mode on Launch', True))
+                if not floating_on_launch:
+                    return orig_do_show_main(self)
+                self._create_main_window()
+                mw = self.main_window
+                hud_ctrl = getattr(mw, '_macos_floating_controller', None)
+                if hud_ctrl is None:
+                    return orig_do_show_main(self)
+                bootstrap_runtime_without_showing_main_window(mw)
+                hud_ctrl.enter_floating_mode_on_launch()
+
+            app_cls.do_show_main = mac_do_show_main
+    except Exception as error:
+        logger.debug(f'Skipped floating HUD lifecycle patch: {error}')
+
+
 def install_macos_qt_ui_patches():
     """Install all macOS Qt style, Apple HIG, Liquid Glass, layout, popover, and config-hiding patches."""
     global _INSTALLED
@@ -1940,9 +2059,10 @@ def install_macos_qt_ui_patches():
     _patch_flow_layout_and_editors()
     _patch_compact_help_ui()
     _patch_navigation_and_main_window()
+    _patch_floating_hud_lifecycle()
     _patch_apple_motion()
     _patch_main_window_notifications()
     _patch_connection_popover()
     _patch_settings_page_labels()
     _patch_minimal_page_headers()
-    logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, FlowLayout anti-overlap)')
+    logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, Floating HUD, FlowLayout anti-overlap)')

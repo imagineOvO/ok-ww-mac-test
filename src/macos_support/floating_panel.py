@@ -598,11 +598,11 @@ def _build_qt_classes():
 
         action_triggered = Signal(str)
 
-        def __init__(self, locale: str, parent=None):
+        def __init__(self, locale: str, parent=None, *, gesture: TaskActionGestureController | None = None):
             super().__init__(parent)
             self._locale = locale
             self._task_state = 'idle'
-            self._gesture = TaskActionGestureController()
+            self._gesture = gesture if gesture is not None else TaskActionGestureController()
             self._ring_progress = 0.0
             self._hold_timer = QTimer(self)
             self._hold_timer.setInterval(16)
@@ -712,6 +712,7 @@ def _build_qt_classes():
             self.task_rows: list[tuple[object, QWidget, _TaskGestureButton, QLabel]] = []
             self._trigger_switches: dict[int, QWidget] = {}
             self._task_row_map: dict[int, tuple[object, _TaskGestureButton, QLabel]] = {}
+            self._task_gestures: dict[int, TaskActionGestureController] = {}
 
             self.setWindowTitle('OK-WW HUD')
             self.setWindowFlags(
@@ -962,38 +963,67 @@ def _build_qt_classes():
             onetime, triggers = _safe_visible_tasks(executor, self._task_manager())
             s = _strings(self._locale)
 
-            self._clear_layout_rows(self._triggers_layout)
-            self.trigger_rows.clear()
-            self._trigger_switches.clear()
-            if not triggers:
-                empty = QLabel(s['empty_triggers'])
-                empty.setObjectName('hudRowBadge')
-                empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                self._triggers_layout.insertWidget(0, empty)
-            else:
+            # Triggers: update in place when list identity/order is unchanged
+            if [id(t) for t, _ in self.trigger_rows] == [id(t) for t in triggers] and triggers:
                 for task in triggers:
-                    row = self._make_trigger_row(task)
-                    self._triggers_layout.insertWidget(self._triggers_layout.count() - 1, row)
-                    self.trigger_rows.append((task, row))
-
-            self._clear_layout_rows(self._tasks_layout)
-            self.task_rows.clear()
-            self._task_row_map.clear()
-            has_active_onetime = False
-            if not onetime:
-                empty = QLabel(s['empty_tasks'])
-                empty.setObjectName('hudRowBadge')
-                empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                self._tasks_layout.insertWidget(0, empty)
+                    sw = self._trigger_switches.get(id(task))
+                    if sw is not None and shiboken6.isValid(sw):
+                        with QSignalBlocker(sw):
+                            sw.setChecked(bool(getattr(task, 'enabled', False)))
             else:
-                for task in onetime:
+                self._clear_layout_rows(self._triggers_layout)
+                self.trigger_rows.clear()
+                self._trigger_switches.clear()
+                if not triggers:
+                    empty = QLabel(s['empty_triggers'])
+                    empty.setObjectName('hudRowBadge')
+                    empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                    self._triggers_layout.insertWidget(0, empty)
+                else:
+                    for task in triggers:
+                        row = self._make_trigger_row(task)
+                        self._triggers_layout.insertWidget(self._triggers_layout.count() - 1, row)
+                        self.trigger_rows.append((task, row))
+
+            # One-time tasks: update in place so _TaskGestureButton double-tap & 2.0s hold survive live refreshes
+            has_active_onetime = False
+            if [id(t) for t, _, _, _ in self.task_rows] == [id(t) for t in onetime] and onetime:
+                for task, _row, btn, badge in self.task_rows:
                     state = _safe_task_state(task, executor)
                     if state != 'idle':
                         has_active_onetime = True
-                    row, btn, badge = self._make_onetime_row(task, state, s)
-                    self._tasks_layout.insertWidget(self._tasks_layout.count() - 1, row)
-                    self.task_rows.append((task, row, btn, badge))
-                    self._task_row_map[id(task)] = (task, btn, badge)
+                    badge_text = (
+                        s['status_running'] if state == 'running'
+                        else s['status_paused'] if state == 'paused'
+                        else s['status_queued'] if state == 'queued'
+                        else ''
+                    )
+                    badge.setText(badge_text)
+                    badge.setVisible(bool(badge_text))
+                    want_active = state != 'idle'
+                    if bool(btn.property('active')) != want_active:
+                        btn.setProperty('active', want_active)
+                        btn.style().unpolish(btn)
+                        btn.style().polish(btn)
+                    btn.set_task_state(state)
+            else:
+                self._clear_layout_rows(self._tasks_layout)
+                self.task_rows.clear()
+                self._task_row_map.clear()
+                if not onetime:
+                    empty = QLabel(s['empty_tasks'])
+                    empty.setObjectName('hudRowBadge')
+                    empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                    self._tasks_layout.insertWidget(0, empty)
+                else:
+                    for task in onetime:
+                        state = _safe_task_state(task, executor)
+                        if state != 'idle':
+                            has_active_onetime = True
+                        row, btn, badge = self._make_onetime_row(task, state, s)
+                        self._tasks_layout.insertWidget(self._tasks_layout.count() - 1, row)
+                        self.task_rows.append((task, row, btn, badge))
+                        self._task_row_map[id(task)] = (task, btn, badge)
 
             base_tasks_label = s['tab_tasks']
             self.tasks_tab_btn.setText(f'{base_tasks_label} •' if has_active_onetime else base_tasks_label)
@@ -1064,7 +1094,8 @@ def _build_qt_classes():
             text_col.addWidget(badge)
             lay.addLayout(text_col, 1)
 
-            btn = _TaskGestureButton(self._locale, row)
+            gesture = self._task_gestures.setdefault(id(task), TaskActionGestureController())
+            btn = _TaskGestureButton(self._locale, row, gesture=gesture)
             btn.setObjectName('hudTaskAction')
             btn.setProperty('active', state != 'idle')
             btn.set_task_state(state)

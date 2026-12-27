@@ -770,7 +770,14 @@ def show_macos_update_dialog(parent, release_info: dict, *, config_dir: str = "c
     if existing is not None and shiboken6.isValid(existing):
         existing.close()
         existing.deleteLater()
-    dialog = MacOSUpdateDialog(release_info, parent, config_dir=config_dir)
+    qt_parent = parent
+    if parent is not None and callable(getattr(parent, "isVisible", None)):
+        try:
+            if not parent.isVisible():
+                qt_parent = None
+        except Exception:
+            pass
+    dialog = MacOSUpdateDialog(release_info, qt_parent, config_dir=config_dir)
     if parent is not None:
         parent._macos_update_dialog = dialog
     dialog.show()

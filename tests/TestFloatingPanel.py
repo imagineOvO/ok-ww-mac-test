@@ -523,6 +523,50 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
             self.assertEqual(btn._gesture.on_release('running'), 'none')
             self.assertEqual(emitted, ['stop'])
 
+    def test_double_tap_on_task_gesture_button_survives_refresh_tasks(self):
+        from PySide6.QtCore import QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+
+        ctrl, _mw, _executor, _dm, _start_ctrl, _trigger, daily, *_ = self._build_controller()
+        panel = ctrl.panel
+        daily.enabled = True
+        daily.running = True
+        daily.paused = False
+        panel.refresh_tasks()
+
+        _t, _row, btn, _badge = panel.task_rows[0]
+        now = [100.0]
+        btn._gesture._clock = lambda: now[0]
+
+        def _fake_pause():
+            daily.running = False
+            daily.paused = True
+
+        daily.pause.side_effect = _fake_pause
+        mock_stop = MagicMock()
+        fake_tp = types.SimpleNamespace(start_task=MagicMock(), stop_task=mock_stop)
+
+        def _mouse_ev(ev_type):
+            pt = QPointF(btn.width() / 2.0, btn.height() / 2.0)
+            return QMouseEvent(ev_type, pt, pt, Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+
+        with patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}):
+            # Tap 1 (100ms): running -> pause, triggering refresh_tasks() inside _on_task_action
+            btn.mousePressEvent(_mouse_ev(QMouseEvent.Type.MouseButtonPress))
+            now[0] += 0.10
+            btn.mouseReleaseEvent(_mouse_ev(QMouseEvent.Type.MouseButtonRelease))
+            daily.pause.assert_called_once()
+            # Ensure widget stayed alive & same instance
+            self.assertIs(panel.task_rows[0][2], btn)
+
+            # Tap 2 (200ms later, within 450ms window): must escalate to stop, NOT unpause!
+            now[0] += 0.20
+            btn.mousePressEvent(_mouse_ev(QMouseEvent.Type.MouseButtonPress))
+            now[0] += 0.05
+            btn.mouseReleaseEvent(_mouse_ev(QMouseEvent.Type.MouseButtonRelease))
+            mock_stop.assert_called_once_with(daily)
+            daily.unpause.assert_not_called()
+
     def test_onetime_task_first_run_alert_opens_full_window(self):
         ctrl, mw, _executor, _dm, _start_ctrl, _trigger, daily, *_ = self._build_controller()
         daily.first_run_alert = 'Confirm once before running'
@@ -585,6 +629,122 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
 
             ctrl.dispose()
             mock_unreg.assert_called()
+
+
+class TestFloatingHudIntegration(unittest.TestCase):
+    def test_bootstrap_runtime_runs_once_without_showing_main_window(self):
+        from ok import og
+        from src.macos_support import qt_ui
+
+        mw = MagicMock()
+        mw.shown = False
+        mw.basic_global_config = {}
+        ok_runtime = MagicMock()
+        with patch.object(og, 'ok', ok_runtime), \
+                patch('PySide6.QtCore.QTimer.singleShot') as mock_timer:
+            self.assertTrue(qt_ui.bootstrap_runtime_without_showing_main_window(mw))
+            self.assertTrue(mw.shown)
+            ok_runtime.start_runtime.assert_called_once()
+            mw._check_okscript_args.assert_called_once()
+            mw.show.assert_not_called()
+            mock_timer.assert_called_once()
+
+            # Second call is a no-op
+            self.assertFalse(qt_ui.bootstrap_runtime_without_showing_main_window(mw))
+            ok_runtime.start_runtime.assert_called_once()
+
+    def test_close_event_hides_full_window_to_accessory_unless_exiting(self):
+        from src.macos_support import qt_ui
+
+        mw = MagicMock()
+        ctrl = MagicMock()
+        mw._macos_floating_controller = ctrl
+        mw.app = MagicMock()
+        orig_close = MagicMock()
+
+        # Not exiting: ignore close, hide MainWindow, switch back to Accessory
+        mw.app.exit_event.is_set.return_value = False
+        ev = MagicMock()
+        qt_ui.handle_macos_main_window_close(mw, ev, orig_close)
+        ev.ignore.assert_called_once()
+        mw.hide.assert_called_once()
+        ctrl.on_full_window_hidden.assert_called_once()
+        ctrl.dispose.assert_not_called()
+        orig_close.assert_not_called()
+
+        # Exiting: dispose floating controller and delegate to orig_close
+        mw.app.exit_event.is_set.return_value = True
+        ev2 = MagicMock()
+        qt_ui.handle_macos_main_window_close(mw, ev2, orig_close)
+        ctrl.dispose.assert_called_once()
+        orig_close.assert_called_once_with(mw, ev2)
+
+    def test_tray_menu_includes_toggle_floating_panel_and_preserves_show_ok_ww_order(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication, QMainWindow, QMenu
+        from src.macos_support.tray_menu import MacOSTrayMenuController
+
+        QApplication.instance() or QApplication([])
+        mw = QMainWindow()
+        mw.executor = MagicMock()
+        mw.executor.onetime_tasks = []
+        mw.executor.current_task = None
+        mw.tray = None
+        ctrl_hud = MagicMock()
+        ctrl_hud.shortcut_badge.return_value = '⌥Space'
+        mw._macos_floating_controller = ctrl_hud
+        menu = QMenu()
+        with patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='en_US'), \
+                patch('src.macos_support.tray_menu.collect_on_demand_tasks', return_value=[]):
+            tray_ctrl = MacOSTrayMenuController(mw, menu=menu)
+            tray_ctrl.rebuild()
+            acts = [a for a in menu.actions() if not a.isSeparator()]
+            texts = [a.text() for a in acts]
+            self.assertIn('Toggle Floating Panel (⌥Space)', texts)
+            self.assertIn('Show OK-WW', texts)
+            self.assertLess(texts.index('Toggle Floating Panel (⌥Space)'), texts.index('Show OK-WW'))
+            self.assertLess(texts.index('Show OK-WW'), texts.index('Check Permissions…'))
+
+            by_text = {a.text(): a for a in acts}
+            by_text['Toggle Floating Panel (⌥Space)'].trigger()
+            ctrl_hud.toggle_floating_panel.assert_called_once()
+            by_text['Show OK-WW'].trigger()
+            ctrl_hud.open_full_window.assert_called_once()
+        mw.deleteLater()
+
+    def test_menu_bar_window_menu_includes_toggle_floating_panel(self):
+        import os
+        os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+        from PySide6.QtWidgets import QApplication, QMainWindow, QMenuBar
+        from src.macos_support.menu_bar import MacOSMenuBarController
+
+        QApplication.instance() or QApplication([])
+        mw = QMainWindow()
+        hud_ctrl = MagicMock()
+        mw._macos_floating_controller = hud_ctrl
+        mb = QMenuBar()
+        with patch('src.macos_support.menu_bar.get_ui_locale_name', return_value='en_US'):
+            ctrl = MacOSMenuBarController(mw, menu_bar=mb)
+            win_actions = [a for a in ctrl._window_menu.actions() if not a.isSeparator()]
+            by_text = {a.text(): a for a in win_actions}
+            self.assertIn('Toggle Floating Panel', by_text)
+            by_text['Toggle Floating Panel'].trigger()
+            hud_ctrl.toggle_floating_panel.assert_called_once()
+        mw.deleteLater()
+
+    def test_permissions_dialog_uses_none_qt_parent_when_main_window_hidden(self):
+        from src.macos_support import permissions_ui as pui
+
+        hidden_parent = MagicMock()
+        hidden_parent.isVisible.return_value = False
+        hidden_parent._macos_permissions_dialog = None
+        fake_dlg = MagicMock()
+        with patch.object(pui, 'MacOSPermissionsDialog', return_value=fake_dlg) as mock_cls:
+            dlg = pui.show_macos_permissions_dialog(hidden_parent, auto_request=False, mark_completed=False)
+            mock_cls.assert_called_once_with(None)
+            self.assertIs(dlg, fake_dlg)
+            self.assertIs(hidden_parent._macos_permissions_dialog, fake_dlg)
 
 
 if __name__ == '__main__':

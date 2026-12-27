@@ -305,7 +305,14 @@ def show_macos_permissions_dialog(
         dialog = existing
         dialog.refresh_status()
     else:
-        dialog = MacOSPermissionsDialog(parent)
+        qt_parent = parent
+        if parent is not None and callable(getattr(parent, 'isVisible', None)):
+            try:
+                if not parent.isVisible():
+                    qt_parent = None
+            except Exception:
+                pass
+        dialog = MacOSPermissionsDialog(qt_parent)
         if parent is not None:
             parent._macos_permissions_dialog = dialog
 
