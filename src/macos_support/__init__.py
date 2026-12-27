@@ -471,7 +471,6 @@ def apply_macos_config(config: dict) -> dict:
                 {
                     'Game Language': 'Auto',
                     'Screen Aspect Ratio': 'Auto',
-                    'Floating Mode on Launch': True,
                     'Floating Panel Shortcut': 'Option+Space',
                 },
                 config_type={
@@ -490,7 +489,6 @@ def apply_macos_config(config: dict) -> dict:
                 config_description={
                     'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
                     'Screen Aspect Ratio': 'Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display.',
-                    'Floating Mode on Launch': 'Open directly into the compact floating overlay panel when OK-WW launches (Full Window stays available from the expand button or menu bar).',
                     'Floating Panel Shortcut': 'Global shortcut to show or hide the floating panel (even over full-screen Wuthering Waves).',
                 },
             ))

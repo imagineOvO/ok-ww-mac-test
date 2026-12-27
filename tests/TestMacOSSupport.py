@@ -161,7 +161,7 @@ class TestMacOSRuntimeAdapter(unittest.TestCase):
         self.assertNotIn('Cloud Game', names)
         self.assertEqual(names.count('macOS Config'), 1)
         mac_opt = next(opt for opt in cfg['global_configs'] if opt.name == 'macOS Config')
-        self.assertIs(mac_opt.default_config['Floating Mode on Launch'], True)
+        self.assertNotIn('Floating Mode on Launch', mac_opt.default_config)
         self.assertEqual(mac_opt.default_config['Floating Panel Shortcut'], 'Option+Space')
         self.assertEqual(mac_opt.config_type['Floating Panel Shortcut'], {'type': 'macos_shortcut'})
         self.assertEqual(cfg['window_size'], {

@@ -24,13 +24,13 @@ class TestMacOSShortcutAndConfig(unittest.TestCase):
         mac_opt = next(opt for opt in cfg['global_configs'] if getattr(opt, 'name', None) == 'macOS Config')
         self.assertEqual(mac_opt.default_config.get('Game Language'), 'Auto')
         self.assertEqual(mac_opt.default_config.get('Screen Aspect Ratio'), 'Auto')
-        self.assertIs(mac_opt.default_config.get('Floating Mode on Launch'), True)
+        self.assertNotIn('Floating Mode on Launch', mac_opt.default_config)
         self.assertEqual(mac_opt.default_config.get('Floating Panel Shortcut'), 'Option+Space')
         self.assertEqual(
             mac_opt.config_type['Floating Panel Shortcut'],
             {'type': 'macos_shortcut'},
         )
-        self.assertIn('Floating Mode on Launch', mac_opt.config_description)
+        self.assertNotIn('Floating Mode on Launch', mac_opt.config_description)
         self.assertIn('Floating Panel Shortcut', mac_opt.config_description)
         self.assertEqual(cfg['window_size'], {
             'width': 920,
@@ -1116,6 +1116,80 @@ class TestFloatingHudIntegration(unittest.TestCase):
             mock_cls.assert_called_once_with(None)
             self.assertIs(dlg, fake_dlg)
             self.assertIs(hidden_parent._macos_permissions_dialog, fake_dlg)
+
+    def test_do_show_main_always_opens_and_activates_full_window_on_launch(self):
+        import ok as ok_pkg
+        from src.macos_support import floating_panel as fp
+        from src.macos_support import qt_ui
+
+        orig_do_show_main = ok_pkg.App.do_show_main
+        self.addCleanup(setattr, ok_pkg.App, 'do_show_main', orig_do_show_main)
+
+        called = []
+
+        class DummyMW:
+            def closeEvent(self, _e):
+                pass
+
+            def showEvent(self, _e):
+                pass
+
+            def dispose(self):
+                pass
+
+            def bring_to_front(self):
+                called.append('bring_to_front')
+
+        fake_mw_mod = types.SimpleNamespace(MainWindow=DummyMW)
+        ns_app = MagicMock()
+        fake_appkit = types.SimpleNamespace(
+            NSApplication=types.SimpleNamespace(sharedApplication=MagicMock(return_value=ns_app)),
+        )
+
+        mw = MagicMock()
+        hud_ctrl = MagicMock()
+        panel = MagicMock()
+        panel.isVisible.return_value = True
+        hud_ctrl.panel = panel
+        mw._macos_floating_controller = hud_ctrl
+
+        fake_app = types.SimpleNamespace(
+            main_window=mw,
+            global_config=MagicMock(),
+        )
+        fake_app.global_config.get_config.return_value = {'Floating Mode on Launch': True}
+
+        def fake_orig_do_show_main(_self):
+            called.append('orig_do_show_main')
+            return 'shown'
+
+        ok_pkg.App.do_show_main = fake_orig_do_show_main
+        with patch.dict('sys.modules', {'ok.ui.qt.MainWindow': fake_mw_mod, 'AppKit': fake_appkit}), \
+                patch.object(fp, 'set_macos_activation_policy') as mock_policy:
+            qt_ui._patch_floating_hud_lifecycle()
+            result = ok_pkg.App.do_show_main(fake_app)
+
+        self.assertEqual(result, 'shown')
+        self.assertEqual(called, ['orig_do_show_main'])
+        mock_policy.assert_called_with(accessory=False)
+        ns_app.activateIgnoringOtherApps_.assert_called_with(True)
+        panel.hide_floating.assert_called_once()
+        mw.raise_.assert_called_once()
+        mw.activateWindow.assert_called_once()
+        hud_ctrl.enter_floating_mode_on_launch.assert_not_called()
+
+        # Also verify bring_to_front activates macOS full window before delegating.
+        dummy = DummyMW()
+        dummy._macos_floating_controller = hud_ctrl
+        panel.reset_mock()
+        ns_app.reset_mock()
+        with patch.dict('sys.modules', {'AppKit': fake_appkit}), \
+                patch.object(fp, 'set_macos_activation_policy') as mock_policy:
+            dummy.bring_to_front()
+        mock_policy.assert_called_once_with(accessory=False)
+        ns_app.activateIgnoringOtherApps_.assert_called_once_with(True)
+        panel.hide_floating.assert_called_once()
+        self.assertIn('bring_to_front', called)
 
 
 if __name__ == '__main__':

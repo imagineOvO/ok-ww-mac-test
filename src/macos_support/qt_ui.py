@@ -2019,6 +2019,32 @@ def handle_macos_main_window_close(main_window, event, orig_close) -> None:
     orig_close(main_window, event)
 
 
+def _activate_macos_full_window(main_window) -> None:
+    """Switch macOS activation policy to regular, activate the app, and hide any visible floating panel."""
+    if main_window is None:
+        return
+    hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
+    if hud_ctrl is not None:
+        panel = getattr(hud_ctrl, 'panel', None)
+        try:
+            if panel is not None and panel.isVisible():
+                panel.hide_floating()
+        except Exception:
+            pass
+    try:
+        from src.macos_support.floating_panel import set_macos_activation_policy
+        set_macos_activation_policy(accessory=False)
+    except Exception:
+        pass
+    try:
+        import AppKit
+        ns_app = AppKit.NSApplication.sharedApplication()
+        if ns_app is not None and hasattr(ns_app, 'activateIgnoringOtherApps_'):
+            ns_app.activateIgnoringOtherApps_(True)
+    except Exception:
+        pass
+
+
 def _patch_floating_hud_lifecycle():
     global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
     try:
@@ -2029,6 +2055,7 @@ def _patch_floating_hud_lifecycle():
         orig_mw_close = MW.closeEvent
         orig_mw_show_event = getattr(MW, 'showEvent', None)
         orig_mw_dispose = getattr(MW, 'dispose', None)
+        orig_mw_bring_to_front = getattr(MW, 'bring_to_front', None)
 
         def mac_mw_close_event(self, event):
             handle_macos_main_window_close(self, event, orig_mw_close)
@@ -2054,6 +2081,13 @@ def _patch_floating_hud_lifecycle():
 
             MW.showEvent = mac_mw_show_event
 
+        if orig_mw_bring_to_front is not None:
+            def mac_mw_bring_to_front(self):
+                _activate_macos_full_window(self)
+                return orig_mw_bring_to_front(self)
+
+            MW.bring_to_front = mac_mw_bring_to_front
+
         if orig_mw_dispose is not None:
             def mac_mw_dispose(self):
                 global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
@@ -2072,18 +2106,21 @@ def _patch_floating_hud_lifecycle():
             orig_do_show_main = app_cls.do_show_main
 
             def mac_do_show_main(self):
-                gc = getattr(self, 'global_config', None)
-                mac_cfg = gc.get_config('macOS Config') if gc is not None and callable(getattr(gc, 'get_config', None)) else {}
-                floating_on_launch = bool((mac_cfg or {}).get('Floating Mode on Launch', True))
-                if not floating_on_launch:
-                    return orig_do_show_main(self)
-                self._create_main_window()
-                mw = self.main_window
-                hud_ctrl = getattr(mw, '_macos_floating_controller', None)
-                if hud_ctrl is None:
-                    return orig_do_show_main(self)
-                bootstrap_runtime_without_showing_main_window(mw)
-                hud_ctrl.enter_floating_mode_on_launch()
+                try:
+                    from src.macos_support.floating_panel import set_macos_activation_policy
+                    set_macos_activation_policy(accessory=False)
+                except Exception:
+                    pass
+                result = orig_do_show_main(self)
+                mw = getattr(self, 'main_window', None)
+                if mw is not None:
+                    _activate_macos_full_window(mw)
+                    try:
+                        mw.raise_()
+                        mw.activateWindow()
+                    except Exception:
+                        pass
+                return result
 
             app_cls.do_show_main = mac_do_show_main
     except Exception as error:

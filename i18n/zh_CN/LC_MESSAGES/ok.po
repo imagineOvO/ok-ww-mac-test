@@ -2365,9 +2365,6 @@ msgstr "游戏语言"
 msgid "Screen Aspect Ratio"
 msgstr "屏幕比例"
 
-msgid "Floating Mode on Launch"
-msgstr "启动时打开悬浮窗口"
-
 msgid "Floating Panel Shortcut"
 msgstr "悬浮窗口快捷键"
 
@@ -2396,11 +2393,6 @@ msgid ""
 "external 16:9 monitors automatically; choose 16:10 for MacBook built-in "
 "screen or 16:9 when outputting to a 16:9 display."
 msgstr "屏幕比例配置：Auto 自动适配 MacBook 16:10 屏幕与外接 16:9 显示器；也可手动指定 16:10 或 16:9。"
-
-msgid ""
-"Open directly into the compact floating overlay panel when OK-WW launches "
-"(Full Window stays available from the expand button or menu bar)."
-msgstr "启动 OK-WW 时直接显示精简悬浮覆盖窗口（仍可通过展开按钮或菜单栏打开完整窗口）。"
 
 msgid ""
 "Global shortcut to show or hide the floating panel (even over full-screen "
