@@ -2,6 +2,11 @@
 
 简体中文 | [English Guide](MACOS.md)
 
+### 注意事项
+
+- macOS 暂不支持向未聚焦的 3D 窗口发送后台输入，运行时需保持《鸣潮》在前台；可随时通过热键（`F9`–`F12`）、悬浮窗快捷键（默认 `⌥Space`）或菜单栏图标暂停/停止。
+- 可在 **Settings → macOS Config** 中设置 `Game Language`、`Screen Aspect Ratio`、`Floating Mode on Launch` 与 `Floating Panel Shortcut`。
+
 ### 简介
 
 本仓库是 [原版 ok-ww](https://github.com/ok-oldking/ok-wuthering-waves) 的 **macOS (Apple Silicon)** 移植分支（已同步上游至 `v4.0.1`），在保留核心自动化功能的基础上实现了原生 macOS 运行支持。单个 `.dmg` 构建同时支持国际服（`WutheringWaves.app`）与国服（`鸣潮.app`）客户端。
@@ -12,14 +17,13 @@
 
 - **原生捕获与控制**：以 `ScreenCaptureKit`（`CGWindow` 回退）抓取画面，以 `Quartz` HID（`CGEvent`）在前台模拟键鼠操作，并通过 `AXUIElement` 管理游戏窗口与 Retina 坐标缩放。
 - **悬浮 HUD 面板**：紧凑无边框 `380×420` 液态玻璃全屏置顶悬浮窗，配备 Apple 风格圆角滚动条，支持 `↗` / `↙` 与主窗口互斥切换，并可在设置中自由录制全局快捷键（默认 `⌥Space`，立即生效无需重启）。
-- **5 卡位声骸自动刷取与强化（`CharacterEchoTask`）**：内置套装图标、4C 声骸选择、副词条勾选清单、重启断点续跑、绝不消耗星声的波片策略与仅分解安全回收。
-- **显示比例与识别适配**：兼容 MacBook `16:10` 与外接 `16:9` 屏幕，并针对 macOS 客户端修复 `ESC` 终端战令入口、融合前声骸页签切换与 `16:10` 顶部对齐 Boss 血条等识别。
+- **5 卡位声骸自动刷取与强化（`CharacterEchoTask`）**：内置套装图标、4C 声骸选择、副词条勾选清单、重启断点续跑。
+- **显示比例与识别适配**：兼容 MacBook `16:10` 与外接 `16:9` 屏幕。
 - **原生界面、通知与自动更新**：使用 Qt `Fusion` 样式与 Apple HIG 布局，接入 macOS 原生通知中心与菜单栏控制，采用持久 `OK-WW Code Signing` 签名保留系统权限，内置 `.dmg` 自动更新检测。
-- **CI 与 `.dmg` 打包**：通过 GitHub Actions（`macos-26` / `macos-15`）与 `uv` 独立 CPython 3.12 自动测试并打包自包含 arm64 `OK-WW.app` 与 `.dmg`（支持 `v*` 标签发布及 `Publish DMG from Actions Run` 产物发布）。
 
 ### 运行与安装
 
-#### DMG 安装（推荐）
+#### DMG 安装
 
 1. 从 [Releases](https://github.com/imagineOvO/ok-ww-mac-test/releases) 或 [Actions](https://github.com/imagineOvO/ok-ww-mac-test/actions) 下载 `ok-ww-macos-arm64-*.dmg`，将 `OK-WW.app` 拖入 `/Applications`。
 2. 首次启动若被 Gatekeeper 拦截，右键选择「打开」或在终端执行：`xattr -cr /Applications/OK-WW.app`。
@@ -40,11 +44,6 @@ uv python install --python-preference only-managed 3.12
 STANDALONE_PY=$(uv python find --no-project --python-preference only-managed 3.12)
 uv run --python "$STANDALONE_PY" --no-project .github/scripts/build_macos_dmg.py   --python "$STANDALONE_PY" --output-dir dist --verify-dmg
 ```
-
-### 注意事项
-
-- macOS 暂不支持向未聚焦的 3D 窗口发送后台输入，运行时需保持《鸣潮》在前台；可随时通过热键（`F9`–`F12`）、悬浮窗快捷键（默认 `⌥Space`）或菜单栏图标暂停/停止。
-- 可在 **Settings → macOS Config** 中设置 `Game Language`、`Screen Aspect Ratio`、`Floating Mode on Launch` 与 `Floating Panel Shortcut`。
 
 ------
 
