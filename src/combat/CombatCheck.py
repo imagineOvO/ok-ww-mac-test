@@ -4,7 +4,10 @@ import time
 import cv2
 import numpy as np
 
-import win32api
+try:
+    import win32api
+except ImportError:
+    win32api = None
 
 from ok import find_boxes_by_name, Logger, calculate_color_percentage, TaskDisabledException
 from ok import find_color_rectangles, get_mask_in_color_range, is_pure_black
@@ -253,7 +256,7 @@ class CombatCheck(BaseWWTask):
             raise Exception('no levitator tool in the tab wheel!')
         # With the ChildSession interaction the game runs in a separate session: move()
         # already places that session's cursor, and the host cursor must stay untouched.
-        on_host = type(self.executor.interaction).__name__ != 'ChildSessionInteraction'
+        on_host = win32api is not None and type(self.executor.interaction).__name__ != 'ChildSessionInteraction'
         old = win32api.GetCursorPos() if on_host else None
         self.move(levitator.x, levitator.y)
         if on_host:

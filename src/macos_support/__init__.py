@@ -1,0 +1,593 @@
+"""Minimal macOS runtime adapter wiring native windowing, capture, and input into ok-script."""
+
+import ctypes
+import ctypes.wintypes
+import os
+from pathlib import Path
+import queue
+import shlex
+import subprocess
+import sys
+import threading
+import time
+
+from ok.util.logger import Logger
+
+logger = Logger.get_logger(__name__)
+
+_INSTALLED = False
+
+# Windows VK codes used by ok-script RunBar (F9-F12) and DiagnosisPage (D, S) -> macOS keyCodes
+_VK_TO_MAC_KEYCODE = {
+    0x44: 0x02,  # D
+    0x53: 0x01,  # S
+    0x78: 0x65,  # F9
+    0x79: 0x6D,  # F10
+    0x7A: 0x67,  # F11
+    0x7B: 0x6F,  # F12
+}
+_WM_HOTKEY = 0x0312
+_HOTKEY_LOCK = threading.Lock()
+_REGISTERED_HOTKEYS = {}  # hotkey_id -> (win_modifiers, mac_keycode)
+_HOTKEY_QUEUE = queue.Queue()
+_COCOA_MONITORS = []
+
+_MACOS_EXE_NAMES = [
+    'Client-Mac-Shipping',
+    'WutheringWaves',
+    'Wuthering Waves',
+    '鳴潮',
+    '鸣潮',
+    '명조:워더링 웨이브',
+]
+_MACOS_16_10_RESIZE_SIZES = [(2560, 1600), (1920, 1200), (1280, 800)]
+
+
+def _mac_flags_match(win_modifiers: int, ns_flags: int) -> bool:
+    import AppKit
+    want_alt = bool(win_modifiers & 0x0001)
+    want_ctrl = bool(win_modifiers & 0x0002)
+    want_shift = bool(win_modifiers & 0x0004)
+    has_alt = bool(ns_flags & AppKit.NSEventModifierFlagOption)
+    has_ctrl = bool(ns_flags & AppKit.NSEventModifierFlagControl)
+    has_shift = bool(ns_flags & AppKit.NSEventModifierFlagShift)
+    return want_alt == has_alt and want_ctrl == has_ctrl and want_shift == has_shift
+
+
+def _handle_cocoa_keydown(event) -> bool:
+    try:
+        keycode = int(event.keyCode())
+        flags = int(event.modifierFlags())
+    except Exception:
+        return False
+    with _HOTKEY_LOCK:
+        items = list(_REGISTERED_HOTKEYS.items())
+    for hotkey_id, (win_mods, target_kc) in items:
+        if keycode == target_kc and _mac_flags_match(win_mods, flags):
+            _HOTKEY_QUEUE.put(int(hotkey_id))
+    return False
+
+
+def ensure_cocoa_hotkey_monitor():
+    """Install Cocoa global+local keydown monitors once on the main thread."""
+    if _COCOA_MONITORS or threading.current_thread() is not threading.main_thread():
+        return
+    try:
+        import AppKit
+        if AppKit.NSApplication.sharedApplication() is None:
+            return
+        mask = AppKit.NSEventMaskKeyDown
+        global_mon = AppKit.NSEvent.addGlobalMonitorForEventsMatchingMask_handler_(
+            mask, _handle_cocoa_keydown
+        )
+        local_mon = AppKit.NSEvent.addLocalMonitorForEventsMatchingMask_handler_(
+            mask, lambda ev: None if _handle_cocoa_keydown(ev) else ev
+        )
+        if global_mon is not None:
+            _COCOA_MONITORS.append(global_mon)
+        if local_mon is not None:
+            _COCOA_MONITORS.append(local_mon)
+    except Exception as error:
+        logger.debug(f'Could not install macOS global hotkey monitor: {error}')
+
+
+class _MacUser32Shim:
+    @staticmethod
+    def RegisterHotKey(_hwnd, hotkey_id, fs_modifiers, vk):
+        mac_kc = _VK_TO_MAC_KEYCODE.get(int(vk))
+        if mac_kc is None:
+            return 0
+        with _HOTKEY_LOCK:
+            _REGISTERED_HOTKEYS[int(hotkey_id)] = (int(fs_modifiers), mac_kc)
+        return 1
+
+    @staticmethod
+    def UnregisterHotKey(_hwnd, hotkey_id):
+        with _HOTKEY_LOCK:
+            _REGISTERED_HOTKEYS.pop(int(hotkey_id), None)
+        return 1
+
+    @staticmethod
+    def PeekMessageW(msg_ptr, _hwnd, _msg_min, _msg_max, remove_msg):
+        try:
+            hotkey_id = _HOTKEY_QUEUE.get_nowait() if remove_msg else None
+        except queue.Empty:
+            return 0
+        if hotkey_id is None:
+            return 0
+        try:
+            msg = ctypes.cast(msg_ptr, ctypes.POINTER(ctypes.wintypes.MSG)).contents
+            msg.message = _WM_HOTKEY
+            msg.wParam = hotkey_id
+            return 1
+        except Exception:
+            return 0
+
+    @staticmethod
+    def GetSystemMetrics(_index):
+        return 4
+
+
+# NOTE: ok-script's RunBar (F9-F12) and DiagnosisPage import `ctypes.windll`
+# at module load time. This adapter backs those hotkey hooks with native Cocoa
+# NSEvent monitors so ok-script works on macOS without modifying site-packages.
+class _MacWinDllShim:
+    def __init__(self):
+        self.user32 = _MacUser32Shim()
+
+    def __getattr__(self, name):
+        raise AttributeError(f"macOS ctypes.windll shim has no DLL {name!r}")
+
+
+def _install_windll_shim():
+    if not hasattr(ctypes, 'windll'):
+        ctypes.windll = _MacWinDllShim()
+
+
+def find_macos_game_app(running_path=None):
+    """Locate the Wuthering Waves ``.app`` bundle on macOS (Global or CN client)."""
+    if running_path:
+        path = Path(running_path)
+        for candidate in (path, *path.parents):
+            if candidate.suffix == '.app' and candidate.exists():
+                return str(candidate)
+        if path.exists():
+            return str(path)
+
+    candidates = [
+        Path('/Applications/WutheringWaves.app'),
+        Path.home() / 'Applications' / 'WutheringWaves.app',
+        Path('/Applications/鸣潮.app'),
+        Path.home() / 'Applications' / '鸣潮.app',
+    ]
+    for candidate in candidates:
+        if candidate.exists():
+            return str(candidate)
+
+    for bundle_id in ('com.kurogame.wutheringwaves.global', 'com.kurogame.mingchao'):
+        try:
+            result = subprocess.run(
+                ['mdfind', f'kMDItemCFBundleIdentifier == "{bundle_id}"'],
+                capture_output=True, text=True, timeout=2, check=False,
+            )
+            for line in result.stdout.splitlines():
+                line = line.strip()
+                if line and Path(line).exists():
+                    return line
+        except Exception:
+            pass
+    return None
+
+
+def apply_macos_config(config: dict) -> dict:
+    """Apply minimal macOS overrides to upstream ``config`` dict in place."""
+    from ok import ConfigOption
+
+    ocr_cfg = config.setdefault('ocr', {})
+    ocr_params = ocr_cfg.setdefault('params', {})
+    ocr_params['use_openvino'] = False
+    ocr_params['use_npu'] = False
+
+    win_cfg = config.setdefault('windows', {})
+    win_cfg['calculate_pc_exe_path'] = find_macos_game_app
+    win_cfg['launch_arguments'] = lambda: ''
+    win_cfg['exe'] = list(_MACOS_EXE_NAMES)
+    win_cfg['hwnd_class'] = None
+    win_cfg['top_hwnd_class'] = None
+    win_cfg['interaction'] = ['Quartz']
+    win_cfg['capture_method'] = ['SCK', 'CGWindow']
+    win_cfg['check_auto_hdr'] = False
+    win_cfg['check_night_light'] = False
+
+    for key in ('child_session', 'browser', 'update_pyappify'):
+        config.pop(key, None)
+
+    trigger_tasks = config.get('trigger_tasks')
+    if isinstance(trigger_tasks, list):
+        config['trigger_tasks'] = [
+            entry for entry in trigger_tasks
+            if not (isinstance(entry, (list, tuple)) and len(entry) >= 2 and entry[1] == 'MouseResetTask')
+        ]
+
+    global_configs = config.get('global_configs')
+    if isinstance(global_configs, list):
+        filtered = [opt for opt in global_configs if getattr(opt, 'name', None) != 'Cloud Game']
+        if not any(getattr(opt, 'name', None) == 'macOS Config' for opt in filtered):
+            filtered.append(ConfigOption(
+                'macOS Config',
+                {
+                    'Game Language': 'Auto',
+                    'Screen Aspect Ratio': 'Auto',
+                },
+                config_type={
+                    'Game Language': {
+                        'type': 'drop_down',
+                        'options': ['Auto', 'zh_CN', 'zh_TW', 'en_US', 'ja_JP', 'ko_KR'],
+                    },
+                    'Screen Aspect Ratio': {
+                        'type': 'drop_down',
+                        'options': ['Auto', '16:10', '16:9'],
+                    },
+                },
+                config_description={
+                    'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
+                    'Screen Aspect Ratio': 'Display aspect ratio profile: Auto detects MacBook ~16:10 vs 16:9, or force one explicitly.',
+                },
+            ))
+        config['global_configs'] = filtered
+
+    res_cfg = config.get('supported_resolution')
+    if isinstance(res_cfg, dict):
+        existing = [tuple(item) for item in (res_cfg.get('resize_to') or ())]
+        merged = list(_MACOS_16_10_RESIZE_SIZES)
+        for item in existing:
+            if item not in merged:
+                merged.append(item)
+        res_cfg['resize_to'] = merged
+
+    return config
+
+
+def _resolve_mac_app_bundle(game_cmd: str):
+    if not game_cmd:
+        return None
+    stripped = str(game_cmd).strip().strip('"')
+    if stripped.endswith('.app') and os.path.isdir(stripped):
+        return stripped
+    if '.app/' in stripped:
+        bundle = stripped.split('.app/', 1)[0] + '.app'
+        if os.path.isdir(bundle):
+            return bundle
+    return None
+
+
+def _patch_process_helpers():
+    import ok.util.process as ok_process
+    import ok.core.start_controller as ok_start_controller
+
+    orig_execute = ok_process.execute
+    orig_kill_exe = ok_process.kill_exe
+
+    def mac_is_admin():
+        return True
+
+    def mac_execute(game_cmd: str, arguments=None, start_method=ok_process.WINDOWS_START_METHOD_START):
+        app_bundle = _resolve_mac_app_bundle(game_cmd)
+        if app_bundle is not None:
+            cmd = ['/usr/bin/open', '-a', app_bundle]
+            args_text = (arguments or '').strip()
+            if args_text:
+                cmd.extend(['--args', *shlex.split(args_text)])
+            logger.info(f'Launching macOS app bundle: {cmd}')
+            try:
+                subprocess.Popen(
+                    cmd,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+                return True
+            except Exception as error:
+                logger.error(f'macOS open -a failed for {app_bundle}: {error}')
+                return False
+        return orig_execute(game_cmd, arguments=arguments, start_method=start_method)
+
+    def mac_kill_exe(relative_path=None, abs_path=None):
+        if abs_path and str(abs_path).endswith('.app'):
+            inner = os.path.realpath(os.path.join(abs_path, 'Contents', 'MacOS'))
+            return orig_kill_exe(relative_path=inner, abs_path=None)
+        return orig_kill_exe(relative_path=relative_path, abs_path=abs_path)
+
+    ok_process.is_admin = mac_is_admin
+    ok_start_controller.is_admin = mac_is_admin
+
+    ok_process.execute = mac_execute
+    ok_start_controller.execute = mac_execute
+
+    ok_process.kill_exe = mac_kill_exe
+    import ok.device.DeviceManager as ok_device_manager
+    ok_device_manager.kill_exe = mac_kill_exe
+
+
+def _patch_window_and_capture():
+    import ok.util.window as ok_window
+    import ok.device.capture_methods as ok_capture_methods
+    import ok.device.capture as ok_capture
+    import ok.device.DeviceManager as ok_device_manager
+    import ok.core.capture_labels as ok_capture_labels
+    from src.macos_support import macos_window
+    from src.macos_support.capture import update_macos_capture_method
+
+    ok_window._native_backend = lambda: macos_window
+
+    ok_capture_methods.HwndWindow = macos_window.MacHwndWindow
+    ok_capture_methods.update_capture_method = update_macos_capture_method
+    ok_capture.HwndWindow = macos_window.MacHwndWindow
+    ok_capture.update_capture_method = update_macos_capture_method
+    ok_device_manager.HwndWindow = macos_window.MacHwndWindow
+    ok_device_manager.update_capture_method = update_macos_capture_method
+
+    orig_label = ok_capture_labels.capture_method_label
+
+    def mac_capture_method_label(method_name):
+        extra = {
+            'SCK': 'SCK - ScreenCaptureKit (Fast, Hides Cursor)',
+            'CGWindow': 'CGWindow - Quartz Window Capture (Fallback)',
+        }
+        return extra.get(method_name, orig_label(method_name))
+
+    ok_capture_labels.capture_method_label = mac_capture_method_label
+    if 'ok.ui.qt.shell.connection' in sys.modules:
+        sys.modules['ok.ui.qt.shell.connection'].capture_method_label = mac_capture_method_label
+
+
+def _patch_device_manager():
+    import ok.device.DeviceManager as ok_device_manager
+    from src.macos_support.interaction import QuartzInteraction
+
+    DM = ok_device_manager.DeviceManager
+    orig_init = DM.__init__
+    orig_update_pc_device = DM.update_pc_device
+
+    def _disabled_adb(_self):
+        raise RuntimeError('ADB is disabled on macOS')
+
+    def mac_dm_init(self, app_config, exit_event=None, global_config=None):
+        prev_flag = ok_device_manager.IS_WINDOWS
+        ok_device_manager.IS_WINDOWS = True
+        try:
+            orig_init(self, app_config, exit_event=exit_event, global_config=global_config)
+        finally:
+            ok_device_manager.IS_WINDOWS = prev_flag
+
+        # Disable all non-macOS device backends (ADB, emulators, browser/cloud, child session).
+        self.adb_capture_config = None
+        self.browser_config = None
+        self.child_session_config = None
+        self.in_child_session = False
+        if getattr(self, 'handler', None) is not None:
+            self.handler.name = 'RefreshMacOS'
+            if getattr(self.handler, 'thread', None) is not None:
+                self.handler.thread.name = 'RefreshMacOS'
+
+        self.win_interaction_class = QuartzInteraction
+        configured_captures = (self.windows_capture_config or {}).get('capture_method') or ['SCK', 'CGWindow']
+        if isinstance(configured_captures, str):
+            configured_captures = [configured_captures]
+        if self.config.get('capture') not in configured_captures:
+            self.config['capture'] = configured_captures[0]
+        if self.config.get('interaction') != 'Quartz':
+            self.config['interaction'] = 'Quartz'
+
+    def mac_available_capture_methods(self, device=None):
+        configured = (self.windows_capture_config or {}).get('capture_method') or ['SCK', 'CGWindow']
+        methods = configured if isinstance(configured, list) else [configured]
+        return [ok_device_manager.method_name(item) for item in methods if item]
+
+    def mac_available_interaction_methods(self, device=None):
+        return ['Quartz']
+
+    def mac_set_interaction(self, interaction):
+        interaction_name = interaction.__name__ if isinstance(interaction, type) else interaction
+        if interaction_name != 'Quartz':
+            logger.info(f'Ignoring non-macOS interaction {interaction_name!r}; using Quartz')
+        if self._active_interaction() != 'Quartz' or self.win_interaction_class is not QuartzInteraction:
+            self.config['interaction'] = 'Quartz'
+            self.win_interaction_class = QuartzInteraction
+            self.start()
+
+    def mac_update_pc_device(self):
+        imei = orig_update_pc_device(self)
+        if imei and imei in self.device_dict:
+            self.device_dict[imei]['is_macos'] = True
+        return imei
+
+    DM.__init__ = mac_dm_init
+    DM.adb = property(_disabled_adb)
+    DM.refresh_emulators = lambda self, current=False: None
+    DM.refresh_phones = lambda self, current=False: None
+    DM.update_browser_device = lambda self: None
+    DM.adb_connect = lambda self, addr, try_connect=True: None
+    DM.try_kill_adb = lambda self, e=None: None
+    DM.available_capture_methods = mac_available_capture_methods
+    DM.available_interaction_methods = mac_available_interaction_methods
+    DM.set_interaction = mac_set_interaction
+    DM.update_pc_device = mac_update_pc_device
+
+
+def _patch_start_controller():
+    import ok.core.start_controller as ok_sc
+    from ok import og
+    from src.macos_support.permissions import check_macos_permissions
+
+    SC = ok_sc.StartController
+    orig_check_device_error = SC.check_device_error
+    orig_start_device = SC.start_device
+
+    def mac_check_device_error(self):
+        device = og.device_manager.get_preferred_device() if getattr(og, 'device_manager', None) else None
+        if device and device.get('device') == 'windows':
+            if perm_err := check_macos_permissions(prompt=True, require_accessibility=True):
+                return perm_err
+        return orig_check_device_error(self)
+
+    def mac_start_device(self, initial_refresh_done=False):
+        device = og.device_manager.get_preferred_device() if getattr(og, 'device_manager', None) else None
+        if device and device.get('device') == 'windows':
+            if perm_err := check_macos_permissions(prompt=True, require_accessibility=True):
+                ok_sc.communicate.starting_emulator.emit(True, perm_err, 0)
+                return False
+        return orig_start_device(self, initial_refresh_done=initial_refresh_done)
+
+    SC.check_device_error = mac_check_device_error
+    SC.start_device = mac_start_device
+    SC._launch_arguments = lambda self, device: ''
+    SC.check_auto_hdr = lambda self: None
+    SC._start_gpu_driver_post_processing_check = lambda self: None
+    SC.check_gpu_driver_post_processing = lambda self: None
+    SC.resize_to_requested_size = lambda self: None
+
+
+def _patch_resolution_check():
+    import ok.core.start_controller as ok_sc
+    import ok.task.TaskExecutor as ok_te
+    from ok import og
+    from ok.core.events import communicate
+    from ok.core.notifications import alert_error, alert_info
+    from ok.device.capture import BaseWindowsCaptureMethod
+    from src.macos_support.aspect_ratio import (
+        get_configured_aspect_ratio,
+        is_supported_macos_resolution,
+    )
+
+    TE = ok_te.TaskExecutor
+    SC = ok_sc.StartController
+
+    def mac_check_frame_and_resolution(self, supported_ratio, min_size, time_out=8.0, frame=None):
+        if supported_ratio is None or min_size is None:
+            return True, '0x0'
+        logger.info('start check_frame_and_resolution (macOS)')
+        self.device_manager.update_resolution_for_hwnd()
+        start = time.time()
+        while frame is None and (time.time() - start) < time_out:
+            frame = self.method.get_frame()
+            time.sleep(0.1)
+        if frame is None:
+            logger.error(f'check_frame_and_resolution failed can not get frame after {time_out} {time.time() - start}')
+            return False, '0x0'
+        height, width = frame.shape[:2]
+        configured = get_configured_aspect_ratio(getattr(og, 'global_config', None))
+        support, expected_label = is_supported_macos_resolution(
+            width, height, configured=configured, min_size=min_size
+        )
+        if not support:
+            logger.error(f'resolution error {width}x{height} expected={expected_label} (setting={configured})')
+            communicate.screenshot.emit(frame, "resolution_error", False, None)
+        return support, f"{width}x{height}"
+
+    def mac_check_resolution(self, frame=None):
+        error = None
+        supported_resolution = self.config.get('supported_resolution', {})
+        supported_ratio = supported_resolution.get('ratio')
+        min_size = supported_resolution.get('min_size')
+        resize_to = supported_resolution.get('resize_to')
+        force_ratio = supported_resolution.get('force_ratio')
+        capture_method = og.device_manager.capture_method
+        is_windows_capture = isinstance(capture_method, BaseWindowsCaptureMethod)
+        auto_resize_enabled = (
+            not is_windows_capture
+            or og.global_config.get_config('Basic Options').get('Auto Resize Game Window', True)
+        )
+        supported, resolution = og.executor.check_frame_and_resolution(supported_ratio, min_size, frame=frame)
+        if not supported:
+            resize_success = False
+            if resize_to and is_windows_capture and auto_resize_enabled:
+                if chosen := self.configured_resize_size():
+                    resize_to = [chosen] + [size for size in resize_to if tuple(size) != chosen]
+                resize_success = capture_method.hwnd_window.try_resize_to(resize_to)
+            if not resize_success:
+                configured = get_configured_aspect_ratio(getattr(og, 'global_config', None))
+                _, expected_label = is_supported_macos_resolution(0, 0, configured=configured, min_size=min_size)
+                error = self.tr(
+                    'Resolution {resolution} check failed, some tasks might not work correctly!'
+                ).format(resolution=resolution)
+                if expected_label:
+                    error += self.tr(', the supported ratio is {supported_ratio}').format(
+                        supported_ratio=expected_label
+                    )
+                if min_size:
+                    error += self.tr(', the supported min resolution is {min_size}').format(
+                        min_size=f'{min_size[0]}x{min_size[1]}'
+                    )
+        if error and not auto_resize_enabled:
+            logger.info(f'check_resolution: {error}')
+            alert_info(error)
+            return None
+        if force_ratio:
+            return error
+        elif error:
+            alert_error(error, tray=True)
+
+    TE.check_frame_and_resolution = mac_check_frame_and_resolution
+    SC.check_resolution = mac_check_resolution
+
+
+def _patch_screenshot_fonts():
+    import ok.core.screenshot as ok_screenshot
+
+    os.environ.setdefault('WINDIR', '/System/Library')
+    orig_find = ok_screenshot.find_first_existing_file
+
+    def mac_find_font(filenames, directory):
+        found = orig_find(filenames, directory)
+        if found:
+            return found
+        mac_fonts = [
+            'PingFang.ttc', 'STHeiti Medium.ttc', 'Hiragino Sans GB.ttc',
+            'Arial Unicode.ttf', 'Arial.ttf', 'Helvetica.ttc',
+        ]
+        for folder in ('/System/Library/Fonts', '/System/Library/Fonts/Supplemental'):
+            if os.path.isdir(folder):
+                if hit := orig_find(mac_fonts, folder):
+                    return hit
+        return ''
+
+    ok_screenshot.find_first_existing_file = mac_find_font
+
+
+def _patch_windows_schedule():
+    try:
+        import ok.util.windows_schedule as ws
+    except Exception as error:
+        logger.debug(f'Skipped windows_schedule patch: {error}')
+        return
+
+    manager_cls = ws.WindowsScheduleManager
+    manager_cls._init_com = lambda self: setattr(self, 'SCHEDULE_SERVICE', None)
+    manager_cls._query_tasks_via_schtasks = lambda self: []
+    manager_cls.query_all_tasks = lambda self, force_sync=False: self.cache.get_all()
+
+
+def install_macos_support(config=None):
+    """Apply macOS config overrides and wire native capture, windowing, and input into ok-script."""
+    global _INSTALLED
+    if sys.platform != 'darwin':
+        return
+    if config is not None:
+        apply_macos_config(config)
+    if _INSTALLED:
+        return
+    _INSTALLED = True
+
+    os.environ.setdefault('OK_DISABLE_PYAPPIFY', '1')
+    _install_windll_shim()
+    _patch_screenshot_fonts()
+    _patch_windows_schedule()
+    _patch_process_helpers()
+    _patch_window_and_capture()
+    _patch_device_manager()
+    _patch_start_controller()
+    _patch_resolution_check()
+    from src.macos_support.qt_compat import install_macos_qt_compat
+    install_macos_qt_compat()
+    logger.info('Installed minimal macOS support backend (SCK/CGWindow + QuartzInteraction)')

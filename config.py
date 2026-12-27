@@ -1,5 +1,6 @@
 import os
 import re
+import sys
 from pathlib import Path
 
 from ok import Box, ConfigOption, Icon
@@ -337,3 +338,8 @@ config = {
     }
 
 }
+
+if sys.platform == 'darwin':
+    from src.macos_support import install_macos_support
+
+    install_macos_support(config)

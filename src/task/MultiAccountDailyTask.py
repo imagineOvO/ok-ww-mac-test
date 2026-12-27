@@ -2,9 +2,12 @@ import ctypes
 import re
 from ctypes import wintypes
 
-import win32con
-import win32gui
-import win32process
+try:
+    import win32con
+    import win32gui
+    import win32process
+except ImportError:
+    win32con = win32gui = win32process = None
 
 from ok import Box
 from ok.task.exceptions import WaitFailedException
@@ -21,9 +24,12 @@ ACCOUNT_CONFIGURATION = 'Account Configuration'
 
 CB_GETCOUNT, CB_GETCURSEL, CB_GETLBTEXT, CB_GETLBTEXTLEN, CB_SETCURSEL = 0x146, 0x147, 0x148, 0x149, 0x14E
 CBN_SELCHANGE = 1
-_SendMessageW = ctypes.windll.user32.SendMessageW
-_SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-_SendMessageW.restype = ctypes.c_ssize_t
+try:
+    _SendMessageW = ctypes.windll.user32.SendMessageW
+    _SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    _SendMessageW.restype = ctypes.c_ssize_t
+except (AttributeError, OSError):
+    _SendMessageW = None
 
 
 def normalize_account_name(account):
@@ -35,6 +41,8 @@ def normalize_account_name(account):
 def find_login_combo(game_hwnd):
     """国际服 KRSDK 登录框是原生 #32770 对话框，账号列表是标准 ComboBox。
     后台模式下点击下拉列表项后选择会被撤销（#1316 #1678），所以能找到时直接读写 ComboBox。找不到返回 None。"""
+    if win32gui is None or win32process is None or _SendMessageW is None:
+        return None
     if not game_hwnd or not win32gui.IsWindow(game_hwnd):
         return None
     _, game_pid = win32process.GetWindowThreadProcessId(game_hwnd)

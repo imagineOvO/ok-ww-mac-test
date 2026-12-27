@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -16,8 +17,44 @@ RESTART_GRACE = 120
 RESTART_TIMEOUT = 600
 
 
-def _game_pids(paths, session):
+def _game_pids_macos(paths):
+    """Return PIDs matching target executables or enclosing ``.app`` bundles on macOS."""
+    def _norm(path):
+        return os.path.normcase(os.path.normpath(str(path)))
+
+    norm_paths = {_norm(p) for p in (paths or ()) if p}
+    if not norm_paths:
+        return set()
+    app_bundles = [p for p in norm_paths if p.endswith('.app')]
+    names = {os.path.basename(p) for p in norm_paths if os.path.basename(p)}
+    pids = set()
+    for proc in psutil.process_iter(['name']):
+        try:
+            proc_name = os.path.normcase(proc.info.get('name') or '')
+            proc_exe_raw = proc.exe()
+            proc_exe = _norm(proc_exe_raw) if proc_exe_raw else ''
+        except psutil.NoSuchProcess:
+            continue
+        except psutil.AccessDenied:
+            proc_name = os.path.normcase(proc.info.get('name') or '')
+            if proc_name and proc_name in names:
+                pids.add(proc.pid)
+            continue
+        if proc_exe in norm_paths:
+            pids.add(proc.pid)
+            continue
+        if proc_exe and any(proc_exe.startswith(bundle + os.sep) for bundle in app_bundles):
+            pids.add(proc.pid)
+            continue
+        if proc_name and proc_name in names:
+            pids.add(proc.pid)
+    return pids
+
+
+def _game_pids(paths, session=None):
     """Include the bootstrap executable while the shipping client has no window."""
+    if sys.platform == 'darwin':
+        return _game_pids_macos(paths)
     from ok.child_session.win_api import process_session_id
 
     names = {os.path.basename(path) for path in paths}
@@ -39,15 +76,20 @@ def _game_pids(paths, session):
 
 def wait_for_update_restart(task, old_hwnd):
     """Reconnect without dispatching a launch while the game's restart is in progress."""
-    from ok.child_session.win_api import child_session_id, current_session_id
-
     manager = task.executor.device_manager
     controller = task._app.start_controller
     device = manager.get_preferred_device()
     if not device or device['device'] != 'windows':
         return False
-    session = child_session_id() if manager.uses_child_session() else current_session_id()
-    paths = {os.path.normcase(path) for path in (device.get('full_path'), manager.get_exe_path(device)) if path}
+    is_darwin = sys.platform == 'darwin'
+    if is_darwin:
+        session = None
+        paths = {os.path.normcase(os.path.normpath(path))
+                 for path in (device.get('full_path'), manager.get_exe_path(device)) if path}
+    else:
+        from ok.child_session.win_api import child_session_id, current_session_id
+        session = child_session_id() if manager.uses_child_session() else current_session_id()
+        paths = {os.path.normcase(path) for path in (device.get('full_path'), manager.get_exe_path(device)) if path}
     started = time.monotonic()
     absent_since = previous = None
     while not task.exit_is_set() and time.monotonic() - started < RESTART_TIMEOUT:
@@ -73,7 +115,7 @@ def wait_for_update_restart(task, old_hwnd):
             absent_since = None
         elif absent_since is None:
             absent_since = now
-        elif now - absent_since >= RESTART_GRACE and session is not None and paths:
+        elif now - absent_since >= RESTART_GRACE and (session is not None or is_darwin) and paths:
             manager.do_refresh(True)
             current = manager.get_preferred_device()
             if (current and current['device'] == 'windows' and not current['connected']

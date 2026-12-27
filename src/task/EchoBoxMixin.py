@@ -134,7 +134,8 @@ class EchoBoxMixin:
 
     def _echo_box_check_scroll_focus(self):
         interaction = self.executor.interaction
-        if isinstance(interaction, PynputInteraction) and not interaction.clickable():
+        if (isinstance(interaction, PynputInteraction)
+                or type(interaction).__name__ == 'QuartzInteraction') and not interaction.clickable():
             raise RuntimeError(self.tr('Keep the game in the foreground while scrolling the Bag categories.'))
 
     def is_special_inventory(self):

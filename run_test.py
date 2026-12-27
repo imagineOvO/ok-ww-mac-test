@@ -2,8 +2,13 @@
 
 import faulthandler
 import os
+import sys
 import unittest
 from unittest.mock import patch
+
+if sys.platform == 'darwin':
+    from src.macos_support import _install_windll_shim
+    _install_windll_shim()
 
 
 def translate_for_test(task, message):

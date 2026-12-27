@@ -52,6 +52,9 @@ class OnnxYolo8Detect:  # Renamed class
         elif 'CUDAExecutionProvider' in available_providers:
             logger.info("Attempting to use CUDA Execution Provider.")
             providers.append(('CUDAExecutionProvider', {'device_id': 0}))
+        elif os.environ.get('OK_WW_USE_COREML') == '1' and 'CoreMLExecutionProvider' in available_providers:
+            logger.info("Attempting to use CoreML Execution Provider.")
+            providers.append('CoreMLExecutionProvider')
 
         providers.append('CPUExecutionProvider')  # Always include CPU as a fallback
 

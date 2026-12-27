@@ -51,7 +51,7 @@ def _check_local_path(working: Path, rel: Path):
     path = working
     for part in rel.parts:
         path /= part
-        if path.is_symlink() or path.is_junction():
+        if path.is_symlink() or getattr(path, 'is_junction', lambda: False)():
             raise ValueError(f'linked user data path: {rel}')
 
 

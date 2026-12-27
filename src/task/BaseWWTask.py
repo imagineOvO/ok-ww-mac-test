@@ -1,5 +1,6 @@
 import math
 import re
+import sys
 import time
 from datetime import datetime, timedelta
 from typing import List
@@ -1129,6 +1130,14 @@ class BaseWWTask(BaseTask):
 
     @property
     def game_lang(self):
+        if sys.platform == 'darwin':
+            try:
+                mac_cfg = self.get_global_config('macOS Config')
+                override = mac_cfg.get('Game Language') if mac_cfg else None
+                if override and override != 'Auto':
+                    return override
+            except Exception:
+                pass
         if '鸣潮' in self.hwnd_title or self.is_browser():
             return 'zh_CN'
         elif 'Wuthering' in self.hwnd_title:
