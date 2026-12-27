@@ -1,12 +1,11 @@
-name: macOS DMG Build & Release (minimize)
+name: macOS DMG Build
+run-name: macOS DMG · ${{ inputs.version || github.ref_name }}
 
 on:
-  push:
-    branches: [minimize]
   workflow_dispatch:
     inputs:
       version:
-        description: Optional DMG version label (defaults to v4.0.2 on minimize)
+        description: Optional DMG version label (defaults to git tag or dev-<sha>)
         required: false
         type: string
       runner:
@@ -17,6 +16,11 @@ on:
         options:
           - macos-26
           - macos-15
+      publish_release:
+        description: Upload built DMG assets to the GitHub Release for the resolved version
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: macos-dmg-${{ github.ref }}
@@ -117,7 +121,7 @@ jobs:
           from src.macos_support.notifications import MacOSSystemNotifier
           from src.macos_support.shortcut_editor import ShortcutRecorderEditor
           from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release
-          print('macOS minimize CI smoke check OK')
+          print('macOS CI smoke check OK')
           "
 
       - name: Resolve build version
@@ -128,8 +132,6 @@ jobs:
         run: |
           if [ -n "$INPUT_VERSION" ]; then
             BUILD_VERSION="$INPUT_VERSION"
-          elif [ "$GITHUB_REF" = "refs/heads/minimize" ]; then
-            BUILD_VERSION="v4.0.2"
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             BUILD_VERSION="$GITHUB_REF_NAME"
           else
@@ -219,7 +221,7 @@ jobs:
   publish:
     name: 2 · Publish GitHub Release
     needs: build
-    if: github.ref == 'refs/heads/minimize'
+    if: inputs.publish_release == true
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -245,15 +247,19 @@ jobs:
           fi
           echo "Verified $DMG_NAME SHA-256: $ACTUAL_SHA"
 
-      - name: Create GitHub release
-        uses: softprops/action-gh-release@v3
+      - name: Upload or create GitHub release
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          tag_name: ${{ needs.build.outputs.version }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ needs.build.outputs.version }}
-          generate_release_notes: true
-          draft: false
-          prerelease: ${{ needs.build.outputs.is_release != 'true' }}
-          files: dist/*
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.version }}
+          IS_RELEASE: ${{ needs.build.outputs.is_release }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            ARGS=(--target "$GITHUB_SHA" --title "$TAG" --generate-notes --repo "$GITHUB_REPOSITORY")
+            if [ "$IS_RELEASE" != "true" ]; then
+              ARGS+=(--prerelease)
+            fi
+            gh release create "$TAG" dist/* "${ARGS[@]}"
+          fi
