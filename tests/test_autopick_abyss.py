@@ -157,6 +157,28 @@ class AutoPickAbyssTest(unittest.TestCase):
         for call in self.combat.find_one.call_args_list:
             self.assertIs(call.kwargs['box'], region)
 
+    def test_find_abyss_start_marker_skips_template_larger_than_box(self):
+        small_box = Box(632, 326, 26, 26, name='abyss_start_marker')
+        shapes = {
+            'abyss_start_marker': (17, 17, 3),
+            'abyss_tower_start_marker': (26, 28),
+        }
+        feature_set = Mock()
+        feature_set.get_feature_by_name.side_effect = (
+            lambda _frame, name: SimpleNamespace(mat=SimpleNamespace(shape=shapes[name]))
+        )
+        self.combat._executor = SimpleNamespace(
+            feature_set=feature_set,
+            frame=object(),
+            blocked_by_pause=lambda: False,
+            exit_event=SimpleNamespace(is_set=lambda: False),
+        )
+        self.combat.find_one = Mock(return_value=None)
+
+        self.assertIsNone(BaseCombatTask.find_abyss_start_marker(self.combat, box=small_box))
+        self.assertEqual([call.args[0] for call in self.combat.find_one.call_args_list],
+                         ['abyss_start_marker'])
+
 
 if __name__ == '__main__':
     unittest.main()

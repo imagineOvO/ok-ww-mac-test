@@ -437,13 +437,30 @@ class BaseCombatTask(CombatCheck):
                 break
         return self._abyss_timer_value
 
+    def _template_fits_in_box(self, name, box):
+        if box is None:
+            return True
+        executor = getattr(self, '_executor', None)
+        feature_set = getattr(executor, 'feature_set', None) if executor is not None else None
+        if feature_set is None:
+            return True
+        feature = feature_set.get_feature_by_name(self.frame, name)
+        if feature is None:
+            return True
+        h, w = feature.mat.shape[:2]
+        return h <= box.height and w <= box.width
+
     def find_abyss_start_marker(self, box=None):
         # Exclude the identical quest icon at the left edge of the HUD.
         if box is None:
             box = self.box_of_screen(0.15, 0.15, 0.85, 0.85)
-        return (self.find_one('abyss_start_marker', box=box, threshold=0.75)
-                or self.find_one('abyss_tower_start_marker', box=box, threshold=0.75,
-                                 frame_processor=binarize_for_matching))
+        if self._template_fits_in_box('abyss_start_marker', box):
+            if marker := self.find_one('abyss_start_marker', box=box, threshold=0.75):
+                return marker
+        if self._template_fits_in_box('abyss_tower_start_marker', box):
+            return self.find_one('abyss_tower_start_marker', box=box, threshold=0.75,
+                                 frame_processor=binarize_for_matching)
+        return None
 
     def check_abyss_start(self, has_f):
         now = time.monotonic()

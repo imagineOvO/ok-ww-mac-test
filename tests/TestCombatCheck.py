@@ -262,6 +262,42 @@ class TestRetargetFrameOrder(unittest.TestCase):
         task.handle_monthly_card.assert_called_once()
         self.assertAlmostEqual(now[0] - 1000.0, 3.0)
 
+    def test_boss_health_bar_box_is_top_anchored_on_16_10_and_windowed_macos(self):
+        import numpy as np
+        from unittest.mock import Mock
+
+        task = AutoCombatTask.__new__(AutoCombatTask)
+        task._in_combat = False
+        ex = MagicMock()
+        ex.method.width = 1280
+        ex.method.height = 832
+        ex.device_manager.supported_ratio = 16 / 9
+        ex.blocked_by_pause = lambda: False
+        ex.exit_event.is_set = lambda: False
+        frame = np.zeros((832, 1280, 3), dtype=np.uint8)
+        # boss_health_color is R=245..255, G=30..185, B=4..75 -> BGR=(20, 120, 250)
+        frame[35:45, 480:760] = (20, 120, 250)
+        ex._frame = frame
+        ex.frame = frame
+        task._executor = ex
+        task.draw_boxes = Mock()
+
+        orig_box_of_screen = task.box_of_screen
+        captured_boxes = []
+
+        def spy_box_of_screen(*args, **kwargs):
+            box = orig_box_of_screen(*args, **kwargs)
+            captured_boxes.append((box, kwargs))
+            return box
+
+        task.box_of_screen = spy_box_of_screen
+        self.assertTrue(task.has_health_bar())
+        self.assertTrue(captured_boxes)
+        search_box, kwargs = captured_boxes[0]
+        self.assertFalse(kwargs.get('vcenter', False))
+        self.assertLessEqual(search_box.y, 25)
+        self.assertGreaterEqual(search_box.y + search_box.height, 60)
+
 if __name__ == '__main__':
     unittest.main()
 
