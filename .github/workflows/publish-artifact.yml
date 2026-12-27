@@ -1,0 +1,78 @@
+name: Publish DMG from Actions Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Workflow run ID containing the ok-ww-macos-arm64-dmg artifact
+        required: true
+        type: string
+      tag:
+        description: Existing git tag to publish as a GitHub Release (e.g. v4.0.1-mac.2)
+        required: true
+        type: string
+      prerelease:
+        description: Mark release as pre-release
+        required: false
+        default: true
+        type: boolean
+      artifact_name:
+        description: Artifact name to download
+        required: false
+        default: ok-ww-macos-arm64-dmg
+        type: string
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    name: Publish GitHub Release from Artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download and verify DMG artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
+          ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::Invalid run_id: $RUN_ID"; exit 1; }
+          [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]] || { echo "::error::Invalid tag: $TAG"; exit 1; }
+          mkdir -p dist
+          gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n "$ARTIFACT_NAME" -D dist
+          DMG_PATH=$(ls dist/*.dmg | head -n 1)
+          [ -n "$DMG_PATH" ] || { echo "::error::No .dmg found in artifact"; exit 1; }
+          SHA_PATH="${DMG_PATH}.sha256"
+          if [ -f "$SHA_PATH" ]; then
+            EXPECTED_SHA=$(awk '{print $1}' "$SHA_PATH")
+            ACTUAL_SHA=$(sha256sum "$DMG_PATH" | awk '{print $1}')
+            if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+              echo "::error::SHA-256 mismatch: got $ACTUAL_SHA, expected $EXPECTED_SHA"
+              exit 1
+            fi
+            echo "Verified source artifact SHA-256: $ACTUAL_SHA"
+          fi
+          TARGET_NAME="ok-ww-macos-arm64-${TAG}.dmg"
+          if [ "$(basename "$DMG_PATH")" != "$TARGET_NAME" ]; then
+            mv "$DMG_PATH" "dist/$TARGET_NAME"
+            rm -f "$SHA_PATH"
+          fi
+          (cd dist && sha256sum "$TARGET_NAME" > "${TARGET_NAME}.sha256" && sha256sum -c "${TARGET_NAME}.sha256")
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ inputs.tag }}
+          name: ${{ inputs.tag }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ inputs.prerelease }}
+          files: dist/*
