@@ -1,0 +1,357 @@
+{
+  "repo": "555me/Wuthering-Waves-GameAssets",
+  "commit": "3a79eae3a87e38d19422fb32c92909908c73b4df",
+  "files": {
+    "freezing-frost.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriIce.png",
+      "sha256": "66aca52041b7f9280ea8f32a98c2c1c68a6217881e22fccfab9dab4b0ab0ee6e",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriIce.png"
+    },
+    "molten-rift.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFire.png",
+      "sha256": "fb29c156833b300b6a361c3ac49063c4f4492c3548fcb312d7712be85466f57e",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFire.png"
+    },
+    "void-thunder.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriThunder.png",
+      "sha256": "edc37e340fac2daf729fe4b0f6cce2bf251b04417471576a85d127b06325f177",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriThunder.png"
+    },
+    "sierra-gale.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWind.png",
+      "sha256": "7e63d8a1d009e9ea8955ce9ce4a25c7afbff27c18d35bf9ac6ec2d946982f711",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWind.png"
+    },
+    "celestial-light.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriLight.png",
+      "sha256": "2b1ecc8b7608daada575de0432ce4527cc65bc7cb0f9c5a66c1eba04f3596d1a",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriLight.png"
+    },
+    "havoc-eclipse.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriDark.png",
+      "sha256": "a98e378843b9b5808cebc934e86608b870c5f37ea7f049521585b5e9bc191736",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriDark.png"
+    },
+    "rejuvenating-glow.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCure.png",
+      "sha256": "75816fe65f4f9f3d4adb5065ef9fa1c85b73b83a0b7e036b7051c26f369114d6",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCure.png"
+    },
+    "moonlit-clouds.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCloud.png",
+      "sha256": "90f863579d9a0c2be0161b7c8fc3b983e2c0260c3b861fae2a8a61353d3fbb6c",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCloud.png"
+    },
+    "lingering-tunes.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriAttack.png",
+      "sha256": "889cd2b5d99aee964696b13f51ba199e7a6a817d48167a2a02b79d6a2f600a49",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriAttack.png"
+    },
+    "frosty-resolve.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriIceUltimateSkill.png",
+      "sha256": "444da3e298d3ee3e427dc1d3ee664bd310c99dd0cabb8329cc518224b678ba2f",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriIceUltimateSkill.png"
+    },
+    "eternal-radiance.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriLightError.png",
+      "sha256": "ea5c21596f2a0044b13c6c8be1ddb49b09d1fedcf08fdd59d3780f18f7f5a7ed",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriLightError.png"
+    },
+    "midnight-veil.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriDarkAssist.png",
+      "sha256": "5682657dba5fefa046f0bb56e7ead69d632b83fe8f52bb64e06f3cd6a42d2e3a",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriDarkAssist.png"
+    },
+    "empyrean-anthem.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCooperate.png",
+      "sha256": "b696d8a8b16a3b34178e3d96d32be243e7f0e4b08edb5ce9e4853f3564042d54",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCooperate.png"
+    },
+    "tidebreaking-courage.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriEnergy.png",
+      "sha256": "354a9836ad19750d76bfd342193cbd506214cd080d605b0810237a011aeabf29",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriEnergy.png"
+    },
+    "gusts-of-welkin.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWindError.png",
+      "sha256": "a9b42dbe0d293a2a69f4666284bca972799a0c4dc7138056ab20e4381b2eed7a",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWindError.png"
+    },
+    "windward-pilgrimage.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWindErrorA.png",
+      "sha256": "d63ec344ed9b5824ef190a50fb49132a307fce26d74b91b0074ad5184985c715",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWindErrorA.png"
+    },
+    "flaming-clawprint.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireA.png",
+      "sha256": "d57325ca2f9b9d41095a56c33b7f4729e01c0d770def06c284bc018cdfccd03a",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireA.png"
+    },
+    "dream-of-the-lost.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriDarkVision.png",
+      "sha256": "c49c23efc4da543475a96bc4b6b9644e5e180105dd652dab3a24e9d86940ec81",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriDarkVision.png"
+    },
+    "crown-of-valor.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriShield.png",
+      "sha256": "eedb7cafe8a98af906024f8655488b39138913d8154e1fd936412c58ac8e1afd",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriShield.png"
+    },
+    "law-of-harmony.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriSupport.png",
+      "sha256": "7000174472a75c645f266a165898dc8f19677344c10033ba1398b3973dd2555f",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriSupport.png"
+    },
+    "flamewings-shadow.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireUltimateSkill.png",
+      "sha256": "b6250d1fe84d38a9205474f190ec5caf70e77c850de01add62b37dc1171d6b00",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireUltimateSkill.png"
+    },
+    "thread-of-severed-fate.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriQianXiao.png",
+      "sha256": "25cadb47aff31e644597cc702b48f99444f84b751085693434b6f2af3d7a4bc9",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriQianXiao.png"
+    },
+    "pact-of-neonlight-leap.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriAttackWeakness.png",
+      "sha256": "3327ebc01cdb4dab902f3956047b9f86d7502737d3ffecf8ef49e2bc38df9dcd",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriAttackWeakness.png"
+    },
+    "rite-of-gilded-revelation.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriLightWeakness.png",
+      "sha256": "fe17867e6a794687a2bb05c157124f5b1c8baeeb22419ce9898bf72f6cf22b53",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriLightWeakness.png"
+    },
+    "halo-of-starry-radiance.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCureWeakness.png",
+      "sha256": "2f3e044f97d8f8fe241d0ae8169ed0fb68a483d59c4613e4e1e8dd719a849ecc",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCureWeakness.png"
+    },
+    "trailblazing-star.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireA1.png",
+      "sha256": "d68badef6c03565d30e7285f4f190047589175eb0451536fed7944feeb3e777d",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireA1.png"
+    },
+    "chromatic-foam.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireA2.png",
+      "sha256": "5e3f30d2cddeb2f13d7d3f2410d58756bca67ec84d3e8fe3482bcbe6b6479b1b",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriFireA2.png"
+    },
+    "sound-of-true-name.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWindVision.png",
+      "sha256": "984e5936012088e2893805792d42cd10028fce591ba11469d6579e214114c28f",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriWindVision.png"
+    },
+    "endless-resonance.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriSupport1.png",
+      "sha256": "2eb28dd3ce4c93fbea34b1f38a5f2ea172d163a7d3d09394575202276f85ac5f",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriSupport1.png"
+    },
+    "reel-of-spliced-memories.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriXin.png",
+      "sha256": "09f0df147d581693181f04c0da4ba2eb040841af4dfd5ae786469e0ffe54eeb6",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriXin.png"
+    },
+    "thorns-of-ambition.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriJingran.png",
+      "sha256": "c92b7a10458689efad2c4aab6e22748ee08f2ecd205b2c4cb9d9357c8b6a085e",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriJingran.png"
+    },
+    "heart-of-sworn-vigil.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCureA.png",
+      "sha256": "cf877a875576ca3bf917a51637609f74a300ac5bb41da8b2c96d163f8b1c46d0",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriCureA.png"
+    },
+    "flower-of-tinged-yearning.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriYangyang.png",
+      "sha256": "fc26ef5ce04956f924c40b67bf06cfd4e3bcbc32e680dac5c38edae27b72d283",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriYangyang.png"
+    },
+    "vow-for-tomorrow.png": {
+      "path": "UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriAdam.png",
+      "sha256": "972983cef20996b01b213f12e09aafa4d58e235c7efb45766ea2edd4b0f0bd71",
+      "size": [
+        76,
+        76
+      ],
+      "source_url": "https://github.com/555me/Wuthering-Waves-GameAssets/blob/3a79eae3a87e38d19422fb32c92909908c73b4df/UI/UIResources/Common/Image/IconElementAttri/T_IconElementAttriAdam.png"
+    },
+    "echoes-of-silence.svg": {
+      "path": "icons/sonata/echoes-of-silence.svg",
+      "sha256": "6d2c747db5c8ca2e4fdfdd75a48b6c8ed0df86edb9389e5448341723fa454040",
+      "size": [
+        64,
+        64
+      ],
+      "source_url": "local-svg-fallback"
+    },
+    "radiant-dawn.svg": {
+      "path": "icons/sonata/radiant-dawn.svg",
+      "sha256": "17d48b80bf3999f54efa2d5053530651f86e25c6a5ee74ff5286979ed132d97b",
+      "size": [
+        64,
+        64
+      ],
+      "source_url": "local-svg-fallback"
+    },
+    "gilded-reverie.svg": {
+      "path": "icons/sonata/gilded-reverie.svg",
+      "sha256": "327e06f58a09e93a718b3e9fac012cd250f20749d260a137c2909e36f21a4d21",
+      "size": [
+        64,
+        64
+      ],
+      "source_url": "local-svg-fallback"
+    },
+    "ashen-vow.svg": {
+      "path": "icons/sonata/ashen-vow.svg",
+      "sha256": "654bfff0bae34293efb270104c3bade45cf17975d7ce873cb307f71e32996f40",
+      "size": [
+        64,
+        64
+      ],
+      "source_url": "local-svg-fallback"
+    },
+    "azure-tempest.svg": {
+      "path": "icons/sonata/azure-tempest.svg",
+      "sha256": "75a168721276111a36ec4be14b1c909d56f084306678852245f783d441305641",
+      "size": [
+        64,
+        64
+      ],
+      "source_url": "local-svg-fallback"
+    }
+  }
+}
