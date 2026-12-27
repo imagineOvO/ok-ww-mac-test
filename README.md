@@ -11,8 +11,6 @@
 
 本仓库是 [原版 ok-ww](https://github.com/ok-oldking/ok-wuthering-waves) 的 **macOS (Apple Silicon)** 移植分支（已同步上游至 `v4.0.1`），在保留核心自动化功能的基础上实现了原生 macOS 运行支持。单个 `.dmg` 构建同时支持国际服（`WutheringWaves.app`）与国服（`鸣潮.app`）客户端。
 
-相关链接：[Commits](https://github.com/imagineOvO/ok-ww-mac-test/commits/main) | [Releases](https://github.com/imagineOvO/ok-ww-mac-test/releases) | [Actions](https://github.com/imagineOvO/ok-ww-mac-test/actions)
-
 ### 实现方式与新增特性
 
 - **原生捕获与控制**：以 `ScreenCaptureKit`（`CGWindow` 回退）抓取画面，以 `Quartz` HID（`CGEvent`）在前台模拟键鼠操作，并通过 `AXUIElement` 管理游戏窗口与 Retina 坐标缩放。
