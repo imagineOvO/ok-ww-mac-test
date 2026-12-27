@@ -937,6 +937,10 @@ def _patch_navigation_and_main_window():
         except Exception as error:
             logger.debug(f'Skipped floating HUD install: {error}')
             self._macos_floating_controller = None
+        try:
+            install_macos_quit_event_filter(self)
+        except Exception as error:
+            logger.debug(f'Skipped macOS quit event filter install: {error}')
         from src.macos_support.tray_menu import install_macos_tray_menu
         self._macos_tray_controller = install_macos_tray_menu(self)
         from src.macos_support.menu_bar import install_macos_menu_bar
@@ -1999,15 +2003,180 @@ def bootstrap_runtime_without_showing_main_window(main_window) -> bool:
     return True
 
 
+_MACOS_QUIT_EVENT_FILTER = None
+_MACOS_ACTIVE_MAIN_WINDOW = None
+
+
+def _is_qt_valid(obj) -> bool:
+    if obj is None:
+        return False
+    try:
+        import shiboken6
+        return bool(shiboken6.isValid(obj))
+    except TypeError:
+        return True
+    except Exception:
+        return True
+
+
+def _is_object_dict_flag_set(obj, key: str) -> bool:
+    try:
+        return bool(obj.__dict__.get(key) is True)
+    except Exception:
+        return False
+
+
+def _set_object_dict_flag(obj, key: str, value: bool = True) -> None:
+    try:
+        obj.__dict__[key] = value
+    except Exception:
+        pass
+
+
+def request_macos_full_quit(main_window=None, *, app_obj=None, close_main_window: bool = False) -> None:
+    """Idempotently trigger full shutdown of OK-WW windows, dialogs, floating panel, hotkeys, and executor."""
+    mw = main_window
+    if mw is None:
+        mw = _MACOS_ACTIVE_MAIN_WINDOW
+    if mw is None and app_obj is not None:
+        mw = getattr(app_obj, 'main_window', None)
+    if mw is not None and not _is_qt_valid(mw):
+        mw = None
+
+    try:
+        from ok import og
+    except Exception:
+        og = None
+
+    ok_app = app_obj
+    if ok_app is None and mw is not None:
+        ok_app = getattr(mw, 'app', None)
+    if ok_app is None and og is not None:
+        ok_app = getattr(og, 'app', None)
+
+    if not os.environ.get('PYTEST_CURRENT_TEST') and os.environ.get('QT_QPA_PLATFORM') != 'offscreen':
+        try:
+            from ok.util.process import start_exit_watchdog
+            start_exit_watchdog()
+        except Exception:
+            pass
+
+    for ev in (
+        getattr(ok_app, 'exit_event', None) if ok_app is not None else None,
+        getattr(mw, 'exit_event', None) if mw is not None else None,
+        getattr(og, 'exit_event', None) if og is not None else None,
+    ):
+        if ev is not None and callable(getattr(ev, 'set', None)):
+            try:
+                ev.set()
+            except Exception:
+                pass
+
+    already_torn_down = mw is not None and _is_object_dict_flag_set(mw, '_macos_full_quit_done')
+    if not already_torn_down:
+        if mw is not None:
+            _set_object_dict_flag(mw, '_macos_full_quit_done', True)
+
+        seen_executors = set()
+        for executor in (
+            getattr(mw, 'executor', None) if mw is not None else None,
+            getattr(og, 'executor', None) if og is not None else None,
+        ):
+            if executor is None or id(executor) in seen_executors:
+                continue
+            seen_executors.add(id(executor))
+            req_destroy = getattr(executor, 'request_destroy', None)
+            if callable(req_destroy):
+                try:
+                    req_destroy()
+                except Exception:
+                    pass
+
+        if mw is not None:
+            hud_ctrl = getattr(mw, '_macos_floating_controller', None)
+            if hud_ctrl is not None and callable(getattr(hud_ctrl, 'dispose', None)):
+                try:
+                    hud_ctrl.dispose()
+                except Exception:
+                    pass
+
+            for dlg_attr in ('_macos_permissions_dialog', '_macos_update_dialog'):
+                dlg = getattr(mw, dlg_attr, None)
+                if dlg is not None and _is_qt_valid(dlg):
+                    try:
+                        if callable(getattr(dlg, 'close', None)):
+                            dlg.close()
+                    except Exception:
+                        pass
+                    try:
+                        if callable(getattr(dlg, 'hide', None)):
+                            dlg.hide()
+                    except Exception:
+                        pass
+
+            tray = getattr(mw, 'tray', None)
+            if tray is not None and callable(getattr(tray, 'hide', None)):
+                try:
+                    tray.hide()
+                except Exception:
+                    pass
+
+        if ok_app is not None and callable(getattr(ok_app, '_close_device_manager', None)):
+            try:
+                ok_app._close_device_manager()
+            except Exception:
+                pass
+
+    if close_main_window and mw is not None and _is_qt_valid(mw):
+        try:
+            is_vis = mw.isVisible() if callable(getattr(mw, 'isVisible', None)) else True
+            if is_vis and callable(getattr(mw, 'close', None)):
+                mw.close()
+        except Exception:
+            pass
+
+
+def install_macos_quit_event_filter(main_window=None):
+    """Install a QApplication filter so macOS Dock/Cmd+Q quit events tear down the entire app."""
+    global _MACOS_QUIT_EVENT_FILTER, _MACOS_ACTIVE_MAIN_WINDOW
+    if main_window is not None:
+        _MACOS_ACTIVE_MAIN_WINDOW = main_window
+
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import QApplication
+
+    qapp = QApplication.instance()
+    if qapp is None:
+        return None
+    if _MACOS_QUIT_EVENT_FILTER is not None and _is_qt_valid(_MACOS_QUIT_EVENT_FILTER):
+        return _MACOS_QUIT_EVENT_FILTER
+
+    class _MacOSQuitEventFilter(QObject):
+        def eventFilter(self, _obj, event):
+            if event is not None and event.type() == QEvent.Type.Quit:
+                request_macos_full_quit(close_main_window=False)
+            return False
+
+    flt = _MacOSQuitEventFilter(qapp)
+    qapp.installEventFilter(flt)
+    if hasattr(qapp, 'aboutToQuit'):
+        qapp.aboutToQuit.connect(lambda: request_macos_full_quit(close_main_window=False))
+    _MACOS_QUIT_EVENT_FILTER = flt
+    return flt
+
+
 def handle_macos_main_window_close(main_window, event, orig_close) -> None:
     """Hide Full Window back to Accessory mode on close unless OK-WW is quitting."""
     app = getattr(main_window, 'app', None)
-    exit_event = getattr(app, 'exit_event', None) if app is not None else None
-    is_exiting = bool(exit_event is not None and exit_event.is_set())
+    app_exit_event = getattr(app, 'exit_event', None) if app is not None else None
+    mw_exit_event = getattr(main_window, 'exit_event', None)
+    is_exiting = bool(
+        (app_exit_event is not None and app_exit_event.is_set() is True)
+        or (mw_exit_event is not None and mw_exit_event.is_set() is True)
+    )
     hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
     if is_exiting:
-        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'dispose', None)):
-            hud_ctrl.dispose()
+        request_macos_full_quit(main_window, close_main_window=False)
         orig_close(main_window, event)
         return
     if hud_ctrl is not None:
@@ -2049,7 +2218,7 @@ def _patch_floating_hud_lifecycle():
     global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
     try:
         import ok as ok_pkg
-        import ok.ui.qt.MainWindow as ok_mw
+        ok_mw = importlib.import_module('ok.ui.qt.MainWindow')
 
         MW = ok_mw.MainWindow
         orig_mw_close = MW.closeEvent
@@ -2123,6 +2292,15 @@ def _patch_floating_hud_lifecycle():
                 return result
 
             app_cls.do_show_main = mac_do_show_main
+
+        if app_cls is not None and hasattr(app_cls, 'quit'):
+            orig_app_quit = app_cls.quit
+
+            def mac_app_quit(self):
+                request_macos_full_quit(getattr(self, 'main_window', None), app_obj=self, close_main_window=True)
+                return orig_app_quit(self)
+
+            app_cls.quit = mac_app_quit
     except Exception as error:
         logger.debug(f'Skipped floating HUD lifecycle patch: {error}')
 

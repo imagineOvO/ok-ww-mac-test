@@ -1191,6 +1191,145 @@ class TestFloatingHudIntegration(unittest.TestCase):
         panel.hide_floating.assert_called_once()
         self.assertIn('bring_to_front', called)
 
+    def test_dock_quit_qevent_sets_exit_event_disposes_everything_and_accepts_close(self):
+        import threading
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from ok import og
+        from src.macos_support import qt_ui
+
+        qapp = QApplication.instance() or QApplication([])
+        prev_filter = qt_ui._MACOS_QUIT_EVENT_FILTER
+        prev_mw = qt_ui._MACOS_ACTIVE_MAIN_WINDOW
+
+        def _cleanup():
+            flt_now = qt_ui._MACOS_QUIT_EVENT_FILTER
+            if flt_now is not None and flt_now is not prev_filter:
+                try:
+                    qapp.removeEventFilter(flt_now)
+                except Exception:
+                    pass
+                try:
+                    flt_now.deleteLater()
+                except Exception:
+                    pass
+            qt_ui._MACOS_QUIT_EVENT_FILTER = prev_filter
+            qt_ui._MACOS_ACTIVE_MAIN_WINDOW = prev_mw
+
+        self.addCleanup(_cleanup)
+        qt_ui._MACOS_QUIT_EVENT_FILTER = None
+
+        exit_event = threading.Event()
+        executor = MagicMock()
+        hud_ctrl = MagicMock()
+        perm_dlg = MagicMock()
+        upd_dlg = MagicMock()
+        tray = MagicMock()
+        ok_app = MagicMock()
+        ok_app.exit_event = exit_event
+
+        mw = MagicMock()
+        mw.app = ok_app
+        mw.exit_event = exit_event
+        mw.executor = executor
+        mw._macos_floating_controller = hud_ctrl
+        mw._macos_permissions_dialog = perm_dlg
+        mw._macos_update_dialog = upd_dlg
+        mw.tray = tray
+
+        with patch.object(og, 'app', ok_app), \
+                patch.object(og, 'executor', executor), \
+                patch.object(og, 'exit_event', exit_event, create=True):
+            flt = qt_ui.install_macos_quit_event_filter(mw)
+            self.assertIsNotNone(flt)
+            consumed = flt.eventFilter(qapp, QEvent(QEvent.Type.Quit))
+            self.assertFalse(consumed)
+
+            self.assertTrue(exit_event.is_set())
+            executor.request_destroy.assert_called_once()
+            hud_ctrl.dispose.assert_called_once()
+            perm_dlg.close.assert_called_once()
+            upd_dlg.close.assert_called_once()
+            tray.hide.assert_called_once()
+            ok_app._close_device_manager.assert_called_once()
+
+            close_ev = MagicMock()
+            orig_close = MagicMock()
+            qt_ui.handle_macos_main_window_close(mw, close_ev, orig_close)
+            orig_close.assert_called_once_with(mw, close_ev)
+            close_ev.ignore.assert_not_called()
+            mw.hide.assert_not_called()
+            # Idempotent: closeEvent after QEvent.Quit must not double-dispose.
+            hud_ctrl.dispose.assert_called_once()
+            executor.request_destroy.assert_called_once()
+
+    def test_app_quit_tears_down_floating_hud_dialogs_tray_and_main_window(self):
+        import threading
+        import ok as ok_pkg
+        from ok import og
+        from src.macos_support import qt_ui
+
+        orig_do_show_main = ok_pkg.App.do_show_main
+        orig_app_quit_attr = ok_pkg.App.quit
+        self.addCleanup(setattr, ok_pkg.App, 'do_show_main', orig_do_show_main)
+        self.addCleanup(setattr, ok_pkg.App, 'quit', orig_app_quit_attr)
+
+        class DummyMW:
+            def closeEvent(self, _e):
+                pass
+
+            def showEvent(self, _e):
+                pass
+
+            def dispose(self):
+                pass
+
+            def bring_to_front(self):
+                pass
+
+        exit_event = threading.Event()
+        executor = MagicMock()
+        hud_ctrl = MagicMock()
+        perm_dlg = MagicMock()
+        upd_dlg = MagicMock()
+        tray = MagicMock()
+
+        mw = MagicMock()
+        mw.exit_event = exit_event
+        mw.executor = executor
+        mw._macos_floating_controller = hud_ctrl
+        mw._macos_permissions_dialog = perm_dlg
+        mw._macos_update_dialog = upd_dlg
+        mw.tray = tray
+        mw.isVisible.return_value = True
+
+        fake_app = types.SimpleNamespace(
+            main_window=mw,
+            exit_event=exit_event,
+            _close_device_manager=MagicMock(),
+        )
+        mw.app = fake_app
+
+        orig_quit_spy = MagicMock()
+        ok_pkg.App.quit = orig_quit_spy
+        fake_mw_mod = types.SimpleNamespace(MainWindow=DummyMW)
+        with patch.dict('sys.modules', {'ok.ui.qt.MainWindow': fake_mw_mod}), \
+                patch.object(og, 'app', fake_app), \
+                patch.object(og, 'executor', executor), \
+                patch.object(og, 'exit_event', exit_event, create=True):
+            qt_ui._patch_floating_hud_lifecycle()
+            ok_pkg.App.quit(fake_app)
+
+        self.assertTrue(exit_event.is_set())
+        executor.request_destroy.assert_called_once()
+        hud_ctrl.dispose.assert_called_once()
+        perm_dlg.close.assert_called_once()
+        upd_dlg.close.assert_called_once()
+        tray.hide.assert_called_once()
+        fake_app._close_device_manager.assert_called_once()
+        mw.close.assert_called_once()
+        orig_quit_spy.assert_called_once_with(fake_app)
+
 
 if __name__ == '__main__':
     unittest.main()

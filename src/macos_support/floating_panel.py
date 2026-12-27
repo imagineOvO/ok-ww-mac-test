@@ -1604,7 +1604,15 @@ def _build_qt_classes():
                     btn._hold_timer.stop()
                 except Exception:
                     pass
+            try:
+                hide_macos_floating_panel(self)
+            except Exception:
+                pass
             self.hide()
+            try:
+                self.close()
+            except Exception:
+                pass
 
     class _FloatingHudController(QObject):
         """Coordinates ``FloatingHudPanel``, ``MainWindow``, ``Accessory``/``Regular`` policy, and global hotkey."""
