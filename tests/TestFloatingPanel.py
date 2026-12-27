@@ -182,5 +182,179 @@ class TestLiquidGlassFloatingBridge(unittest.TestCase):
             ns_app.setActivationPolicy_.assert_called_with(0)
 
 
+class TestFloatingPanelPureCore(unittest.TestCase):
+    def test_shortcut_presets_and_badges(self):
+        from src.macos_support import floating_panel as fp
+
+        self.assertEqual(fp.resolve_shortcut_preset('Option+Space'), (0x31, ('option',), '⌥Space'))
+        self.assertEqual(fp.shortcut_badge('Option+Space'), '⌥Space')
+        self.assertEqual(fp.shortcut_badge('Cmd+Shift+O'), '⌘⇧O')
+        self.assertIsNone(fp.resolve_shortcut_preset('Disabled'))
+        self.assertEqual(fp.shortcut_badge('Disabled'), '')
+
+    def test_state_atomic_roundtrip_and_corrupt_json_fallback(self):
+        import tempfile
+        from pathlib import Path
+        from src.macos_support import floating_panel as fp
+
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / 'floating_panel.json'
+            # Missing file -> defaults
+            st = fp.load_panel_state(path)
+            self.assertIsNone(st.x)
+            self.assertIsNone(st.y)
+            self.assertEqual(st.active_tab, 'triggers')
+
+            # Save & reload
+            fp.save_panel_state(path, fp.FloatingPanelState(x=980, y=42, active_tab='tasks'))
+            loaded = fp.load_panel_state(path)
+            self.assertEqual(loaded, fp.FloatingPanelState(x=980, y=42, active_tab='tasks'))
+            self.assertFalse(path.with_suffix('.json.tmp').exists())
+
+            # Corrupt JSON falls back cleanly
+            path.write_text('{bad json', encoding='utf-8')
+            fallback = fp.load_panel_state(path)
+            self.assertEqual(fallback.active_tab, 'triggers')
+            self.assertIsNone(fallback.x)
+
+    def test_clamp_panel_position_default_and_disconnected_monitor(self):
+        from src.macos_support import floating_panel as fp
+
+        # First-run default: top-right with 24pt inset
+        x, y = fp.clamp_panel_position(None, None, 360, 480, (0, 25, 1440, 875))
+        self.assertEqual((x, y), (1440 - 360 - 24, 25 + 24))
+
+        # Off-screen from unplugged external monitor (3400, 1800) clamped onto 1440x900
+        cx, cy = fp.clamp_panel_position(3400, 1800, 360, 480, (0, 0, 1440, 900))
+        self.assertEqual((cx, cy), (1440 - 360, 900 - 480))
+
+        # Negative off-screen clamped to origin
+        nx, ny = fp.clamp_panel_position(-200, -50, 360, 480, (10, 20, 1440, 900))
+        self.assertEqual((nx, ny), (10, 20))
+
+    def test_log_ring_buffer_filters_debug_strips_prefix_and_preserves_cjk(self):
+        import logging
+        from src.macos_support import floating_panel as fp
+
+        buf = fp.LogRingBuffer(maxlen=50)
+        self.assertIsNone(buf.append(logging.DEBUG, 'noisy debug frame', timestamp=1000.0))
+        e1 = buf.append(logging.INFO, '2026-12-27 03:00:01,123 INFO Thread-1 AutoCombat:Chars Anna, 莫寧', timestamp=1000.0)
+        e2 = buf.append(logging.WARNING, 'line one\nline two', timestamp=1001.0)
+        e3 = buf.append(logging.ERROR, '擷取失敗', timestamp=1002.0)
+
+        self.assertIsNotNone(e1)
+        self.assertEqual(e1.level_tag, 'INFO')
+        self.assertIn('Chars Anna, 莫寧', e1.message)
+        self.assertNotIn('2026-12-27', e1.message)
+        self.assertEqual(e2.level_tag, 'WARN')
+        self.assertEqual(e2.message, 'line one line two')
+        self.assertEqual(e3.level_tag, 'ERR')
+        self.assertEqual(e3.message, '擷取失敗')
+        self.assertEqual(len(buf.tail(2)), 2)
+
+        for i in range(60):
+            buf.append(logging.INFO, f'row {i}', timestamp=1010.0 + i)
+        self.assertEqual(len(buf.entries()), 50)
+        self.assertEqual(buf.entries()[-1].message, 'row 59')
+
+    def test_compute_game_status_and_auto_unpause_truth_table(self):
+        from src.macos_support import floating_panel as fp
+
+        dm_none = MagicMock()
+        dm_none.get_preferred_device.return_value = None
+        st = fp.compute_game_status(dm_none, locale='en_US')
+        self.assertEqual(st.tone, 'neutral')
+        self.assertFalse(st.connected)
+        self.assertEqual(st.label, 'No Game')
+
+        st_start = fp.compute_game_status(dm_none, starting=True, locale='zh_TW')
+        self.assertEqual(st_start.tone, 'warning')
+        self.assertEqual(st_start.label, '啟動中…')
+
+        dm_conn = MagicMock()
+        dm_conn.get_preferred_device.return_value = {
+            'connected': True, 'nick': 'Wuthering Waves', 'device': 'windows', 'resolution': '1280x832'
+        }
+        dm_conn.get_preferred_capture.return_value = 'SCK'
+        st_conn = fp.compute_game_status(dm_conn, window_visible=True, width=1280, height=832, fps=30.0, locale='en_US')
+        self.assertEqual(st_conn.tone, 'success')
+        self.assertTrue(st_conn.connected)
+        self.assertEqual(st_conn.label, '1280×832')
+        self.assertIn('SCK', st_conn.tooltip)
+        self.assertIn('30', st_conn.tooltip)
+
+        # Connected without dimensions
+        dm_conn.get_preferred_device.return_value = {'connected': True, 'nick': 'Wuthering Waves', 'device': 'windows'}
+        st_nodim = fp.compute_game_status(dm_conn, window_visible=True, width=0, height=0, locale='en_US')
+        self.assertEqual(st_nodim.label, 'Connected')
+
+        # Auto-unpause truth table
+        self.assertTrue(fp.should_auto_unpause_on_trigger(True, True, True))
+        self.assertFalse(fp.should_auto_unpause_on_trigger(True, True, False))
+        self.assertFalse(fp.should_auto_unpause_on_trigger(True, False, True))
+        self.assertFalse(fp.should_auto_unpause_on_trigger(False, True, True))
+
+    def test_task_action_gesture_controller_all_transitions(self):
+        from src.macos_support import floating_panel as fp
+
+        now = [10.0]
+        g = fp.TaskActionGestureController(clock=lambda: now[0])
+
+        # Idle -> start
+        self.assertEqual(g.on_press('idle'), 'none')
+        now[0] += 0.08
+        self.assertEqual(g.on_release('idle'), 'start')
+
+        # Queued -> stop
+        self.assertEqual(g.on_press('queued'), 'none')
+        now[0] += 0.08
+        self.assertEqual(g.on_release('queued'), 'stop')
+
+        # Running: 1x tap (<300ms) -> pause immediately
+        self.assertEqual(g.on_press('running'), 'none')
+        now[0] += 0.12
+        self.assertEqual(g.on_release('running'), 'pause')
+
+        # 2nd tap within 450ms (even though task is now paused) -> escalate to stop!
+        now[0] += 0.20
+        self.assertEqual(g.on_press('paused'), 'stop')
+        now[0] += 0.05
+        self.assertEqual(g.on_release('paused'), 'none')
+
+        # Running: hold 2.0s -> ring progresses and stops ONCE; release at 2.3s does NOT double-fire
+        g.reset()
+        self.assertEqual(g.on_press('running'), 'none')
+        now[0] += 1.0
+        prog, act = g.tick('running')
+        self.assertAlmostEqual(prog, 0.5, places=2)
+        self.assertEqual(act, 'none')
+        now[0] += 1.0
+        prog, act = g.tick('running')
+        self.assertAlmostEqual(prog, 1.0, places=2)
+        self.assertEqual(act, 'stop')
+        now[0] += 0.3
+        self.assertEqual(g.on_release('running'), 'none')
+
+        # Running: release at 1.2s cancels ring safely with no action
+        g.reset()
+        self.assertEqual(g.on_press('running'), 'none')
+        now[0] += 1.2
+        self.assertEqual(g.on_release('running'), 'none')
+        self.assertFalse(g.is_holding())
+
+        # Paused (well after escalation window): 1x tap -> resume; 2.0s hold -> stop
+        now[0] += 2.0
+        self.assertEqual(g.on_press('paused'), 'none')
+        now[0] += 0.10
+        self.assertEqual(g.on_release('paused'), 'resume')
+
+        now[0] += 2.0
+        self.assertEqual(g.on_press('paused'), 'none')
+        now[0] += 2.0
+        prog, act = g.tick('paused')
+        self.assertEqual(act, 'stop')
+        self.assertEqual(g.on_release('paused'), 'none')
+
+
 if __name__ == '__main__':
     unittest.main()
