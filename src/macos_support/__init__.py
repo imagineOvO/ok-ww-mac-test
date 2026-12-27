@@ -252,12 +252,12 @@ def _resolve_mac_app_bundle(game_cmd: str):
     if not game_cmd:
         return None
     stripped = str(game_cmd).strip().strip('"')
-    if stripped.endswith('.app') and os.path.isdir(stripped):
-        return stripped
-    if '.app/' in stripped:
-        bundle = stripped.split('.app/', 1)[0] + '.app'
-        if os.path.isdir(bundle):
-            return bundle
+    if not stripped:
+        return None
+    path = Path(stripped)
+    for candidate in (path, *path.parents):
+        if candidate.suffix == '.app' and candidate.is_dir():
+            return str(candidate)
     return None
 
 
