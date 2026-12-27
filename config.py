@@ -90,6 +90,8 @@ monthly_card_config_option = ConfigOption('Monthly Card Config', {
 macos_config_option = ConfigOption('macOS Config', {
     'Game Language': 'Auto',
     'Screen Aspect Ratio': 'Auto',
+    'Floating Mode on Launch': True,
+    'Floating Panel Shortcut': 'Option+Space',
 }, config_type={
     'Game Language': {
         'type': 'drop_down',
@@ -99,9 +101,15 @@ macos_config_option = ConfigOption('macOS Config', {
         'type': 'drop_down',
         'options': ['Auto', '16:10', '16:9'],
     },
+    'Floating Panel Shortcut': {
+        'type': 'drop_down',
+        'options': ['Option+Space', 'Cmd+Shift+O', 'Option+Backquote', 'Option+K', 'Disabled'],
+    },
 }, config_description={
     'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
     'Screen Aspect Ratio': 'Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display.',
+    'Floating Mode on Launch': 'Open directly into the compact floating overlay panel when OK-WW launches (Full Window stays available from the expand button or menu bar).',
+    'Floating Panel Shortcut': 'Global shortcut to show or hide the floating panel (even over full-screen Wuthering Waves).',
 })
 
 config = {
