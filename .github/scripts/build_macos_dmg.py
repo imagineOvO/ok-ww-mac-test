@@ -231,8 +231,9 @@ def build_info_plist(raw_version: str) -> dict:
             "OK-WW needs Screen Recording permission to capture the Wuthering Waves game window."
         ),
         "NSAppleEventsUsageDescription": (
-            "OK-WW needs Apple Events permission to automate Wuthering Waves."
+            "OK-WW needs Apple Events permission to show notifications and automate Wuthering Waves."
         ),
+        "NSUserNotificationAlertStyle": "alert",
     }
 
 
@@ -712,17 +713,26 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
             smoke = (
                 "import os, pathlib, sys\n"
                 f"sys.argv[0] = {str(expected_main)!r}\n"
-                "import config, ok, PySide6.QtWidgets, onnxruntime, onnxocr, opencc, Quartz, ScreenCaptureKit, Foundation\n"
+                "import config, ok, PySide6.QtWidgets, onnxruntime, onnxocr, opencc, Quartz, ScreenCaptureKit, Foundation, UserNotifications\n"
                 "from ok.ui.qt.MainWindow import MainWindow\n"
                 "from src.macos_support import install_macos_support, find_macos_game_app\n"
                 "from src.macos_support.capture import MacSCKCaptureMethod, MacCGWindowCaptureMethod\n"
                 "from src.macos_support.interaction import QuartzInteraction\n"
                 "from src.macos_support.macos_window import MacHwndWindow\n"
-                "from src.macos_support.qt_compat import install_macos_qt_compat\n"
+                "from src.macos_support.qt_ui import install_macos_qt_ui_patches\n"
+                "from src.macos_support.floating_panel import FloatingHudController\n"
+                "from src.macos_support.liquid_glass import apply_macos_liquid_glass\n"
+                "from src.macos_support.permissions_ui import MacOSPermissionsDialog\n"
+                "from src.macos_support.menu_bar import MacOSMenuBarController\n"
+                "from src.macos_support.tray_menu import MacOSTrayMenuController\n"
+                "from src.macos_support.notifications import MacOSSystemNotifier\n"
+                "from src.macos_support.shortcut_editor import ShortcutRecorderEditor\n"
+                "from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release\n"
                 "assert os.path.exists(sys.executable), sys.executable\n"
                 "import requests, ssl, urllib.request\n"
                 "assert ssl.HAS_SNI\n"
                 "assert Foundation.NSBundle.mainBundle().bundleIdentifier() == 'com.ok-ww.macos', Foundation.NSBundle.mainBundle().bundleIdentifier()\n"
+                "assert UserNotifications.UNUserNotificationCenter.currentNotificationCenter() is not None\n"
                 f"assert os.path.realpath(os.getcwd()) == os.path.realpath({str(data_dir)!r}), os.getcwd()\n"
                 f"assert config.version == {expected_version!r}, f'version mismatch: {{config.version!r}}'\n"
                 f"for parts, expected in ((('assets', 'templates'), {str(expected_templates)!r}), (('assets', 'echo_model', 'echo.onnx'), {str(expected_model)!r}), (('icons', 'icon.png'), {str(expected_icon)!r}), (('i18n',), {str(expected_i18n)!r})):\n"

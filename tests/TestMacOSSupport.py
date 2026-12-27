@@ -1,8 +1,9 @@
-"""Cross-platform unit tests for minimal Apple Silicon macOS runtime support."""
+"""Cross-platform unit tests for Apple Silicon macOS runtime and UX support."""
 
 import ctypes
 import ctypes.wintypes
 import copy
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -10,8 +11,18 @@ import types
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+
 import src.macos_support as macos_support
-from src.macos_support import aspect_ratio, permissions, qt_compat
+from src.macos_support import (
+    aspect_ratio,
+    liquid_glass,
+    notifications,
+    permissions,
+    permissions_ui,
+    qt_ui,
+    updater,
+)
 from src import game_launcher, user_data_transfer
 from src.task.BaseWWTask import BaseWWTask
 
@@ -149,6 +160,21 @@ class TestMacOSRuntimeAdapter(unittest.TestCase):
         names = [opt.name for opt in cfg['global_configs']]
         self.assertNotIn('Cloud Game', names)
         self.assertEqual(names.count('macOS Config'), 1)
+        mac_opt = next(opt for opt in cfg['global_configs'] if opt.name == 'macOS Config')
+        self.assertIs(mac_opt.default_config['Floating Mode on Launch'], True)
+        self.assertEqual(mac_opt.default_config['Floating Panel Shortcut'], 'Option+Space')
+        self.assertEqual(mac_opt.config_type['Floating Panel Shortcut'], {'type': 'macos_shortcut'})
+        self.assertEqual(cfg['window_size'], {
+            'width': 920,
+            'height': 620,
+            'min_width': 760,
+            'min_height': 520,
+        })
+        # Original Windows config dict must stay untouched on non-darwin hosts.
+        if sys.platform != 'darwin':
+            self.assertNotIn('macOS Config', [opt.name for opt in app_config.config['global_configs']])
+            self.assertEqual(app_config.config['window_size']['width'], 1200)
+            self.assertEqual(app_config.config['window_size']['height'], 800)
 
         resize_to = cfg['supported_resolution']['resize_to']
         for size in ((2560, 1600), (1920, 1200), (1280, 800)):
@@ -156,96 +182,176 @@ class TestMacOSRuntimeAdapter(unittest.TestCase):
         self.assertEqual(len(resize_to), len(set(resize_to)))
 
 
-class TestQtCompat(unittest.TestCase):
+class TestMacOSUIAndUX(unittest.TestCase):
     def test_patch_connection_popover_formats_macos_device_and_quartz(self):
-        fake_conn = types.SimpleNamespace(
-            device_label=lambda d: f"WIN:{d.get('nick')}",
-            interaction_options=lambda dm, d: ([('Win', '', None)], 0, ['Win']),
+        import ok.ui.qt.shell.connection as real_conn
+
+        orig_device_label = real_conn.device_label
+        orig_interaction_options = real_conn.interaction_options
+        orig_popover_init = real_conn.ConnectionPopover.__init__
+        self.addCleanup(setattr, real_conn, 'device_label', orig_device_label)
+        self.addCleanup(setattr, real_conn, 'interaction_options', orig_interaction_options)
+        self.addCleanup(setattr, real_conn.ConnectionPopover, '__init__', orig_popover_init)
+
+        real_conn.device_label = lambda d: f"WIN:{d.get('nick')}"
+        real_conn.interaction_options = lambda dm, d: ([('Win', '', None)], 0, ['Win'])
+        real_conn.ConnectionPopover.__init__ = lambda self, parent: None
+
+        qt_ui._patch_connection_popover()
+        self.assertEqual(
+            real_conn.device_label({'device': 'windows', 'nick': 'Wuthering Waves', 'address': '123'}),
+            'macOS · Wuthering Waves · 123',
         )
-        with patch.dict('sys.modules', {'ok.ui.qt.shell.connection': fake_conn}):
-            qt_compat._patch_connection_popover()
-            self.assertEqual(
-                fake_conn.device_label({'device': 'windows', 'nick': 'Wuthering Waves', 'address': '123'}),
-                'macOS · Wuthering Waves · 123',
-            )
-            self.assertEqual(fake_conn.device_label({'device': 'adb', 'nick': 'Phone'}), 'WIN:Phone')
-            dm = Mock(
-                available_interaction_methods=Mock(return_value=['Quartz']),
-                get_preferred_interaction=Mock(return_value='Quartz'),
-            )
-            options, index, names = fake_conn.interaction_options(dm, {'device': 'windows'})
-            self.assertEqual(names, ['Quartz'])
-            self.assertEqual(index, 0)
-            self.assertEqual(options[0][0], 'Quartz')
-            self.assertIn('Foreground', options[0][1])
+        self.assertEqual(real_conn.device_label({'device': 'adb', 'nick': 'Phone'}), 'WIN:Phone')
+        dm = Mock(
+            available_interaction_methods=Mock(return_value=['Quartz']),
+            get_preferred_interaction=Mock(return_value='Quartz'),
+        )
+        options, index, names = real_conn.interaction_options(dm, {'device': 'windows'})
+        self.assertEqual(names, ['Quartz'])
+        self.assertEqual(index, 0)
+        self.assertEqual(options[0][0], 'Quartz')
+        self.assertIn('Foreground', options[0][1])
 
     def test_patch_global_config_options_hides_windows_only_keys(self):
+        import ok.util.GlobalConfig as real_gc
+
         class FakeOption:
             def __init__(self, name):
                 self.name = name
                 self.config_type = {}
+                self.config_description = {}
 
         class FakeConfig(dict):
             def __init__(self, data):
                 super().__init__(data)
                 self.default = dict(data)
 
+        orig_reg = real_gc.register_basic_options
+        orig_notif = real_gc.create_notification_options
+        self.addCleanup(setattr, real_gc, 'register_basic_options', orig_reg)
+        self.addCleanup(setattr, real_gc, 'create_notification_options', orig_notif)
+
         basic = FakeOption('Basic Options')
         gc = types.SimpleNamespace(config_options={'Basic Options': basic})
-        fake_gc_mod = types.SimpleNamespace(
-            register_basic_options=lambda global_config, enable_blur=False, resize_to=None: FakeConfig({
-                'Auto Resize Game Window': True,
-                'Mute Game while in Background': True,
-                'Launch with DX11': True,
-                'Kill Launcher After Start': True,
-            }),
-            create_notification_options=lambda: FakeOption('Notifications'),
+        real_gc.register_basic_options = lambda global_config, enable_blur=False, resize_to=None: FakeConfig({
+            'Auto Resize Game Window': True,
+            'Mute Game while in Background': True,
+            'Launch with DX11': True,
+            'Kill Launcher After Start': True,
+        })
+        real_gc.create_notification_options = lambda: FakeOption('Notifications')
+
+        qt_ui._patch_global_config_options()
+        cfg = real_gc.register_basic_options(gc)
+        for key in qt_ui.WINDOWS_ONLY_BASIC_OPTION_KEYS:
+            self.assertEqual(basic.config_type[key], {'hidden': True})
+        for key in (
+            'Auto Resize Game Window',
+            'Mute Game while in Background',
+            'Launch with DX11',
+            'Kill Launcher After Start',
+        ):
+            self.assertFalse(cfg[key])
+            self.assertFalse(cfg.default[key])
+        notif = real_gc.create_notification_options()
+        for key in qt_ui.WINDOWS_ONLY_NOTIFICATION_KEYS:
+            self.assertEqual(notif.config_type[key], {'hidden': True})
+        self.assertIn('macOS notifications', notif.config_description[real_gc.SYSTEM_NOTIFICATION_ENABLED])
+
+    def test_liquid_glass_qss_and_non_darwin_noop(self):
+        from PySide6.QtGui import QColor
+        from PySide6.QtWidgets import QApplication, QWidget
+        from ok.ui.qt.kit.theme import Backdrop
+
+        QApplication.instance() or QApplication([])
+        manager = Mock(
+            is_dark=Mock(return_value=True),
+            backdrop=Mock(return_value=Backdrop.ACRYLIC),
+            accent=Mock(return_value=QColor('#0A84FF')),
         )
-        with patch.dict('sys.modules', {'ok.util.GlobalConfig': fake_gc_mod}):
-            qt_compat._patch_global_config_options()
-            cfg = fake_gc_mod.register_basic_options(gc)
-            for key in qt_compat.WINDOWS_ONLY_BASIC_OPTION_KEYS:
-                self.assertEqual(basic.config_type[key], {'hidden': True})
-            for key in (
-                'Auto Resize Game Window',
-                'Mute Game while in Background',
-                'Launch with DX11',
-                'Kill Launcher After Start',
-            ):
-                self.assertFalse(cfg[key])
-                self.assertFalse(cfg.default[key])
-            notif = fake_gc_mod.create_notification_options()
-            for key in qt_compat.WINDOWS_ONLY_NOTIFICATION_KEYS:
-                self.assertEqual(notif.config_type[key], {'hidden': True})
+        qss = liquid_glass.build_macos_liquid_glass_qss(manager)
+        self.assertIsInstance(qss, str)
+        self.assertTrue(len(qss) > 0)
 
-    def test_patch_main_window_overrides_native_event_and_accent(self):
-        calls = []
+        w = QWidget()
+        self.addCleanup(w.deleteLater)
+        with patch.object(liquid_glass.sys, 'platform', 'win32'):
+            self.assertFalse(liquid_glass.apply_macos_liquid_glass(w))
 
-        class FakeMainWindow:
-            def __init__(self):
-                calls.append('init')
+    def test_permissions_status_marker_and_dialog_offscreen(self):
+        from PySide6.QtWidgets import QApplication
 
-            def nativeEvent(self, event_type, message):
-                raise AssertionError('Win32 nativeEvent must not run on macOS')
+        QApplication.instance() or QApplication([])
+        with patch.object(permissions.sys, 'platform', 'win32'):
+            status = permissions.get_macos_permissions_status()
+            self.assertTrue(status['screen_recording'])
+            self.assertTrue(status['accessibility'])
+            self.assertTrue(status['all_granted'])
 
-            def _system_accent(self, color_type_name='Accent'):
-                raise AssertionError('Win32 accent lookup must not run on macOS')
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(permissions.has_completed_first_launch_permissions_check(tmp))
+            self.assertTrue(permissions.mark_first_launch_permissions_checked(tmp))
+            self.assertTrue(permissions.has_completed_first_launch_permissions_check(tmp))
 
-        class FakeKitWindow:
-            @staticmethod
-            def nativeEvent(_self, event_type, message):
-                return (True, f'{event_type}:{message}')
+        dlg = permissions_ui.MacOSPermissionsDialog(None)
+        self.addCleanup(dlg.deleteLater)
+        self.assertIsNotNone(dlg)
 
-        fake_mw_mod = types.SimpleNamespace(MainWindow=FakeMainWindow)
-        fake_kit_mod = types.SimpleNamespace(KitWindow=FakeKitWindow)
-        with patch.dict('sys.modules', {'ok.ui.qt.MainWindow': fake_mw_mod, 'ok.ui.qt.kit': fake_kit_mod}), \
-                patch.object(macos_support, 'ensure_cocoa_hotkey_monitor') as mock_mon:
-            qt_compat._patch_main_window()
-            mw = FakeMainWindow()
-            mock_mon.assert_called_once()
-            self.assertEqual(calls, ['init'])
-            self.assertEqual(mw.nativeEvent(b'mac', 42), (True, "b'mac':42"))
-            self.assertIsNone(mw._system_accent())
+    def test_task_run_tracker_separates_finished_and_caution(self):
+        tracker = notifications.TaskRunTracker()
+        task = types.SimpleNamespace(name='Daily Task', info={})
+        tracker.begin(task, now=100.0)
+        tracker.record_caution('Stamina low', require_active_thread=False)
+        finished, caution = tracker.finish_normal(task, now=115.0, locale_name='en_US')
+        self.assertEqual(finished[2], 'success')
+        self.assertIn('Daily Task', finished[0])
+        self.assertIn('15s', finished[1])
+        self.assertIsNotNone(caution)
+        self.assertEqual(caution[2], 'warning')
+        self.assertIn('Stamina low', caution[1])
+
+    def test_updater_repo_resolution_and_release_selection(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('OK_WW_MACOS_UPDATE_REPO', None)
+            self.assertEqual(updater._resolve_github_repo(), 'ok-oldking/ok-wuthering-waves')
+
+        with patch.dict(os.environ, {'OK_WW_MACOS_UPDATE_REPO': 'example/custom-fork'}):
+            self.assertEqual(updater._resolve_github_repo(), 'example/custom-fork')
+
+        self.assertIsNone(updater.parse_version_tuple('dev-abc12345'))
+        self.assertTrue(updater.is_newer_version('v4.0.3', 'v4.0.2'))
+        self.assertTrue(updater.is_newer_version('v4.0.2', 'v4.0.2-mac.1'))
+        self.assertFalse(updater.is_newer_version('v4.0.1', 'v4.0.2'))
+
+        releases = [
+            {
+                'tag_name': 'v4.1.0',
+                'draft': False,
+                'prerelease': False,
+                'assets': [{'name': 'ok-ww-win32.zip', 'browser_download_url': 'https://example.com/win.zip'}],
+            },
+            {
+                'tag_name': 'v4.0.3',
+                'draft': False,
+                'prerelease': False,
+                'assets': [
+                    {'name': 'ok-ww-macos-arm64-v4.0.3.dmg', 'browser_download_url': 'https://example.com/403.dmg', 'size': 1024},
+                    {'name': 'ok-ww-macos-arm64-v4.0.3.dmg.sha256', 'browser_download_url': 'https://example.com/403.dmg.sha256'},
+                ],
+            },
+            {
+                'tag_name': 'v4.0.4',
+                'draft': True,
+                'prerelease': False,
+                'assets': [{'name': 'ok-ww-macos-arm64-v4.0.4.dmg', 'browser_download_url': 'https://example.com/404.dmg'}],
+            },
+        ]
+        picked = updater.select_macos_dmg_release(releases, 'v4.0.2')
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked['version'], 'v4.0.3')
+        self.assertEqual(picked['dmg_name'], 'ok-ww-macos-arm64-v4.0.3.dmg')
+        self.assertEqual(picked['sha256_url'], 'https://example.com/403.dmg.sha256')
 
 
 class TestUpstreamCrossPlatformGuards(unittest.TestCase):

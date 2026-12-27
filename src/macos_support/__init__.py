@@ -1,5 +1,6 @@
-"""Minimal macOS runtime adapter wiring native windowing, capture, and input into ok-script."""
+"""macOS runtime adapter wiring native windowing, capture, input, and UI into ok-script."""
 
+import collections
 import ctypes
 import ctypes.wintypes
 import os
@@ -29,8 +30,31 @@ _VK_TO_MAC_KEYCODE = {
 _WM_HOTKEY = 0x0312
 _HOTKEY_LOCK = threading.Lock()
 _REGISTERED_HOTKEYS = {}  # hotkey_id -> (win_modifiers, mac_keycode)
+_CUSTOM_SHORTCUTS = {}  # name -> (mac_keycode, frozenset[str], callback)
+_CARBON_HOTKEYS = {}  # name -> (hotkey_id, hotkey_ref, callback)
+_CARBON_ID_TO_NAME = {}  # hotkey_id -> name
+_CARBON_NEXT_ID = 1
+_CARBON_LIB = None
+_CARBON_HANDLER_REF = None
+_CARBON_HANDLER_PROC = None
 _HOTKEY_QUEUE = queue.Queue()
 _COCOA_MONITORS = []
+_EARLY_LOG_BUFFER = collections.deque(maxlen=50)
+_EARLY_LOG_CONNECTED = False
+_TASK_DONE_CONNECTED = False
+
+# Carbon HIToolbox constants
+_CARBON_SIGNATURE = 0x4F4B5757  # 'OKWW'
+_K_EVENT_CLASS_KEYBOARD = 0x6B657962  # 'keyb'
+_K_EVENT_HOT_KEY_PRESSED = 5
+_K_EVENT_PARAM_DIRECT_OBJECT = 0x2D2D2D2D  # '----'
+_TYPE_EVENT_HOT_KEY_ID = 0x686B6964  # 'hkid'
+_CARBON_MOD_BITS = {
+    'command': 1 << 8,   # cmdKey
+    'shift': 1 << 9,     # shiftKey
+    'option': 1 << 11,   # optionKey
+    'control': 1 << 12,  # controlKey
+}
 
 _MACOS_EXE_NAMES = [
     'Client-Mac-Shipping',
@@ -41,6 +65,173 @@ _MACOS_EXE_NAMES = [
     '명조:워더링 웨이브',
 ]
 _MACOS_16_10_RESIZE_SIZES = [(2560, 1600), (1920, 1200), (1280, 800)]
+
+
+class _CarbonEventTypeSpec(ctypes.Structure):
+    _fields_ = [
+        ('eventClass', ctypes.c_uint32),
+        ('eventKind', ctypes.c_uint32),
+    ]
+
+
+class _CarbonEventHotKeyID(ctypes.Structure):
+    _fields_ = [
+        ('signature', ctypes.c_uint32),
+        ('id', ctypes.c_uint32),
+    ]
+
+
+def _record_early_log(levelno, message):
+    try:
+        _EARLY_LOG_BUFFER.append((int(levelno), str(message)))
+    except Exception:
+        pass
+
+
+def get_recent_macos_logs() -> list[tuple[int, str]]:
+    """Return a snapshot of recent log records captured during macOS startup."""
+    return list(_EARLY_LOG_BUFFER)
+
+
+def _install_early_log_capture():
+    global _EARLY_LOG_CONNECTED
+    if _EARLY_LOG_CONNECTED:
+        return
+    try:
+        from ok.core.events import communicate
+        if hasattr(communicate, 'log'):
+            communicate.log.connect(_record_early_log)
+            _EARLY_LOG_CONNECTED = True
+    except Exception as error:
+        logger.debug(f'Skipped early log capture hook: {error}')
+
+
+def _ensure_carbon_handler():
+    global _CARBON_LIB, _CARBON_HANDLER_REF, _CARBON_HANDLER_PROC
+    if sys.platform != 'darwin':
+        return None
+    if _CARBON_LIB is not None and _CARBON_HANDLER_REF is not None:
+        return _CARBON_LIB
+    try:
+        carbon = ctypes.CDLL('/System/Library/Frameworks/Carbon.framework/Carbon')
+        carbon.GetApplicationEventTarget.restype = ctypes.c_void_p
+        carbon.InstallEventHandler.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(_CarbonEventTypeSpec),
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        carbon.InstallEventHandler.restype = ctypes.c_int32
+        carbon.GetEventParameter.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.c_void_p,
+        ]
+        carbon.GetEventParameter.restype = ctypes.c_int32
+        carbon.RegisterEventHotKey.argtypes = [
+            ctypes.c_uint32,
+            ctypes.c_uint32,
+            _CarbonEventHotKeyID,
+            ctypes.c_void_p,
+            ctypes.c_uint32,
+            ctypes.POINTER(ctypes.c_void_p),
+        ]
+        carbon.RegisterEventHotKey.restype = ctypes.c_int32
+        carbon.UnregisterEventHotKey.argtypes = [ctypes.c_void_p]
+        carbon.UnregisterEventHotKey.restype = ctypes.c_int32
+
+        handler_type = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
+
+        def _on_carbon_hotkey(_next_handler, event_ref, _user_data):
+            hk_id = _CarbonEventHotKeyID()
+            status = carbon.GetEventParameter(
+                event_ref,
+                _K_EVENT_PARAM_DIRECT_OBJECT,
+                _TYPE_EVENT_HOT_KEY_ID,
+                None,
+                ctypes.sizeof(hk_id),
+                None,
+                ctypes.byref(hk_id),
+            )
+            if status != 0 or hk_id.signature != _CARBON_SIGNATURE:
+                return -9874  # eventNotHandledErr
+            with _HOTKEY_LOCK:
+                name = _CARBON_ID_TO_NAME.get(int(hk_id.id))
+                entry = _CARBON_HOTKEYS.get(name) if name is not None else None
+            if entry is not None:
+                cb = entry[2]
+                try:
+                    cb()
+                except Exception as exc:
+                    logger.debug(f'Carbon hotkey callback failed for {name}: {exc}')
+                return 0
+            return -9874
+
+        _CARBON_HANDLER_PROC = handler_type(_on_carbon_hotkey)
+        spec = _CarbonEventTypeSpec(_K_EVENT_CLASS_KEYBOARD, _K_EVENT_HOT_KEY_PRESSED)
+        handler_ref = ctypes.c_void_p()
+        target = carbon.GetApplicationEventTarget()
+        if not target:
+            return None
+        status = carbon.InstallEventHandler(
+            target,
+            _CARBON_HANDLER_PROC,
+            1,
+            ctypes.byref(spec),
+            None,
+            ctypes.byref(handler_ref),
+        )
+        if status != 0:
+            logger.debug(f'Carbon InstallEventHandler failed with OSStatus={status}')
+            return None
+        _CARBON_LIB = carbon
+        _CARBON_HANDLER_REF = handler_ref
+        return _CARBON_LIB
+    except Exception as error:
+        logger.debug(f'Carbon hotkey backend unavailable: {error}')
+        return None
+
+
+def _register_carbon_hotkey(name: str, keycode: int, modifiers, callback):
+    global _CARBON_NEXT_ID
+    carbon = _ensure_carbon_handler()
+    if carbon is None:
+        return None
+    try:
+        mod_mask = 0
+        for mod in modifiers:
+            mod_mask |= _CARBON_MOD_BITS.get(str(mod).lower(), 0)
+        with _HOTKEY_LOCK:
+            hotkey_id = _CARBON_NEXT_ID
+            _CARBON_NEXT_ID += 1
+        hk_id = _CarbonEventHotKeyID(_CARBON_SIGNATURE, hotkey_id)
+        hk_ref = ctypes.c_void_p()
+        target = carbon.GetApplicationEventTarget()
+        status = carbon.RegisterEventHotKey(int(keycode), int(mod_mask), hk_id, target, 0, ctypes.byref(hk_ref))
+        if status != 0 or not hk_ref.value:
+            logger.debug(f'Carbon RegisterEventHotKey({name}) failed with OSStatus={status}')
+            return None
+        return (hotkey_id, hk_ref)
+    except Exception as error:
+        logger.debug(f'Carbon RegisterEventHotKey({name}) error: {error}')
+        return None
+
+
+def _unregister_carbon_hotkey(handle) -> None:
+    if handle is None or _CARBON_LIB is None:
+        return
+    try:
+        _hk_id, hk_ref = handle
+        if hk_ref:
+            _CARBON_LIB.UnregisterEventHotKey(hk_ref)
+    except Exception as error:
+        logger.debug(f'Carbon UnregisterEventHotKey error: {error}')
 
 
 def _mac_flags_match(win_modifiers: int, ns_flags: int) -> bool:
@@ -54,6 +245,59 @@ def _mac_flags_match(win_modifiers: int, ns_flags: int) -> bool:
     return want_alt == has_alt and want_ctrl == has_ctrl and want_shift == has_shift
 
 
+def _mac_custom_flags_match(required_modifiers, ns_flags: int, *, flags_mask=None, mod_bits=None) -> bool:
+    """Match all four macOS modifier keys strictly so combos like Cmd+Option+Space do not alias Option+Space."""
+    if mod_bits is None or flags_mask is None:
+        import AppKit
+        mod_bits = {
+            'option': int(AppKit.NSEventModifierFlagOption),
+            'control': int(AppKit.NSEventModifierFlagControl),
+            'shift': int(AppKit.NSEventModifierFlagShift),
+            'command': int(AppKit.NSEventModifierFlagCommand),
+        }
+        flags_mask = int(getattr(AppKit, 'NSEventModifierFlagDeviceIndependentFlagsMask', 0xFFFF0000))
+    relevant = int(ns_flags) & int(flags_mask)
+    wanted_names = {str(m).lower() for m in (required_modifiers or ())}
+    expected = 0
+    for name, bit in mod_bits.items():
+        if name in wanted_names:
+            expected |= int(bit)
+    all_mod_bits = 0
+    for bit in mod_bits.values():
+        all_mod_bits |= int(bit)
+    return (relevant & all_mod_bits) == expected
+
+
+def register_macos_shortcut(name: str, keycode: int, modifiers, callback) -> str:
+    """Register a global macOS shortcut, preferring Carbon consumption with NSEvent fallback."""
+    unregister_macos_shortcut(name)
+    norm_mods = frozenset(str(m).lower() for m in (modifiers or ()))
+    handle = _register_carbon_hotkey(name, int(keycode), norm_mods, callback)
+    if handle is not None:
+        with _HOTKEY_LOCK:
+            _CARBON_HOTKEYS[name] = (handle, norm_mods, callback)
+            if isinstance(handle, tuple) and handle:
+                _CARBON_ID_TO_NAME[int(handle[0])] = name
+        return 'carbon'
+    ensure_cocoa_hotkey_monitor()
+    with _HOTKEY_LOCK:
+        _CUSTOM_SHORTCUTS[name] = (int(keycode), norm_mods, callback)
+    return 'nsevent'
+
+
+def unregister_macos_shortcut(name: str) -> None:
+    """Unregister a previously registered Carbon or NSEvent custom global shortcut."""
+    with _HOTKEY_LOCK:
+        _CUSTOM_SHORTCUTS.pop(name, None)
+        carbon_entry = _CARBON_HOTKEYS.pop(name, None)
+        if carbon_entry is not None:
+            handle = carbon_entry[0]
+            if isinstance(handle, tuple) and handle:
+                _CARBON_ID_TO_NAME.pop(int(handle[0]), None)
+    if carbon_entry is not None:
+        _unregister_carbon_hotkey(carbon_entry[0])
+
+
 def _handle_cocoa_keydown(event) -> bool:
     try:
         keycode = int(event.keyCode())
@@ -62,10 +306,19 @@ def _handle_cocoa_keydown(event) -> bool:
         return False
     with _HOTKEY_LOCK:
         items = list(_REGISTERED_HOTKEYS.items())
+        custom_items = list(_CUSTOM_SHORTCUTS.items())
     for hotkey_id, (win_mods, target_kc) in items:
         if keycode == target_kc and _mac_flags_match(win_mods, flags):
             _HOTKEY_QUEUE.put(int(hotkey_id))
-    return False
+    consumed = False
+    for name, (target_kc, req_mods, callback) in custom_items:
+        if keycode == target_kc and _mac_custom_flags_match(req_mods, flags):
+            consumed = True
+            try:
+                callback()
+            except Exception as error:
+                logger.debug(f'Custom shortcut callback failed for {name}: {error}')
+    return consumed
 
 
 def ensure_cocoa_hotkey_monitor():
@@ -218,6 +471,8 @@ def apply_macos_config(config: dict) -> dict:
                 {
                     'Game Language': 'Auto',
                     'Screen Aspect Ratio': 'Auto',
+                    'Floating Mode on Launch': True,
+                    'Floating Panel Shortcut': 'Option+Space',
                 },
                 config_type={
                     'Game Language': {
@@ -228,13 +483,25 @@ def apply_macos_config(config: dict) -> dict:
                         'type': 'drop_down',
                         'options': ['Auto', '16:10', '16:9'],
                     },
+                    'Floating Panel Shortcut': {
+                        'type': 'macos_shortcut',
+                    },
                 },
                 config_description={
                     'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
-                    'Screen Aspect Ratio': 'Display aspect ratio profile: Auto detects MacBook ~16:10 vs 16:9, or force one explicitly.',
+                    'Screen Aspect Ratio': 'Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display.',
+                    'Floating Mode on Launch': 'Open directly into the compact floating overlay panel when OK-WW launches (Full Window stays available from the expand button or menu bar).',
+                    'Floating Panel Shortcut': 'Global shortcut to show or hide the floating panel (even over full-screen Wuthering Waves).',
                 },
             ))
         config['global_configs'] = filtered
+
+    config['window_size'] = {
+        'width': 920,
+        'height': 620,
+        'min_width': 760,
+        'min_height': 520,
+    }
 
     res_cfg = config.get('supported_resolution')
     if isinstance(res_cfg, dict):
@@ -519,6 +786,9 @@ def _patch_resolution_check():
                     error += self.tr(', the supported min resolution is {min_size}').format(
                         min_size=f'{min_size[0]}x{min_size[1]}'
                     )
+        if error:
+            from src.macos_support.notifications import TASK_RUN_TRACKER
+            TASK_RUN_TRACKER.record_prestart_caution(error)
         if error and not auto_resize_enabled:
             logger.info(f'check_resolution: {error}')
             alert_info(error)
@@ -530,6 +800,151 @@ def _patch_resolution_check():
 
     TE.check_frame_and_resolution = mac_check_frame_and_resolution
     SC.check_resolution = mac_check_resolution
+
+
+def _patch_notifications_and_task_completion():
+    global _TASK_DONE_CONNECTED
+    import ok.notification.manager as ok_nm
+    import ok.task.TaskExecutor as ok_te
+    import ok.task.task as ok_task
+    from ok.core.events import communicate
+    from src.macos_support.notifications import (
+        MacOSSystemNotifier,
+        TASK_RUN_TRACKER,
+        is_caution_info_message,
+    )
+
+    NM = ok_nm.NotificationManager
+    orig_nm_init = NM.__init__
+
+    def mac_nm_init(self, *args, **kwargs):
+        orig_nm_init(self, *args, **kwargs)
+        if not isinstance(getattr(self, 'system_notifier', None), MacOSSystemNotifier):
+            self.system_notifier = MacOSSystemNotifier(
+                app_name=self.app_name,
+                fallback_notifier=getattr(self, 'system_notifier', None),
+            )
+
+    NM.__init__ = mac_nm_init
+
+    BT = ok_task.BaseTask
+    orig_log_warning = BT.log_warning
+    orig_log_error = BT.log_error
+    orig_log_info = BT.log_info
+
+    def mac_log_warning(self, message, *args, **kwargs):
+        try:
+            TASK_RUN_TRACKER.record_caution(str(message))
+        except Exception:
+            pass
+        return orig_log_warning(self, message, *args, **kwargs)
+
+    def mac_log_error(self, message, exception=None, *args, **kwargs):
+        try:
+            text = str(message)
+            if exception is not None:
+                exc_detail = str(exception.args[0]) if getattr(exception, 'args', None) else str(exception)
+                if exc_detail and exc_detail not in text:
+                    text = f'{text}: {exc_detail}'
+            TASK_RUN_TRACKER.record_caution(text)
+        except Exception:
+            pass
+        return orig_log_error(self, message, exception=exception, *args, **kwargs)
+
+    def mac_log_info(self, message, *args, **kwargs):
+        try:
+            msg = str(message)
+            if is_caution_info_message(msg):
+                TASK_RUN_TRACKER.record_caution(msg)
+        except Exception:
+            pass
+        return orig_log_info(self, message, *args, **kwargs)
+
+    BT.log_warning = mac_log_warning
+    BT.log_error = mac_log_error
+    BT.log_info = mac_log_info
+
+    TE = ok_te.TaskExecutor
+    orig_prepare = TE._prepare_task_for_run
+    orig_finish = TE._finish_task
+
+    def mac_prepare_task_for_run(self, is_trigger_task):
+        if not is_trigger_task and self.current_task is not None:
+            TASK_RUN_TRACKER.begin(self.current_task)
+        return orig_prepare(self, is_trigger_task)
+
+    def mac_finish_task(self, task, is_trigger_task):
+        if not is_trigger_task:
+            TASK_RUN_TRACKER.archive_if_active(task)
+        return orig_finish(self, task, is_trigger_task)
+
+    TE._prepare_task_for_run = mac_prepare_task_for_run
+    TE._finish_task = mac_finish_task
+
+    if not _TASK_DONE_CONNECTED:
+        def _on_task_done(task):
+            finished, caution = TASK_RUN_TRACKER.finish_normal(task)
+            f_title, f_body, _f_tone = finished
+            logger.info(f'Task finished notification: {f_title} | {f_body.replace(chr(10), " / ")}')
+            communicate.notification.emit(f_body, f_title, False, True, None, None, None)
+            if caution is not None:
+                c_title, c_body, _c_tone = caution
+                logger.info(f'Task caution notification: {c_title} | {c_body.replace(chr(10), " / ")}')
+                communicate.notification.emit(c_body, c_title, False, True, None, None, None)
+
+        communicate.task_done.connect(_on_task_done)
+        _TASK_DONE_CONNECTED = True
+
+    try:
+        import ok as ok_pkg
+        from src.macos_support.notifications import enrich_disrupted_notification
+        if hasattr(ok_pkg, 'HeadlessApp'):
+            HA = ok_pkg.HeadlessApp
+            orig_ha_notify = HA.show_notification
+
+            def mac_ha_notify(self, message, title=None, error=False, tray=False,
+                              _show_tab=None, params=None, images=None):
+                translated_message = self.tr(message)
+                if params:
+                    try:
+                        translated_message = translated_message.format(**params)
+                    except Exception:
+                        pass
+                translated_title = self.tr(title) if title else ''
+                enriched = enrich_disrupted_notification(
+                    message, title, error,
+                    translated_message=translated_message,
+                    translated_title=translated_title,
+                )
+                if enriched is not None:
+                    e_title, e_body, e_tone = enriched
+                    if self.notification_manager is not None:
+                        self.notification_manager.notify_system(
+                            e_title, e_body, error=(error or e_tone in ('warning', 'danger')), tray=True,
+                        )
+                        self.notification_manager.submit(e_title, e_body, images)
+                    return
+                pending_tone = TASK_RUN_TRACKER.pop_toast_tone(title or '', message or '')
+                if pending_tone is None and (translated_title != (title or '') or translated_message != (message or '')):
+                    pending_tone = TASK_RUN_TRACKER.pop_toast_tone(translated_title, translated_message)
+                if pending_tone in ('success', 'warning', 'danger'):
+                    if self.notification_manager is not None:
+                        self.notification_manager.notify_system(
+                            translated_title,
+                            translated_message,
+                            error=(error or pending_tone in ('warning', 'danger')),
+                            tray=tray,
+                        )
+                        self.notification_manager.submit(translated_title, translated_message, images)
+                    return
+                return orig_ha_notify(
+                    self, message, title=title, error=error, tray=tray,
+                    _show_tab=_show_tab, params=params, images=images,
+                )
+
+            HA.show_notification = mac_ha_notify
+    except Exception as error:
+        logger.debug(f'Skipped HeadlessApp notification patch: {error}')
 
 
 def _patch_screenshot_fonts():
@@ -569,7 +984,7 @@ def _patch_windows_schedule():
 
 
 def install_macos_support(config=None):
-    """Apply macOS config overrides and wire native capture, windowing, and input into ok-script."""
+    """Apply macOS config overrides and wire native capture, windowing, input, and UI into ok-script."""
     global _INSTALLED
     if sys.platform != 'darwin':
         return
@@ -581,6 +996,7 @@ def install_macos_support(config=None):
 
     os.environ.setdefault('OK_DISABLE_PYAPPIFY', '1')
     _install_windll_shim()
+    _install_early_log_capture()
     _patch_screenshot_fonts()
     _patch_windows_schedule()
     _patch_process_helpers()
@@ -588,6 +1004,7 @@ def install_macos_support(config=None):
     _patch_device_manager()
     _patch_start_controller()
     _patch_resolution_check()
-    from src.macos_support.qt_compat import install_macos_qt_compat
-    install_macos_qt_compat()
-    logger.info('Installed minimal macOS support backend (SCK/CGWindow + QuartzInteraction)')
+    _patch_notifications_and_task_completion()
+    from src.macos_support.qt_ui import install_macos_qt_ui_patches
+    install_macos_qt_ui_patches()
+    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Liquid Glass + Floating HUD)')
