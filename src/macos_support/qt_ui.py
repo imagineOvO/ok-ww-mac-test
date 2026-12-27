@@ -686,16 +686,16 @@ def _patch_flow_layout_and_editors():
 
 
 def _patch_navigation_and_main_window():
-    import ok.ui.qt.kit.navigation as ok_nav
+    ok_nav = importlib.import_module('ok.ui.qt.kit.navigation')
     ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
-    import ok.ui.qt.MainWindow as ok_mw
-    import ok.ui.qt.tasks.tasks_page as ok_tasks_page
+    ok_mw = importlib.import_module('ok.ui.qt.MainWindow')
+    ok_tasks_page = importlib.import_module('ok.ui.qt.tasks.tasks_page')
     from ok.ui.qt.kit import KitWindow
     from src.macos_support import ensure_cocoa_hotkey_monitor
     from src.macos_support.liquid_glass import get_macos_system_accent_color, sync_macos_window_min_size
 
     try:
-        import ok.ui.qt.tasks.schedule_index_sync as ok_sched_sync
+        ok_sched_sync = importlib.import_module('ok.ui.qt.tasks.schedule_index_sync')
         ok_sched_sync.resolve_current_schedule_task = lambda: None
     except Exception as error:
         logger.debug(f'Skipped schedule_index_sync patch: {error}')

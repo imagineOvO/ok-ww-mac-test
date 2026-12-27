@@ -805,6 +805,63 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
             self.assertEqual(editor.recorder_button.text(), '⌥Space')
             mock_reg.assert_called_with(fp.SHORTCUT_NAME, 0x31, ('option',), ctrl._on_hotkey_fired)
 
+    def test_shortcut_recorder_darwin_synthetic_vs_native_vk_zero(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent
+        from PySide6.QtWidgets import QApplication
+        from src.macos_support.shortcut_editor import ShortcutRecorderEditor
+        from src.macos_support import floating_panel as fp
+
+        QApplication.instance() or QApplication([])
+        ctrl, mw, *_ = self._build_controller()
+        from ok import og
+        og.app.tr.side_effect = lambda s: s
+        mac_cfg = {'Floating Panel Shortcut': 'Option+Space'}
+        mw.global_config.get_config.return_value = mac_cfg
+
+        class _ConfigProxy(dict):
+            def get_default(self, _k):
+                return 'Option+Space'
+
+            def __setitem__(self, k, v):
+                super().__setitem__(k, v)
+                mac_cfg[k] = v
+
+        proxy = _ConfigProxy({'Floating Panel Shortcut': 'Option+Space'})
+        editor = ShortcutRecorderEditor({'Floating Panel Shortcut': 'desc'}, proxy, 'Floating Panel Shortcut')
+        self.addCleanup(editor.deleteLater)
+
+        with patch.object(sys, 'platform', 'darwin'), \
+                patch('src.macos_support.register_macos_shortcut', return_value='carbon') as mock_reg, \
+                patch('src.macos_support.unregister_macos_shortcut'):
+            # 1) Synthetic 3-arg QKeyEvent (nativeVirtualKey=0, nativeModifiers=0, spontaneous=False)
+            #    must NOT be misread as kVK_ANSI_A (0x00) on macOS.
+            editor.start_recording()
+            syn_ev = QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_F,
+                Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier,
+            )
+            editor.eventFilter(editor.recorder_button, syn_ev)
+            self.assertEqual(proxy['Floating Panel Shortcut'], 'Cmd+Shift+F')
+            mock_reg.assert_called_with(fp.SHORTCUT_NAME, 0x03, ('command', 'shift'), ctrl._on_hotkey_fired)
+
+            # 2) Real macOS Option+A dead-key ('å') carrying kVK_ANSI_A=0x00 plus nativeModifiers
+            #    must STILL resolve to Option+A (keycode 0x00).
+            mock_reg.reset_mock()
+            editor.start_recording()
+            native_a_ev = QKeyEvent(
+                QEvent.Type.KeyPress,
+                Qt.Key.Key_Aring,
+                Qt.KeyboardModifier.AltModifier,
+                0,
+                0x00,
+                0x80000,
+            )
+            editor.eventFilter(editor.recorder_button, native_a_ev)
+            self.assertEqual(proxy['Floating Panel Shortcut'], 'Option+A')
+            mock_reg.assert_called_with(fp.SHORTCUT_NAME, 0x00, ('option',), ctrl._on_hotkey_fired)
+
     def test_mutual_exclusivity_between_floating_panel_and_full_window(self):
         ctrl, mw, *_ = self._build_controller()
         mw_visible = [False]
@@ -854,8 +911,16 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
             mock_unreg.assert_called()
 
     def test_main_window_toolbar_has_switch_to_floating_button(self):
+        import ok.ui.qt.kit.navigation as real_nav_mod
+        try:
+            import ok.ui.qt.tasks.tasks_page as real_tp_mod
+        except ImportError:
+            real_tp_mod = None
         from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
         from src.macos_support import qt_ui
+
+        orig_real_nav_init = real_nav_mod.NavigationView.__init__
+        orig_real_tp_init = real_tp_mod.TasksPage.__init__ if real_tp_mod is not None else None
 
         QApplication.instance() or QApplication([])
 
@@ -904,6 +969,7 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
             'ok.ui.qt.kit.navigation': fake_nav_mod,
             'ok.ui.qt.tasks.schedule_index_sync': fake_sched_mod,
         }), patch('src.macos_support.qt_ui.ok_theme', MagicMock(), create=True), \
+                patch('src.macos_support.ensure_cocoa_hotkey_monitor'), \
                 patch('src.macos_support.floating_panel.install_floating_hud', return_value=hud_mock), \
                 patch('src.macos_support.menu_bar.install_macos_menu_bar', return_value=None), \
                 patch('src.macos_support.tray_menu.install_macos_tray_menu', return_value=None), \
@@ -916,6 +982,10 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
             self.assertEqual(btn.text(), '↙')
             btn.click()
             hud_mock.switch_to_floating_window.assert_called_once()
+
+        self.assertIs(real_nav_mod.NavigationView.__init__, orig_real_nav_init)
+        if real_tp_mod is not None:
+            self.assertIs(real_tp_mod.TasksPage.__init__, orig_real_tp_init)
 
 
 class TestFloatingHudIntegration(unittest.TestCase):

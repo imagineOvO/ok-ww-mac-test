@@ -234,7 +234,18 @@ class ShortcutRecorderEditor(ConfigEditor):
             try:
                 raw_vk = event.nativeVirtualKey()
                 if raw_vk is not None:
-                    native_vk = int(raw_vk)
+                    raw_vk_int = int(raw_vk)
+                    if raw_vk_int != 0:
+                        native_vk = raw_vk_int
+                    else:
+                        # On macOS kVK_ANSI_A is 0x00, which collides with Qt's
+                        # default 0 on synthetic QKeyEvents. Only trust vk=0
+                        # when the event carries real native OS key metadata.
+                        has_scan = bool(hasattr(event, 'nativeScanCode') and int(event.nativeScanCode() or 0) != 0)
+                        has_mods = bool(hasattr(event, 'nativeModifiers') and int(event.nativeModifiers() or 0) != 0)
+                        is_spont = bool(callable(getattr(event, 'spontaneous', None)) and event.spontaneous())
+                        if has_scan or has_mods or is_spont:
+                            native_vk = 0
             except Exception:
                 native_vk = None
 
