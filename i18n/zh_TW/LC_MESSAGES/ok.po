@@ -2571,3 +2571,34 @@ msgstr "可選的 4C Boss 刷取 F2 分頁覆寫設定。"
 
 msgid "Optional 1-based F2 Boss row override (0 = Auto OCR match)."
 msgstr "可選的手動指定 F2 Boss 列序號（從 1 開始，0 表示自動 OCR 比對）。"
+
+msgid "Floating Mode on Launch"
+msgstr "啟動時開啟懸浮視窗"
+
+msgid "Floating Panel Shortcut"
+msgstr "懸浮視窗快捷鍵"
+
+msgid "Option+Space"
+msgstr "Option+Space (⌥Space)"
+
+msgid "Cmd+Shift+O"
+msgstr "Cmd+Shift+O (⌘⇧O)"
+
+msgid "Option+Backquote"
+msgstr "Option+` (⌥`)"
+
+msgid "Option+K"
+msgstr "Option+K (⌥K)"
+
+msgid "Disabled"
+msgstr "停用"
+
+msgid ""
+"Open directly into the compact floating overlay panel when OK-WW launches "
+"(Full Window stays available from the expand button or menu bar)."
+msgstr "啟動 OK-WW 時直接顯示精簡懸浮覆蓋視窗（仍可透過展開按鈕或選單列開啟完整視窗）。"
+
+msgid ""
+"Global shortcut to show or hide the floating panel (even over full-screen "
+"Wuthering Waves)."
+msgstr "用於顯示或隱藏懸浮視窗的全域快捷鍵（即使在全螢幕鳴潮上方也能使用）。"
