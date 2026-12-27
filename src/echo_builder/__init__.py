@@ -1,4 +1,4 @@
-"""Prydwen-free 5-card Echo Set Auto-Farmer & Upgrader domain package."""
+"""User-configured 5-card Echo Set Auto-Farmer & Upgrader domain package."""
 
 from src.echo_builder.catalog import (
     SonataInfo,
