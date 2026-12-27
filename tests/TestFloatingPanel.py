@@ -98,5 +98,89 @@ class TestMacOSShortcutAndConfig(unittest.TestCase):
         self.assertEqual(logs[-1], (20, 'msg 59'))
 
 
+class TestLiquidGlassFloatingBridge(unittest.TestCase):
+    def tearDown(self):
+        from src.macos_support import liquid_glass as lg
+        if hasattr(lg, 'reset_cached_activation_policy'):
+            lg.reset_cached_activation_policy()
+
+    def test_configure_macos_floating_panel_sets_nonactivating_fullscreen_flags(self):
+        from src.macos_support import liquid_glass as lg
+
+        ns_window = MagicMock()
+        ns_window.styleMask.return_value = 0x10
+        ns_window.respondsToSelector_.return_value = True
+        ns_view = MagicMock()
+        ns_view.window.return_value = ns_window
+        fake_objc = types.SimpleNamespace(objc_object=MagicMock(return_value=ns_view))
+        fake_appkit = types.SimpleNamespace(
+            NSWindowStyleMaskNonactivatingPanel=1 << 7,
+            NSStatusWindowLevel=25,
+            NSWindowCollectionBehaviorCanJoinAllSpaces=1 << 0,
+            NSWindowCollectionBehaviorFullScreenAuxiliary=1 << 8,
+            NSWindowCollectionBehaviorIgnoresCycle=1 << 6,
+        )
+        widget = MagicMock()
+        widget.winId.return_value = 12345
+
+        with patch.object(lg.sys, 'platform', 'darwin'), \
+                patch.object(lg, '_can_apply_native_glass', return_value=True), \
+                patch.object(lg, 'apply_macos_liquid_glass', return_value=True) as mock_glass, \
+                patch.dict('sys.modules', {'AppKit': fake_appkit, 'objc': fake_objc}):
+            ok = lg.configure_macos_floating_panel(widget, dark=True, corner_radius=20.0, order_front=True)
+
+        self.assertTrue(ok)
+        ns_window.setStyleMask_.assert_called_once_with(0x10 | (1 << 7))
+        ns_window.setFloatingPanel_.assert_called_once_with(True)
+        ns_window.setHidesOnDeactivate_.assert_called_once_with(False)
+        ns_window.setLevel_.assert_called_once_with(25)
+        ns_window.setCollectionBehavior_.assert_called_once_with((1 << 0) | (1 << 8) | (1 << 6))
+        ns_window.setMovableByWindowBackground_.assert_called_once_with(False)
+        ns_window.setHasShadow_.assert_called_once_with(True)
+        ns_window.orderFrontRegardless.assert_called_once()
+        mock_glass.assert_called_once_with(
+            widget,
+            backdrop='acrylic',
+            dark=True,
+            unified_titlebar=False,
+            corner_radius=20.0,
+        )
+
+    def test_hide_macos_floating_panel_orders_out(self):
+        from src.macos_support import liquid_glass as lg
+
+        ns_window = MagicMock()
+        ns_view = MagicMock()
+        ns_view.window.return_value = ns_window
+        fake_objc = types.SimpleNamespace(objc_object=MagicMock(return_value=ns_view))
+        widget = MagicMock()
+        widget.winId.return_value = 12345
+
+        with patch.object(lg.sys, 'platform', 'darwin'), \
+                patch.object(lg, '_can_apply_native_glass', return_value=True), \
+                patch.dict('sys.modules', {'objc': fake_objc}):
+            self.assertTrue(lg.hide_macos_floating_panel(widget))
+        ns_window.orderOut_.assert_called_once_with(None)
+
+    def test_set_macos_activation_policy_deduplicates_transitions(self):
+        from src.macos_support import liquid_glass as lg
+
+        ns_app = MagicMock()
+        fake_appkit = types.SimpleNamespace(
+            NSApplication=types.SimpleNamespace(sharedApplication=MagicMock(return_value=ns_app)),
+            NSApplicationActivationPolicyRegular=0,
+            NSApplicationActivationPolicyAccessory=1,
+        )
+        with patch.object(lg.sys, 'platform', 'darwin'), \
+                patch.dict('sys.modules', {'AppKit': fake_appkit}):
+            lg.reset_cached_activation_policy()
+            self.assertTrue(lg.set_macos_activation_policy(accessory=True))
+            self.assertTrue(lg.set_macos_activation_policy(accessory=True))
+            ns_app.setActivationPolicy_.assert_called_once_with(1)
+            self.assertTrue(lg.set_macos_activation_policy(accessory=False))
+            self.assertEqual(ns_app.setActivationPolicy_.call_count, 2)
+            ns_app.setActivationPolicy_.assert_called_with(0)
+
+
 if __name__ == '__main__':
     unittest.main()

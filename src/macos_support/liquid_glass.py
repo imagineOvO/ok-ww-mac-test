@@ -893,3 +893,124 @@ def apply_macos_liquid_glass(
     except Exception as error:
         logger.debug(f"Could not apply macOS Liquid Glass to {type(widget).__name__}: {error}")
         return False
+
+
+_LAST_ACTIVATION_POLICY: bool | None = None
+
+
+def reset_cached_activation_policy() -> None:
+    """Clear the cached macOS activation policy state (used by unit tests)."""
+    global _LAST_ACTIVATION_POLICY
+    _LAST_ACTIVATION_POLICY = None
+
+
+def set_macos_activation_policy(accessory: bool) -> bool:
+    """Switch ``NSApp`` between ``Accessory`` (menu-bar overlay) and ``Regular`` (Dock app)."""
+    global _LAST_ACTIVATION_POLICY
+    if sys.platform != "darwin":
+        return False
+    want_accessory = bool(accessory)
+    if _LAST_ACTIVATION_POLICY is want_accessory:
+        return True
+    try:
+        import AppKit
+
+        ns_app = AppKit.NSApplication.sharedApplication()
+        if ns_app is None:
+            return False
+        policy = (
+            getattr(AppKit, "NSApplicationActivationPolicyAccessory", 1)
+            if want_accessory
+            else getattr(AppKit, "NSApplicationActivationPolicyRegular", 0)
+        )
+        ns_app.setActivationPolicy_(policy)
+        _LAST_ACTIVATION_POLICY = want_accessory
+        return True
+    except Exception as error:
+        logger.debug(f"Could not set macOS activation policy (accessory={want_accessory}): {error}")
+        return False
+
+
+def configure_macos_floating_panel(
+    widget,
+    *,
+    dark: bool = False,
+    corner_radius: float = 20.0,
+    order_front: bool = True,
+) -> bool:
+    """Configure a frameless Qt Tool window as a non-activating full-screen overlay ``NSPanel``."""
+    if not _can_apply_native_glass(widget):
+        return False
+    try:
+        import AppKit
+        import objc
+
+        ns_view = objc.objc_object(c_void_p=int(widget.winId()))
+        if ns_view is None:
+            return False
+        ns_window = ns_view.window()
+        if ns_window is None:
+            return False
+
+        nonactivating = int(getattr(AppKit, "NSWindowStyleMaskNonactivatingPanel", 1 << 7))
+        if hasattr(ns_window, "styleMask") and hasattr(ns_window, "setStyleMask_"):
+            current_mask = _safe_int(ns_window.styleMask())
+            if not (current_mask & nonactivating):
+                ns_window.setStyleMask_(current_mask | nonactivating)
+
+        if hasattr(ns_window, "setFloatingPanel_") and (
+            not hasattr(ns_window, "respondsToSelector_")
+            or ns_window.respondsToSelector_("setFloatingPanel:")
+        ):
+            ns_window.setFloatingPanel_(True)
+        if hasattr(ns_window, "setHidesOnDeactivate_"):
+            ns_window.setHidesOnDeactivate_(False)
+        if hasattr(ns_window, "setLevel_"):
+            ns_window.setLevel_(int(getattr(AppKit, "NSStatusWindowLevel", 25)))
+        if hasattr(ns_window, "setCollectionBehavior_"):
+            behavior = (
+                int(getattr(AppKit, "NSWindowCollectionBehaviorCanJoinAllSpaces", 1 << 0))
+                | int(getattr(AppKit, "NSWindowCollectionBehaviorFullScreenAuxiliary", 1 << 8))
+                | int(getattr(AppKit, "NSWindowCollectionBehaviorIgnoresCycle", 1 << 6))
+            )
+            ns_window.setCollectionBehavior_(behavior)
+        if hasattr(ns_window, "setMovableByWindowBackground_"):
+            ns_window.setMovableByWindowBackground_(False)
+        if hasattr(ns_window, "setHasShadow_"):
+            ns_window.setHasShadow_(True)
+
+        apply_macos_liquid_glass(
+            widget,
+            backdrop="acrylic",
+            dark=dark,
+            unified_titlebar=False,
+            corner_radius=corner_radius,
+        )
+        if order_front and hasattr(ns_window, "orderFrontRegardless"):
+            ns_window.orderFrontRegardless()
+        return True
+    except Exception as error:
+        logger.debug(f"Could not configure macOS floating panel: {error}")
+        return False
+
+
+def hide_macos_floating_panel(widget) -> bool:
+    """Order out the underlying ``NSPanel`` cleanly without deactivating the active app."""
+    if not _can_apply_native_glass(widget):
+        return False
+    try:
+        import objc
+
+        ns_view = objc.objc_object(c_void_p=int(widget.winId()))
+        if ns_view is None:
+            return False
+        ns_window = ns_view.window()
+        if ns_window is None:
+            return False
+        if hasattr(ns_window, "orderOut_"):
+            ns_window.orderOut_(None)
+            return True
+        return False
+    except Exception as error:
+        logger.debug(f"Could not hide macOS floating panel: {error}")
+        return False
