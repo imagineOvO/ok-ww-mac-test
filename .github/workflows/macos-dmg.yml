@@ -1,0 +1,250 @@
+name: macOS DMG Build & Release (minimize)
+
+on:
+  push:
+    branches: [minimize]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional DMG version label (defaults to v4.0.2 on minimize)
+        required: false
+        type: string
+      runner:
+        description: macOS arm64 runner label
+        required: false
+        default: macos-26
+        type: choice
+        options:
+          - macos-26
+          - macos-15
+
+concurrency:
+  group: macos-dmg-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 1 · Test & Build macOS DMG
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      dmg_name: ${{ steps.hash.outputs.dmg_name }}
+      sha256: ${{ steps.hash.outputs.sha256 }}
+      is_release: ${{ steps.meta.outputs.is_release }}
+
+    env:
+      PYTHONIOENCODING: 'UTF-8'
+      QT_QPA_PLATFORM: offscreen
+      OK_DISABLE_SYSTEM_NOTIFICATIONS: '1'
+      OK_DISABLE_PYAPPIFY: '1'
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -e ".[dev]"
+
+      - name: Syntax check
+        run: |
+          .venv/bin/python -c "
+          import pathlib, py_compile
+          targets = [
+              pathlib.Path('config.py'),
+              pathlib.Path('main.py'),
+              pathlib.Path('run_test.py'),
+              pathlib.Path('.github/scripts/build_macos_dmg.py'),
+          ]
+          for folder in ('src', 'tests'):
+              targets.extend(sorted(pathlib.Path(folder).rglob('*.py')))
+          for path in targets:
+              py_compile.compile(str(path), doraise=True)
+          print(f'Syntax check passed for {len(targets)} files.')
+          "
+
+      - name: Run cross-platform and macOS unit tests
+        run: |
+          set -e
+          for suite in \
+            tests/TestMacOSSupport.py \
+            tests/TestAutoLogin.py \
+            tests/TestCultivationTask.py \
+            tests/TestDailyActivity.py \
+            tests/TestDomainRecoveryLoop.py \
+            tests/TestMouseResetImport.py \
+            tests/TestMouseResetTask.py \
+            tests/TestMultiAccountDailyTask.py \
+            tests/TestUserDataTransfer.py \
+            tests/TestVersionRewards.py
+          do
+            echo "=== $suite ==="
+            .venv/bin/python -u run_test.py "$suite"
+          done
+
+      - name: Offscreen macOS GUI smoke check
+        run: |
+          .venv/bin/python -c "
+          import config
+          from PySide6.QtWidgets import QApplication
+          from ok.ui.qt.MainWindow import MainWindow
+          from src.macos_support import install_macos_support, find_macos_game_app
+          from src.macos_support.capture import MacSCKCaptureMethod, MacCGWindowCaptureMethod
+          from src.macos_support.interaction import QuartzInteraction
+          from src.macos_support.macos_window import MacHwndWindow
+          from src.macos_support.qt_compat import install_macos_qt_compat
+          print('macOS minimize CI smoke check OK')
+          "
+
+      - name: Resolve build version
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            BUILD_VERSION="$INPUT_VERSION"
+          elif [ "$GITHUB_REF" = "refs/heads/minimize" ]; then
+            BUILD_VERSION="v4.0.2"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            BUILD_VERSION="$GITHUB_REF_NAME"
+          else
+            BUILD_VERSION="dev-${GITHUB_SHA:0:8}"
+          fi
+          if [[ "$BUILD_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            IS_RELEASE="true"
+          else
+            IS_RELEASE="false"
+          fi
+          echo "version=$BUILD_VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "Build version: $BUILD_VERSION (is_release=$IS_RELEASE)"
+
+      - name: Set up macOS code signing certificate
+        shell: bash
+        env:
+          APPLE_SIGNING_P12: ${{ secrets.APPLE_SIGNING_P12 }}
+          APPLE_SIGNING_P12_PASSWORD: ${{ secrets.APPLE_SIGNING_P12_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          if [ -z "$APPLE_SIGNING_P12" ] || [ -z "$APPLE_SIGNING_P12_PASSWORD" ]; then
+            echo "No signing certificate secrets configured; falling back to ad-hoc signing."
+            exit 0
+          fi
+          KEYCHAIN_PATH="$RUNNER_TEMP/okww-sign.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 24)"
+          P12_PATH="$RUNNER_TEMP/signing.p12"
+          CRT_PATH="$RUNNER_TEMP/signing.crt"
+          printf '%s' "$APPLE_SIGNING_P12" | base64 --decode > "$P12_PATH"
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          EXISTING_KEYCHAINS=$(security list-keychains -d user | tr -d '"' | tr '\n' ' ')
+          security list-keychains -d user -s "$KEYCHAIN_PATH" $EXISTING_KEYCHAINS
+          security import "$P12_PATH" -P "$APPLE_SIGNING_P12_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          openssl pkcs12 -in "$P12_PATH" -clcerts -nokeys -passin "pass:$APPLE_SIGNING_P12_PASSWORD" -out "$CRT_PATH" 2>/dev/null \
+            || openssl pkcs12 -legacy -in "$P12_PATH" -clcerts -nokeys -passin "pass:$APPLE_SIGNING_P12_PASSWORD" -out "$CRT_PATH"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain "$CRT_PATH"
+          IDENTITY="${APPLE_SIGNING_IDENTITY:-OK-WW Code Signing}"
+          echo "APPLE_SIGNING_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
+          echo "Configured persistent signing identity: $IDENTITY"
+
+      - name: Build and verify macOS .dmg
+        shell: bash
+        env:
+          BUILD_VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          uv python install --python-preference only-managed 3.12
+          STANDALONE_PY=$(uv python find --no-project --python-preference only-managed 3.12)
+          echo "Using standalone Python: $STANDALONE_PY"
+          uv run --python "$STANDALONE_PY" --no-project .github/scripts/build_macos_dmg.py \
+            --python "$STANDALONE_PY" \
+            --version "$BUILD_VERSION" \
+            --output-dir dist \
+            --verify-dmg
+
+      - name: Record DMG hash
+        id: hash
+        shell: bash
+        run: |
+          DMG_PATH=$(ls dist/*.dmg | head -n 1)
+          DMG_NAME=$(basename "$DMG_PATH")
+          SHA256=$(awk '{print $1}' "${DMG_PATH}.sha256")
+          echo "dmg_name=$DMG_NAME" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "DMG: $DMG_NAME ($SHA256)"
+
+      - name: Upload DMG artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ok-ww-macos-arm64-dmg
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Clean up signing keychain
+        if: always()
+        shell: bash
+        run: |
+          rm -f "$RUNNER_TEMP/signing.p12" "$RUNNER_TEMP/signing.crt"
+          if [ -f "$RUNNER_TEMP/okww-sign.keychain-db" ]; then
+            security delete-keychain "$RUNNER_TEMP/okww-sign.keychain-db" || true
+          fi
+
+  publish:
+    name: 2 · Publish GitHub Release
+    needs: build
+    if: github.ref == 'refs/heads/minimize'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download DMG artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: ok-ww-macos-arm64-dmg
+          path: dist
+
+      - name: Verify DMG SHA-256
+        shell: bash
+        env:
+          DMG_NAME: ${{ needs.build.outputs.dmg_name }}
+          EXPECTED_SHA: ${{ needs.build.outputs.sha256 }}
+        run: |
+          [ -n "$EXPECTED_SHA" ] || { echo "::error::The build job recorded no DMG hash."; exit 1; }
+          ACTUAL_SHA=$(sha256sum "dist/$DMG_NAME" | awk '{print $1}')
+          if [ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]; then
+            echo "::error::$DMG_NAME is $ACTUAL_SHA, expected $EXPECTED_SHA"
+            exit 1
+          fi
+          echo "Verified $DMG_NAME SHA-256: $ACTUAL_SHA"
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: ${{ needs.build.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.build.outputs.version }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ needs.build.outputs.is_release != 'true' }}
+          files: dist/*
