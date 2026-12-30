@@ -1,4 +1,10 @@
 if __name__ == '__main__':
+    import sys
+    if sys.platform == 'darwin':
+        from src.macos_support.dmg_installer import maybe_install_from_dmg_and_relaunch
+        if maybe_install_from_dmg_and_relaunch():
+            sys.exit(0)
+
     import logging
     try:
         import pyappify

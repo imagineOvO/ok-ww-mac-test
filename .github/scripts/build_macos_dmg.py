@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 
 APP_NAME = "OK-WW"
@@ -21,6 +22,124 @@ BUNDLE_ID = "com.ok-ww.macos"
 MIN_MACOS_VERSION = "13.0"
 DEFAULT_SIGNING_IDENTITY = "OK-WW Code Signing"
 DMG_FORMAT = "ULMO"
+DMG_WINDOW_WIDTH = 640
+DMG_WINDOW_HEIGHT = 420
+DMG_ICON_SIZE = 128
+DMG_ICON_X = 320
+DMG_ICON_Y = 178
+DMG_BG_DIRNAME = ".background"
+DMG_BG_FILENAME = "background.png"
+
+_DMG_BG_OBJC = r"""
+#import <AppKit/AppKit.h>
+#import <CoreGraphics/CoreGraphics.h>
+#import <stdio.h>
+
+static void draw_glow(CGContextRef ctx, CGPoint center, CGFloat radius,
+                      CGFloat r, CGFloat g, CGFloat b, CGFloat alpha) {
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
+    CGFloat comps[8] = {
+        r, g, b, alpha,
+        r, g, b, 0.0,
+    };
+    CGFloat locs[2] = { 0.0, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 2);
+    CGContextDrawRadialGradient(ctx, grad, center, 0.0, center, radius, 0);
+    CGGradientRelease(grad);
+    CGColorSpaceRelease(cs);
+}
+
+static void draw_centered_text(NSString *text, NSFont *font, NSColor *color,
+                               CGFloat canvasWidth, CGFloat topY, CGFloat canvasHeight) {
+    NSDictionary *attrs = @{
+        NSFontAttributeName: font,
+        NSForegroundColorAttributeName: color,
+    };
+    NSSize sz = [text sizeWithAttributes:attrs];
+    CGFloat x = (canvasWidth - sz.width) * 0.5;
+    CGFloat y = canvasHeight - topY - sz.height * 0.5;
+    [text drawAtPoint:NSMakePoint(x, y) withAttributes:attrs];
+}
+
+int main(int argc, char *argv[]) {
+    @autoreleasepool {
+        if (argc < 3) {
+            fprintf(stderr, "Usage: gen_dmg_bg <out.png> <app_name>\n");
+            return 2;
+        }
+        NSString *outPath = [NSString stringWithUTF8String:argv[1]];
+        NSString *appName = [NSString stringWithUTF8String:argv[2]];
+
+        const CGFloat logicalW = 640.0;
+        const CGFloat logicalH = 420.0;
+        const NSInteger scale = 2;
+        const NSInteger pxW = (NSInteger)(logicalW * scale);
+        const NSInteger pxH = (NSInteger)(logicalH * scale);
+
+        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+            initWithBitmapDataPlanes:NULL
+                          pixelsWide:pxW
+                          pixelsHigh:pxH
+                       bitsPerSample:8
+                     samplesPerPixel:4
+                            hasAlpha:YES
+                            isPlanar:NO
+                      colorSpaceName:NSDeviceRGBColorSpace
+                         bytesPerRow:0
+                        bitsPerPixel:0];
+        if (!rep) {
+            fprintf(stderr, "Failed to allocate NSBitmapImageRep\n");
+            return 1;
+        }
+        [rep setSize:NSMakeSize(logicalW, logicalH)];
+
+        NSGraphicsContext *nsCtx = [NSGraphicsContext graphicsContextWithBitmapImageRep:rep];
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext:nsCtx];
+
+        CGContextRef ctx = [nsCtx CGContext];
+        CGContextSetFillColorWithColor(ctx, [[NSColor whiteColor] CGColor]);
+        CGContextFillRect(ctx, CGRectMake(0, 0, logicalW, logicalH));
+
+        // Subtle pastel radial halo centered behind the single app icon (320, 178 from top).
+        draw_glow(ctx, CGPointMake(272.0, logicalH - 142.0), 145.0, 0.99, 0.78, 0.36, 0.24);
+        draw_glow(ctx, CGPointMake(372.0, logicalH - 196.0), 150.0, 0.36, 0.67, 0.98, 0.22);
+        draw_glow(ctx, CGPointMake(364.0, logicalH - 140.0), 135.0, 0.78, 0.56, 0.96, 0.16);
+        draw_glow(ctx, CGPointMake(274.0, logicalH - 208.0), 135.0, 0.42, 0.85, 0.62, 0.18);
+
+        NSString *headline = [NSString stringWithFormat:@"Double-click %@ to open", appName];
+        NSString *subline = @"Installs automatically to Applications";
+        NSColor *titleColor = [NSColor colorWithCalibratedRed:0.114 green:0.114 blue:0.122 alpha:1.0];
+        NSColor *subColor = [NSColor colorWithCalibratedRed:0.388 green:0.388 blue:0.400 alpha:1.0];
+
+        draw_centered_text(
+            headline,
+            [NSFont systemFontOfSize:21.0 weight:NSFontWeightSemibold],
+            titleColor,
+            logicalW,
+            312.0,
+            logicalH
+        );
+        draw_centered_text(
+            subline,
+            [NSFont systemFontOfSize:14.0 weight:NSFontWeightRegular],
+            subColor,
+            logicalW,
+            346.0,
+            logicalH
+        );
+
+        [NSGraphicsContext restoreGraphicsState];
+
+        NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        if (!png || ![png writeToFile:outPath atomically:YES]) {
+            fprintf(stderr, "Failed to write PNG to %s\n", argv[1]);
+            return 1;
+        }
+    }
+    return 0;
+}
+"""
 
 _ICON_SIZES = [
     (16, "icon_16x16.png"),
@@ -651,24 +770,210 @@ def codesign_app(app_path: Path) -> None:
             raise subprocess.CalledProcessError(verify_proc.returncode, verify_proc.args)
 
 
-def create_dmg(app_path: Path, out_dmg: Path) -> str:
-    """Create a compressed drag-to-Applications ULMO (LZMA) DMG and write its .sha256 sidecar."""
+def dmg_volume_name(raw_version: str) -> str:
+    """Return the Finder DMG volume title (e.g. 'OK-WW 4.0.3' or 'OK-WW' for dev builds)."""
+    text = (raw_version or "").strip()
+    if not text or text.lower().startswith("dev") or not re.search(r"\d", text):
+        return APP_NAME
+    return f"{APP_NAME} {normalize_bundle_version(text)}"
+
+
+def generate_dmg_background_png(out_png: Path, app_name: str = APP_NAME) -> None:
+    """Compile and run a tiny AppKit helper to render a Retina 1280x840 Gemini-style DMG background."""
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="okww_dmg_bg_") as tmp:
+        src = Path(tmp) / "gen_dmg_bg.m"
+        exe = Path(tmp) / "gen_dmg_bg"
+        src.write_text(_DMG_BG_OBJC, encoding="utf-8")
+        _run([
+            "/usr/bin/clang", "-fobjc-arc", "-O2",
+            "-framework", "AppKit", "-framework", "CoreGraphics",
+            "-o", str(exe), str(src),
+        ])
+        _run([str(exe), str(out_png), app_name])
+
+
+def _applescript_quote(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_finder_applescript(vol_name: str, bundle_name: str = BUNDLE_NAME) -> str:
+    """Build AppleScript that configures the mounted DMG as a clean single-icon Finder window."""
+    q_vol = _applescript_quote(vol_name)
+    q_bundle = _applescript_quote(bundle_name)
+    left, top = 200, 120
+    right, bottom = left + DMG_WINDOW_WIDTH, top + DMG_WINDOW_HEIGHT
+    return "\n".join([
+        'tell application "Finder"',
+        f'  tell disk "{q_vol}"',
+        "    open",
+        "    set current view of container window to icon view",
+        "    set toolbar visible of container window to false",
+        "    set statusbar visible of container window to false",
+        f"    set the bounds of container window to {{{left}, {top}, {right}, {bottom}}}",
+        "    set viewOptions to the icon view options of container window",
+        "    set arrangement of viewOptions to not arranged",
+        f"    set icon size of viewOptions to {DMG_ICON_SIZE}",
+        "    set text size of viewOptions to 14",
+        f'    set background picture of viewOptions to file "{DMG_BG_DIRNAME}:{DMG_BG_FILENAME}"',
+        f'    set position of item "{q_bundle}" of container window to {{{DMG_ICON_X}, {DMG_ICON_Y}}}',
+        "    close",
+        "    open",
+        "    update without registering applications",
+        "    delay 1",
+        "    close",
+        "  end tell",
+        "end tell",
+        "",
+    ])
+
+
+def _set_custom_volume_icon_flag(mount_point: Path) -> None:
+    """Hide .VolumeIcon.icns and mark the volume root with kHasCustomIcon (0x0400), best-effort."""
+    icon_file = mount_point / ".VolumeIcon.icns"
+    if not icon_file.is_file():
+        return
+    subprocess.run(["/usr/bin/chflags", "hidden", str(icon_file)], check=False)
+    setfile = Path("/usr/bin/SetFile")
+    if setfile.is_file():
+        subprocess.run([str(setfile), "-a", "C", str(mount_point)], check=False)
+        return
+    # 32-byte FinderInfo with kHasCustomIcon (big-endian uint16 0x0400 at byte offset 8).
+    finder_info = bytearray(32)
+    finder_info[8] = 0x04
+    subprocess.run(
+        ["/usr/bin/xattr", "-wx", "com.apple.FinderInfo", finder_info.hex(), str(mount_point)],
+        check=False,
+    )
+
+
+def _dir_size_mb(path: Path) -> int:
+    total = 0
+    for dirpath, _dirnames, filenames in os.walk(path):
+        for fn in filenames:
+            p = Path(dirpath) / fn
+            if p.is_symlink():
+                continue
+            try:
+                total += p.stat().st_size
+            except OSError:
+                pass
+    return max(1, (total + (1024 * 1024) - 1) // (1024 * 1024))
+
+
+def _parse_hdiutil_attach_plist(plist_bytes: bytes) -> tuple[str | None, Path | None]:
+    data = plistlib.loads(plist_bytes)
+    dev_entry = None
+    mount_point = None
+    for entity in data.get("system-entities", []):
+        if entity.get("dev-entry") and dev_entry is None:
+            dev_entry = str(entity["dev-entry"])
+        if entity.get("mount-point"):
+            mount_point = Path(str(entity["mount-point"]))
+            if entity.get("dev-entry"):
+                dev_entry = str(entity["dev-entry"])
+            break
+    return dev_entry, mount_point
+
+
+def create_dmg(app_path: Path, out_dmg: Path, version: str = "") -> str:
+    """Create a Gemini-style single-icon ULMO (LZMA) DMG and write its .sha256 sidecar."""
     out_dmg.parent.mkdir(parents=True, exist_ok=True)
     if out_dmg.exists():
         out_dmg.unlink()
 
+    vol_name = dmg_volume_name(version)
     with tempfile.TemporaryDirectory(prefix="okww_dmg_stage_") as tmp:
-        stage = Path(tmp) / "stage"
+        tmp_path = Path(tmp)
+        stage = tmp_path / "stage"
+        bg_dir = stage / DMG_BG_DIRNAME
+        rw_dmg = tmp_path / "rw.dmg"
         stage.mkdir(parents=True)
+        bg_dir.mkdir(parents=True)
+
         shutil.copytree(app_path, stage / BUNDLE_NAME, symlinks=True)
-        os.symlink("/Applications", stage / "Applications")
+        generate_dmg_background_png(bg_dir / DMG_BG_FILENAME, APP_NAME)
+
+        icns_src = app_path / "Contents" / "Resources" / "AppIcon.icns"
+        if icns_src.is_file():
+            shutil.copy2(icns_src, stage / ".VolumeIcon.icns")
+
         _run([
             "/usr/bin/hdiutil", "create",
-            "-volname", APP_NAME,
+            "-volname", vol_name,
             "-srcfolder", str(stage),
+            "-fs", "HFS+",
             "-ov",
+            "-format", "UDRW",
+            str(rw_dmg),
+        ])
+
+        target_mb = _dir_size_mb(stage) + 40
+        resize_proc = subprocess.run(
+            ["/usr/bin/hdiutil", "resize", "-size", f"{target_mb}m", str(rw_dmg)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if resize_proc.returncode != 0:
+            print(f"Note: hdiutil resize skipped ({resize_proc.stderr.strip()})", flush=True)
+
+        attach_proc = subprocess.run(
+            [
+                "/usr/bin/hdiutil", "attach",
+                "-readwrite", "-noverify", "-noautoopen", "-plist",
+                str(rw_dmg),
+            ],
+            capture_output=True,
+            check=True,
+        )
+        dev_entry, mount_path = _parse_hdiutil_attach_plist(attach_proc.stdout)
+        if mount_path is None:
+            raise RuntimeError(f"Failed to determine mount point for writable DMG {rw_dmg}")
+        try:
+            subprocess.run(["/usr/bin/chflags", "hidden", str(mount_path / DMG_BG_DIRNAME)], check=False)
+            _set_custom_volume_icon_flag(mount_path)
+            script = build_finder_applescript(mount_path.name, BUNDLE_NAME)
+            try:
+                os_proc = subprocess.run(
+                    ["/usr/bin/osascript", "-"],
+                    input=script,
+                    text=True,
+                    capture_output=True,
+                    timeout=25,
+                    check=False,
+                )
+                if os_proc.returncode != 0:
+                    print(
+                        f"Warning: Finder DMG styling returned {os_proc.returncode}: "
+                        f"{os_proc.stderr.strip()}",
+                        flush=True,
+                    )
+            except Exception as error:
+                print(f"Warning: Finder DMG styling skipped ({error})", flush=True)
+            subprocess.run(["/bin/sync"], check=False)
+            time.sleep(1.0)
+        finally:
+            detach_target = dev_entry or str(mount_path)
+            detach_proc = subprocess.run(
+                ["/usr/bin/hdiutil", "detach", detach_target],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if detach_proc.returncode != 0:
+                time.sleep(1.0)
+                subprocess.run(
+                    ["/usr/bin/hdiutil", "detach", detach_target, "-force"],
+                    check=False,
+                )
+
+        _run([
+            "/usr/bin/hdiutil", "convert",
+            str(rw_dmg),
             "-format", DMG_FORMAT,
-            str(out_dmg),
+            "-ov",
+            "-o", str(out_dmg),
         ])
 
     _run(["/usr/bin/hdiutil", "verify", str(out_dmg)])
@@ -684,7 +989,7 @@ def create_dmg(app_path: Path, out_dmg: Path) -> str:
 
 
 def verify_dmg(dmg_path: Path, expected_version: str) -> None:
-    """Mount the DMG read-only and verify the signed OK-WW.app launcher and bundled imports."""
+    """Mount the DMG read-only and verify single-icon Gemini layout, launcher, and bundled imports."""
     with tempfile.TemporaryDirectory(prefix="okww_dmg_verify_") as tmp:
         mnt = Path(tmp) / "mnt"
         data_dir = Path(tmp) / "data"
@@ -698,11 +1003,13 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
         ])
         try:
             launcher = mnt / BUNDLE_NAME / "Contents" / "MacOS" / APP_NAME
-            app_link = mnt / "Applications"
+            bg_file = mnt / DMG_BG_DIRNAME / DMG_BG_FILENAME
             if not launcher.is_file():
                 raise FileNotFoundError(f"Missing launcher inside mounted DMG: {launcher}")
-            if not app_link.is_symlink():
-                raise FileNotFoundError(f"Missing Applications symlink inside mounted DMG: {app_link}")
+            if not bg_file.is_file():
+                raise FileNotFoundError(f"Missing DMG background image inside mounted DMG: {bg_file}")
+            if (mnt / "Applications").exists() or (mnt / "Applications").is_symlink():
+                raise RuntimeError("Unexpected Applications entry in single-icon Gemini-style DMG")
 
             expected_app_dir = (mnt / BUNDLE_NAME / "Contents" / "Resources" / "app").resolve()
             expected_main = expected_app_dir / "main.py"
@@ -728,6 +1035,9 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 "from src.macos_support.notifications import MacOSSystemNotifier\n"
                 "from src.macos_support.shortcut_editor import ShortcutRecorderEditor\n"
                 "from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release\n"
+                "from src.macos_support.dmg_installer import is_running_from_dmg, maybe_install_from_dmg_and_relaunch\n"
+                "assert is_running_from_dmg('/Volumes/OK-WW 4.0.3/OK-WW.app', check_mount=False)\n"
+                "assert not is_running_from_dmg('/Applications/OK-WW.app')\n"
                 "assert os.path.exists(sys.executable), sys.executable\n"
                 "import requests, ssl, urllib.request\n"
                 "assert ssl.HAS_SNI\n"
@@ -751,6 +1061,7 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 "OK_WW_DATA_DIR": str(data_dir),
                 "QT_QPA_PLATFORM": "offscreen",
                 "OK_DISABLE_SYSTEM_NOTIFICATIONS": "1",
+                "OK_WW_DISABLE_DMG_AUTO_INSTALL": "1",
             })
             _run([str(launcher), "-c", smoke], env=env)
         finally:
@@ -808,7 +1119,7 @@ def main(argv: list[str] | None = None) -> int:
         copy_app_files(repo_root, resources / "app")
         codesign_app(app_path)
 
-        sha256 = create_dmg(app_path, out_dmg)
+        sha256 = create_dmg(app_path, out_dmg, version=version)
         if args.keep_app:
             kept = output_dir / BUNDLE_NAME
             if kept.exists():

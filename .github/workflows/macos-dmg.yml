@@ -121,6 +121,7 @@ jobs:
           from src.macos_support.notifications import MacOSSystemNotifier
           from src.macos_support.shortcut_editor import ShortcutRecorderEditor
           from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release
+          from src.macos_support.dmg_installer import is_running_from_dmg, maybe_install_from_dmg_and_relaunch
           print('macOS CI smoke check OK')
           "
 

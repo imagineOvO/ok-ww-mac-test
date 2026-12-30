@@ -393,5 +393,137 @@ class TestUpstreamCrossPlatformGuards(unittest.TestCase):
             self.assertEqual(task.game_lang, 'en_US')
 
 
+class TestMacOSDMGInstaller(unittest.TestCase):
+    def test_is_running_from_dmg_detects_volumes_and_translocation_only(self):
+        from src.macos_support import dmg_installer
+
+        self.assertTrue(dmg_installer.is_running_from_dmg('/Volumes/OK-WW 4.0.3/OK-WW.app', check_mount=False))
+        self.assertTrue(
+            dmg_installer.is_running_from_dmg(
+                '/private/var/folders/ab/cd/T/AppTranslocation/1234-UUID/d/OK-WW.app',
+                check_mount=False,
+            )
+        )
+        self.assertFalse(dmg_installer.is_running_from_dmg('/Applications/OK-WW.app'))
+        self.assertFalse(dmg_installer.is_running_from_dmg(str(Path.home() / 'Applications' / 'OK-WW.app')))
+        self.assertFalse(dmg_installer.is_running_from_dmg('/Users/dev/ok-ww/dist/OK-WW.app'))
+        self.assertFalse(dmg_installer.is_running_from_dmg(''))
+        self.assertFalse(dmg_installer.is_running_from_dmg(None))
+
+    def test_get_dmg_mount_point(self):
+        from src.macos_support import dmg_installer
+
+        self.assertEqual(
+            dmg_installer.get_dmg_mount_point('/Volumes/OK-WW 4.0.3/OK-WW.app'),
+            Path('/Volumes/OK-WW 4.0.3'),
+        )
+        self.assertIsNone(
+            dmg_installer.get_dmg_mount_point('/private/var/folders/ab/cd/T/AppTranslocation/UUID/d/OK-WW.app')
+        )
+        self.assertIsNone(dmg_installer.get_dmg_mount_point('/Applications/OK-WW.app'))
+
+    def test_choose_install_target_prefers_writable_system_apps_else_user_apps(self):
+        from src.macos_support import dmg_installer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sys_apps = Path(tmp) / 'Applications'
+            usr_apps = Path(tmp) / 'UserApplications'
+            sys_apps.mkdir()
+
+            with patch.object(dmg_installer.os, 'access', return_value=True):
+                self.assertEqual(
+                    dmg_installer.choose_install_target('OK-WW.app', system_apps=sys_apps, user_apps=usr_apps),
+                    sys_apps / 'OK-WW.app',
+                )
+            with patch.object(dmg_installer.os, 'access', return_value=False):
+                self.assertEqual(
+                    dmg_installer.choose_install_target('OK-WW.app', system_apps=sys_apps, user_apps=usr_apps),
+                    usr_apps / 'OK-WW.app',
+                )
+            missing_sys = Path(tmp) / 'MissingApplications'
+            self.assertEqual(
+                dmg_installer.choose_install_target('OK-WW.app', system_apps=missing_sys, user_apps=usr_apps),
+                usr_apps / 'OK-WW.app',
+            )
+
+    def test_install_bundle_to_applications_atomic_swap_and_rollback(self):
+        import shutil
+        from src.macos_support import dmg_installer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src_app = Path(tmp) / 'src' / 'OK-WW.app'
+            (src_app / 'Contents').mkdir(parents=True)
+            (src_app / 'Contents' / 'version.txt').write_text('new-4.0.3', encoding='utf-8')
+
+            apps_dir = Path(tmp) / 'Applications'
+            target_app = apps_dir / 'OK-WW.app'
+            (target_app / 'Contents').mkdir(parents=True)
+            (target_app / 'Contents' / 'version.txt').write_text('old-4.0.2', encoding='utf-8')
+
+            def _fake_copy(src, dst):
+                shutil.copytree(src, dst, symlinks=True)
+
+            installed = dmg_installer.install_bundle_to_applications(src_app, target_app, copy_fn=_fake_copy)
+            self.assertEqual(installed, target_app)
+            self.assertEqual((target_app / 'Contents' / 'version.txt').read_text(encoding='utf-8'), 'new-4.0.3')
+            self.assertEqual(sorted(p.name for p in apps_dir.iterdir()), ['OK-WW.app'])
+
+            def _failing_copy(_src, dst):
+                Path(dst).mkdir(parents=True, exist_ok=True)
+                raise OSError('disk full')
+
+            with self.assertRaises(OSError):
+                dmg_installer.install_bundle_to_applications(src_app, target_app, copy_fn=_failing_copy)
+            self.assertEqual((target_app / 'Contents' / 'version.txt').read_text(encoding='utf-8'), 'new-4.0.3')
+            self.assertEqual(sorted(p.name for p in apps_dir.iterdir()), ['OK-WW.app'])
+
+    def test_build_relaunch_and_eject_script_and_skip_guards(self):
+        from src.macos_support import dmg_installer
+
+        script_with_mount = dmg_installer.build_relaunch_and_eject_script(
+            Path('/Applications/OK-WW.app'),
+            12345,
+            dmg_mount=Path('/Volumes/OK-WW 4.0.3'),
+        )
+        self.assertIn('TARGET=/Applications/OK-WW.app', script_with_mount)
+        self.assertIn('/usr/bin/open -n "$TARGET"', script_with_mount)
+        self.assertIn('PID=12345', script_with_mount)
+        self.assertIn('/usr/bin/hdiutil detach', script_with_mount)
+        self.assertIn("'/Volumes/OK-WW 4.0.3'", script_with_mount)
+
+        script_no_mount = dmg_installer.build_relaunch_and_eject_script(
+            Path('/Applications/OK-WW.app'),
+            12345,
+            dmg_mount=None,
+        )
+        self.assertNotIn('hdiutil detach', script_no_mount)
+
+        with patch.object(dmg_installer.sys, 'platform', 'win32'):
+            self.assertFalse(dmg_installer.maybe_install_from_dmg_and_relaunch())
+        with patch.object(dmg_installer.sys, 'platform', 'darwin'), \
+                patch.dict(os.environ, {'OK_WW_DISABLE_DMG_AUTO_INSTALL': '1'}):
+            self.assertFalse(dmg_installer.maybe_install_from_dmg_and_relaunch())
+
+    def test_build_macos_dmg_gemini_layout_helpers(self):
+        import importlib.util
+
+        script_path = Path(__file__).resolve().parents[1] / '.github' / 'scripts' / 'build_macos_dmg.py'
+        spec = importlib.util.spec_from_file_location('build_macos_dmg_test', script_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        self.assertEqual(mod.dmg_volume_name('v4.0.3'), 'OK-WW 4.0.3')
+        self.assertEqual(mod.dmg_volume_name('dev-abc12345'), 'OK-WW')
+
+        applescript = mod.build_finder_applescript('OK-WW 4.0.3')
+        self.assertIn('icon size of viewOptions to 128', applescript)
+        self.assertIn('.background:background.png', applescript)
+        self.assertIn('{320, 178}', applescript)
+        self.assertNotIn('Applications', applescript)
+
+        self.assertIn('Double-click %@ to open', mod._DMG_BG_OBJC)
+        self.assertIn('Installs automatically to Applications', mod._DMG_BG_OBJC)
+
+
 if __name__ == '__main__':
     unittest.main()
