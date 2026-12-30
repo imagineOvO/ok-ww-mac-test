@@ -353,6 +353,137 @@ class TestMacOSUIAndUX(unittest.TestCase):
         self.assertEqual(picked['dmg_name'], 'ok-ww-macos-arm64-v4.0.3.dmg')
         self.assertEqual(picked['sha256_url'], 'https://example.com/403.dmg.sha256')
 
+    def test_updater_ssl_context_and_rate_limit_fallback(self):
+        import io
+        import json
+        import ssl
+        import urllib.error
+
+        with patch.dict(os.environ, {'SSL_CERT_FILE': '/nonexistent/cacert.pem'}):
+            ctx = updater._build_ssl_context()
+        self.assertIsInstance(ctx, ssl.SSLContext)
+        self.assertGreater(len(ctx.get_ca_certs()), 0)
+
+        class _FakeResp:
+            def __init__(self, body=b'', url='', headers=None):
+                self._buf = io.BytesIO(body)
+                self._url = url
+                self.headers = headers or {}
+
+            def read(self, size=-1):
+                return self._buf.read(size)
+
+            def geturl(self):
+                return self._url
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+        seen_contexts = []
+        payload = json.dumps([
+            {
+                'tag_name': 'v4.0.5',
+                'draft': False,
+                'prerelease': False,
+                'assets': [
+                    {
+                        'name': 'ok-ww-macos-arm64-v4.0.5.dmg',
+                        'browser_download_url': 'https://github.com/ok-oldking/ok-wuthering-waves/releases/download/v4.0.5/ok-ww-macos-arm64-v4.0.5.dmg',
+                        'size': 2048,
+                    },
+                ],
+            }
+        ]).encode('utf-8')
+
+        def _api_ok(req, timeout=None, context=None):
+            seen_contexts.append(context)
+            return _FakeResp(payload, url=req.full_url)
+
+        with patch.object(updater.urllib.request, 'urlopen', side_effect=_api_ok):
+            picked = updater.fetch_latest_macos_release('v4.0.3')
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked['version'], 'v4.0.5')
+        self.assertEqual(len(seen_contexts), 1)
+        self.assertIsInstance(seen_contexts[0], ssl.SSLContext)
+
+        def _rate_limited_not_newer(req, timeout=None, context=None):
+            if 'api.github.com' in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 403, 'rate limit exceeded', hdrs=None, fp=None)
+            if req.full_url.endswith('/releases/latest'):
+                self.assertEqual(req.get_method(), 'HEAD')
+                self.assertIsInstance(context, ssl.SSLContext)
+                return _FakeResp(url='https://github.com/ok-oldking/ok-wuthering-waves/releases/tag/v4.0.3')
+            raise AssertionError(f'Unexpected URL: {req.full_url}')
+
+        with patch.object(updater.urllib.request, 'urlopen', side_effect=_rate_limited_not_newer):
+            self.assertIsNone(updater.fetch_latest_macos_release('v4.0.3'))
+
+        html = (
+            '<a href="/ok-oldking/ok-wuthering-waves/releases/download/v4.0.6/ok-ww-macos-arm64-v4.0.6.dmg">dmg</a>'
+            '<a href="/ok-oldking/ok-wuthering-waves/releases/download/v4.0.6/ok-ww-macos-arm64-v4.0.6.dmg.sha256">sha</a>'
+        ).encode('utf-8')
+
+        def _rate_limited_newer(req, timeout=None, context=None):
+            self.assertIsInstance(context, ssl.SSLContext)
+            if 'api.github.com' in req.full_url:
+                raise urllib.error.HTTPError(req.full_url, 403, 'rate limit exceeded', hdrs=None, fp=None)
+            if req.full_url.endswith('/releases/latest'):
+                return _FakeResp(url='https://github.com/ok-oldking/ok-wuthering-waves/releases/tag/v4.0.6')
+            if req.full_url.endswith('/releases/expanded_assets/v4.0.6'):
+                return _FakeResp(html, url=req.full_url)
+            raise AssertionError(f'Unexpected URL: {req.full_url}')
+
+        with patch.object(updater.urllib.request, 'urlopen', side_effect=_rate_limited_newer):
+            picked = updater.fetch_latest_macos_release('v4.0.3')
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked['version'], 'v4.0.6')
+        self.assertEqual(picked['dmg_name'], 'ok-ww-macos-arm64-v4.0.6.dmg')
+        self.assertEqual(
+            picked['dmg_url'],
+            'https://github.com/ok-oldking/ok-wuthering-waves/releases/download/v4.0.6/ok-ww-macos-arm64-v4.0.6.dmg',
+        )
+        self.assertEqual(
+            picked['sha256_url'],
+            'https://github.com/ok-oldking/ok-wuthering-waves/releases/download/v4.0.6/ok-ww-macos-arm64-v4.0.6.dmg.sha256',
+        )
+
+    def test_download_file_with_progress_passes_ssl_context(self):
+        import io
+        import ssl
+
+        class _FakeResp:
+            headers = {'Content-Length': '5'}
+
+            def __init__(self):
+                self._buf = io.BytesIO(b'hello')
+
+            def read(self, size=-1):
+                return self._buf.read(size)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_exc):
+                return False
+
+        captured = {}
+
+        def _fake_urlopen(req, timeout=None, context=None):
+            captured['url'] = req.full_url
+            captured['context'] = context
+            return _FakeResp()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            dst = Path(tmp) / 'update.dmg'
+            with patch.object(updater.urllib.request, 'urlopen', side_effect=_fake_urlopen):
+                out = updater.download_file_with_progress('https://example.com/update.dmg', dst)
+            self.assertEqual(out, dst)
+            self.assertEqual(dst.read_bytes(), b'hello')
+            self.assertIsInstance(captured['context'], ssl.SSLContext)
+
 
 class TestUpstreamCrossPlatformGuards(unittest.TestCase):
     def test_game_launcher_darwin_matches_app_bundle_without_win_api(self):
@@ -523,6 +654,13 @@ class TestMacOSDMGInstaller(unittest.TestCase):
 
         self.assertIn('Double-click %@ to open', mod._DMG_BG_OBJC)
         self.assertIn('Installs automatically to Applications', mod._DMG_BG_OBJC)
+
+        self.assertIn('site-packages/certifi/cacert.pem', mod._LAUNCHER_C)
+        self.assertIn('setenv("SSL_CERT_FILE", cert_file, 0);', mod._LAUNCHER_C)
+        self.assertIn('setenv("SSL_CERT_FILE", "/etc/ssl/cert.pem", 0);', mod._LAUNCHER_C)
+        verify_src = script_path.read_text(encoding='utf-8')
+        self.assertIn('assert os.path.isfile(certifi.where())', verify_src)
+        self.assertIn('assert len(_build_ssl_context().get_ca_certs()) > 0', verify_src)
 
 
 if __name__ == '__main__':

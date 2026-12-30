@@ -9,11 +9,13 @@ from pathlib import Path
 import re
 import shlex
 import shutil
+import ssl
 import subprocess
 import sys
 import tempfile
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from PySide6.QtCore import QObject, Qt, Signal
@@ -209,8 +211,103 @@ def select_macos_dmg_release(releases: list[dict], current_version: str) -> dict
     return best_info
 
 
-def fetch_latest_macos_release(current_version: str, *, timeout: float = 8.0) -> dict | None:
+_RELEASES_API_REPO_RE = re.compile(r"api\.github\.com/repos/([^/\s]+/[^/\s]+)/releases")
+_RELEASE_TAG_URL_RE = re.compile(r"/releases/tag/([^/?#]+)")
+_EXPANDED_ASSET_HREF_RE = re.compile(r'href="([^"]+/releases/download/[^"]+)"')
+
+
+def _build_ssl_context() -> ssl.SSLContext:
+    """Build an SSLContext preserving system/env CAs and additively loading certifi and macOS roots."""
+    ctx = ssl.create_default_context()
+    loaded: set[str] = set()
+    env_cafile = str(os.environ.get("SSL_CERT_FILE") or "").strip()
+    if env_cafile and os.path.isfile(env_cafile):
+        loaded.add(os.path.realpath(env_cafile))
+
+    candidates: list[str] = []
+    try:
+        import certifi
+        cafile = certifi.where()
+        if cafile:
+            candidates.append(str(cafile))
+    except Exception as error:
+        logger.debug(f"Could not resolve certifi CA bundle: {error}")
+    candidates.append("/etc/ssl/cert.pem")
+
+    for cafile in candidates:
+        if not os.path.isfile(cafile):
+            continue
+        real = os.path.realpath(cafile)
+        if real in loaded:
+            continue
+        try:
+            ctx.load_verify_locations(cafile=cafile)
+            loaded.add(real)
+        except Exception as error:
+            logger.debug(f"Could not load CA bundle {cafile}: {error}")
+    return ctx
+
+
+def _extract_repo_from_releases_api(api_url: str) -> str:
+    match = _RELEASES_API_REPO_RE.search(str(api_url or ""))
+    return match.group(1) if match else GITHUB_REPO
+
+
+def _fetch_latest_macos_release_from_web(
+    repo: str,
+    current_version: str,
+    *,
+    timeout: float = 15.0,
+    ssl_context: ssl.SSLContext | None = None,
+) -> dict | None:
+    """Fallback to GitHub web release pages when the REST API is rate-limited (HTTP 403/429)."""
+    ctx = ssl_context if ssl_context is not None else _build_ssl_context()
+    latest_url = f"https://github.com/{repo}/releases/latest"
+    head_req = urllib.request.Request(latest_url, method="HEAD", headers={"User-Agent": _USER_AGENT})
+    with urllib.request.urlopen(head_req, timeout=timeout, context=ctx) as resp:
+        final_url = str(resp.geturl() or "")
+    tag_match = _RELEASE_TAG_URL_RE.search(final_url)
+    if not tag_match:
+        return None
+    tag = urllib.parse.unquote(tag_match.group(1)).strip()
+    if not tag or not is_newer_version(tag, current_version):
+        return None
+
+    assets_url = f"https://github.com/{repo}/releases/expanded_assets/{urllib.parse.quote(tag, safe='')}"
+    assets_req = urllib.request.Request(assets_url, headers={"User-Agent": _USER_AGENT})
+    with urllib.request.urlopen(assets_req, timeout=timeout, context=ctx) as resp:
+        html = resp.read().decode("utf-8", errors="ignore")
+
+    dmg_url = None
+    dmg_name = ""
+    sha256_url = None
+    for href in _EXPANDED_ASSET_HREF_RE.findall(html):
+        full_url = urllib.parse.urljoin("https://github.com", href)
+        asset_name = os.path.basename(urllib.parse.unquote(urllib.parse.urlparse(full_url).path))
+        if asset_name.endswith(".dmg") and dmg_url is None:
+            dmg_url = full_url
+            dmg_name = asset_name
+        elif asset_name.endswith(".dmg.sha256") and sha256_url is None:
+            sha256_url = full_url
+
+    if not dmg_url:
+        return None
+    return {
+        "version": tag,
+        "name": tag,
+        "body": "",
+        "html_url": f"https://github.com/{repo}/releases/tag/{urllib.parse.quote(tag, safe='')}",
+        "prerelease": False,
+        "dmg_name": dmg_name,
+        "dmg_url": dmg_url,
+        "dmg_size": 0,
+        "sha256_url": sha256_url,
+    }
+
+
+def fetch_latest_macos_release(current_version: str, *, timeout: float = 15.0) -> dict | None:
     """Query GitHub Releases API and return the newest newer macOS DMG release, or ``None``."""
+    ctx = _build_ssl_context()
     req = urllib.request.Request(
         GITHUB_RELEASES_API,
         headers={
@@ -218,8 +315,15 @@ def fetch_latest_macos_release(current_version: str, *, timeout: float = 8.0) ->
             "User-Agent": _USER_AGENT,
         },
     )
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            repo = _extract_repo_from_releases_api(GITHUB_RELEASES_API)
+            logger.info(f"GitHub API returned HTTP {error.code}; falling back to web release lookup for {repo}")
+            return _fetch_latest_macos_release_from_web(repo, current_version, timeout=timeout, ssl_context=ctx)
+        raise
     if not isinstance(data, list):
         return None
     return select_macos_dmg_release(data, current_version)
@@ -284,7 +388,7 @@ def download_file_with_progress(
     req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
     dst_path = Path(dst_path)
     dst_path.parent.mkdir(parents=True, exist_ok=True)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urllib.request.urlopen(req, timeout=timeout, context=_build_ssl_context()) as resp:
         total_raw = resp.headers.get("Content-Length")
         total = int(total_raw) if total_raw and total_raw.isdigit() else 0
         downloaded = 0
@@ -719,7 +823,7 @@ class MacOSUpdateDialog(QDialog):
             if sha_url:
                 self._status_signal.emit(self._strings["verifying"])
                 sha_req = urllib.request.Request(sha_url, headers={"User-Agent": _USER_AGENT})
-                with urllib.request.urlopen(sha_req, timeout=15.0) as resp:
+                with urllib.request.urlopen(sha_req, timeout=15.0, context=_build_ssl_context()) as resp:
                     expected = parse_sha256_text(resp.read().decode("utf-8", errors="ignore"))
                 if expected and not verify_file_sha256(dmg_path, expected):
                     shutil.rmtree(work_dir, ignore_errors=True)
@@ -738,6 +842,7 @@ class MacOSUpdateDialog(QDialog):
             if str(error) == "cancelled" or self._cancel_event.is_set():
                 self._error_signal.emit(self._strings["cancelled"], False)
             else:
+                logger.warning(f"macOS update failed: {error}")
                 self._error_signal.emit(self._strings["err_generic"].format(err=error), True)
 
 
@@ -764,8 +869,8 @@ class _MainThreadUpdateDispatcher(QObject):
         try:
             from ok.ui.qt.kit.feedback import show_toast
             show_toast(self.main_window, _updater_strings()["up_to_date"].format(version=version), tone="success")
-        except Exception:
-            pass
+        except Exception as error:
+            logger.debug(f"Could not show up-to-date toast: {error}")
 
     def _on_failed(self, err: str) -> None:
         if not shiboken6.isValid(self.main_window):
@@ -773,8 +878,8 @@ class _MainThreadUpdateDispatcher(QObject):
         try:
             from ok.ui.qt.kit.feedback import show_toast
             show_toast(self.main_window, _updater_strings()["check_failed"].format(err=err), tone="warning")
-        except Exception:
-            pass
+        except Exception as error:
+            logger.debug(f"Could not show update-check failure toast: {error}")
 
 
 def _get_dispatcher(main_window, config_dir: str) -> _MainThreadUpdateDispatcher:
@@ -852,6 +957,7 @@ def check_for_updates_manual(main_window, *, config_dir: str = "configs") -> Non
             else:
                 disp.up_to_date.emit(current_version)
         except Exception as error:
+            logger.warning(f"Manual update check failed: {error}")
             disp.check_failed.emit(str(error))
 
     threading.Thread(target=_worker, name="UpdateCheckManual", daemon=True).start()

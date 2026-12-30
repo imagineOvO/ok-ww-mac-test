@@ -259,6 +259,18 @@ int main(int argc, char *argv[]) {
     setenv("OK_DISABLE_PYAPPIFY", "1", 1);
     setenv("OK_WW_BUNDLE_DIR", app_dir, 1);
     setenv("OK_WW_APP_VERSION", OK_WW_BAKED_VERSION, 0);
+    char cert_file[PATH_MAX];
+    int cert_len = snprintf(
+        cert_file,
+        sizeof(cert_file),
+        "%s/lib/python3.12/site-packages/certifi/cacert.pem",
+        python_home
+    );
+    if (cert_len > 0 && cert_len < (int)sizeof(cert_file) && access(cert_file, R_OK) == 0) {
+        setenv("SSL_CERT_FILE", cert_file, 0);
+    } else if (access("/etc/ssl/cert.pem", R_OK) == 0) {
+        setenv("SSL_CERT_FILE", "/etc/ssl/cert.pem", 0);
+    }
 
     const char *run_python = getenv("OK_WW_RUN_PYTHON");
     char **child_argv = calloc((size_t)argc + 3, sizeof(char *));
@@ -648,6 +660,9 @@ def bundle_python_runtime(
         )
 
     prune_bundled_python(dst_python_dir)
+    certifi_pem = dst_python_dir / "lib" / "python3.12" / "site-packages" / "certifi" / "cacert.pem"
+    if not certifi_pem.is_file():
+        raise FileNotFoundError(f"Expected bundled certifi CA bundle at {certifi_pem}")
     thin_macho_binaries_to_arm64(dst_python_dir)
 
 
@@ -1034,13 +1049,17 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 "from src.macos_support.tray_menu import MacOSTrayMenuController\n"
                 "from src.macos_support.notifications import MacOSSystemNotifier\n"
                 "from src.macos_support.shortcut_editor import ShortcutRecorderEditor\n"
-                "from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release\n"
+                "from src.macos_support.updater import MacOSUpdateDialog, _build_ssl_context, select_macos_dmg_release\n"
                 "from src.macos_support.dmg_installer import is_running_from_dmg, maybe_install_from_dmg_and_relaunch\n"
                 "assert is_running_from_dmg('/Volumes/OK-WW 4.0.3/OK-WW.app', check_mount=False)\n"
                 "assert not is_running_from_dmg('/Applications/OK-WW.app')\n"
                 "assert os.path.exists(sys.executable), sys.executable\n"
-                "import requests, ssl, urllib.request\n"
+                "import certifi, requests, ssl, urllib.request\n"
                 "assert ssl.HAS_SNI\n"
+                "assert os.path.isfile(certifi.where()), certifi.where()\n"
+                "assert os.path.isfile(os.environ.get('SSL_CERT_FILE', '')), os.environ.get('SSL_CERT_FILE')\n"
+                "assert len(ssl.create_default_context().get_ca_certs()) > 0\n"
+                "assert len(_build_ssl_context().get_ca_certs()) > 0\n"
                 "assert Foundation.NSBundle.mainBundle().bundleIdentifier() == 'com.ok-ww.macos', Foundation.NSBundle.mainBundle().bundleIdentifier()\n"
                 "assert UserNotifications.UNUserNotificationCenter.currentNotificationCenter() is not None\n"
                 f"assert os.path.realpath(os.getcwd()) == os.path.realpath({str(data_dir)!r}), os.getcwd()\n"
