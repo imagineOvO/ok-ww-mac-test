@@ -21,7 +21,10 @@ MOUSE_LOCK_MODES = {
 def _settings():
     if og.global_config is None:
         return {}
-    return og.global_config.get_config('Cloud Game')
+    try:
+        return og.global_config.get_config('Cloud Game') or {}
+    except (RuntimeError, KeyError):
+        return {}
 
 
 def compat_enabled():

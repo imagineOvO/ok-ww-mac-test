@@ -164,6 +164,29 @@ def _display_scale_for_rect(win_x, win_y, win_w, win_h):
     return 1.0
 
 
+def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens):
+    win_w_f = float(win_w or 0.0)
+    win_h_f = float(win_h or 0.0)
+    if win_w_f <= 0 or win_h_f <= 0:
+        return False
+    for s_w, s_h, safe_top in screens:
+        s_w_f = float(s_w or 0.0)
+        s_h_f = float(s_h or 0.0)
+        safe_top_f = float(safe_top or 0.0)
+        if s_w_f <= 0 or s_h_f <= 0:
+            continue
+        if abs(win_w_f - s_w_f) <= 2.0 and abs(win_h_f - s_h_f) <= 2.0:
+            return True
+        if abs(win_w_f - s_w_f) <= 2.0 and safe_top_f > 0.0 and abs(win_h_f - (s_h_f - safe_top_f)) <= 4.0:
+            return True
+        if (safe_top_f <= 0.0 and abs(win_w_f - s_w_f) <= 2.0
+                and 20.0 <= (s_h_f - win_h_f) <= 44.0
+                and (s_w_f / s_h_f) < 1.56
+                and abs((win_w_f / win_h_f) - 1.6) <= 0.015):
+            return True
+    return False
+
+
 def _is_fullscreen_rect(win_x, win_y, win_w, win_h):
     win_w_f = float(win_w or 0.0)
     win_h_f = float(win_h or 0.0)
@@ -172,16 +195,24 @@ def _is_fullscreen_rect(win_x, win_y, win_w, win_h):
     try:
         screens = AppKit.NSScreen.screens()
         if screens:
+            screen_specs = []
             for screen in screens:
                 frame = screen.frame()
-                if abs(win_w_f - float(frame.size.width)) <= 2.0 and abs(win_h_f - float(frame.size.height)) <= 2.0:
-                    return True
-            return False
+                safe_top = 0.0
+                if hasattr(screen, 'safeAreaInsets'):
+                    try:
+                        safe_top = float(screen.safeAreaInsets().top)
+                    except Exception:
+                        safe_top = 0.0
+                screen_specs.append((float(frame.size.width), float(frame.size.height), safe_top))
+            return _is_fullscreen_for_screens(win_x, win_y, win_w_f, win_h_f, screen_specs)
     except Exception:
         pass
     try:
         rect = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
-        return abs(win_w_f - float(rect.size.width)) <= 2.0 and abs(win_h_f - float(rect.size.height)) <= 2.0
+        return _is_fullscreen_for_screens(
+            win_x, win_y, win_w_f, win_h_f, [(float(rect.size.width), float(rect.size.height), 0.0)]
+        )
     except Exception:
         return False
 
@@ -778,7 +809,7 @@ class MacHwndWindow:
         self.do_update_window_size()
 
     def report_title_bar_pt(self, title_bar_pt: float):
-        if self.hwnd <= 0 or self.window_width <= 0 or self.window_height <= 0:
+        if self.is_fullscreen or self.hwnd <= 0 or self.window_width <= 0 or self.window_height <= 0:
             return
         pt = max(0, min(56, int(round(float(title_bar_pt)))))
         self._detected_title_bar_map[(int(self.hwnd), int(self.window_width), int(self.window_height))] = pt
@@ -868,6 +899,9 @@ class MacHwndWindow:
             exists = entry is not None
             if exists:
                 _, pid, owner, win_title, win_x, win_y, raw_w, raw_h = _window_entry_meta(entry)
+                if raw_w < 200 or raw_h < 200:
+                    self.exists = True
+                    return
                 self.pid = pid
                 self._win_x = win_x
                 self._win_y = win_y
@@ -876,7 +910,9 @@ class MacHwndWindow:
                     self._hwnd_title = win_title
                 visible = self.is_foreground()
                 raw_w_i, raw_h_i = int(round(raw_w)), int(round(raw_h))
-                detected_pt = self._detected_title_bar_map.get((int(self.hwnd), raw_w_i, raw_h_i))
+                detected_pt = 0 if self.is_fullscreen else self._detected_title_bar_map.get(
+                    (int(self.hwnd), raw_w_i, raw_h_i)
+                )
                 aspect_ratio = get_configured_aspect_ratio(self.global_config)
                 x, y, window_width, window_height, client_width, client_height, scaling = get_window_bounds(
                     self.hwnd, detected_title_bar_pt=detected_pt, aspect_ratio=aspect_ratio

@@ -691,5 +691,316 @@ class TestMacOSDMGInstaller(unittest.TestCase):
         self.assertIn('assert len(_build_ssl_context().get_ca_certs()) > 0', script_src)
 
 
+def _import_stubbed_macos_window_and_capture():
+    import importlib
+    import numpy as np
+
+    class _ObjcError(Exception):
+        pass
+
+    class _FakeNSObject:
+        def __init_subclass__(cls, **kwargs):
+            super().__init_subclass__()
+
+        @classmethod
+        def alloc(cls):
+            return cls()
+
+        def init(self):
+            return self
+
+    class _FakeObjc:
+        error = _ObjcError
+        super = super
+
+        @staticmethod
+        def protocolNamed(_name):
+            raise _ObjcError('unavailable on non-darwin')
+
+    class _FakeSCContentFilter:
+        @classmethod
+        def alloc(cls):
+            return cls()
+
+        def initWithDesktopIndependentWindow_(self, sc_window):
+            self.sc_window = sc_window
+            return self
+
+    class _FakeSCStreamConfiguration:
+        @classmethod
+        def alloc(cls):
+            return cls()
+
+        def init(self):
+            self.values = {}
+            return self
+
+        def __getattr__(self, name):
+            if name.startswith('set') and name.endswith('_'):
+                return lambda val: self.values.__setitem__(name[3:-1], val)
+            raise AttributeError(name)
+
+    class _FakeSCStream:
+        created = []
+
+        @classmethod
+        def alloc(cls):
+            return cls()
+
+        def initWithFilter_configuration_delegate_(self, content_filter, config, delegate):
+            self.content_filter = content_filter
+            self.config = config
+            self.delegate = delegate
+            self.stopped = False
+            _FakeSCStream.created.append(self)
+            return self
+
+        def addStreamOutput_type_sampleHandlerQueue_error_(self, _delegate, _output_type, _queue, _err):
+            return True, None
+
+        def startCaptureWithCompletionHandler_(self, handler):
+            handler(None)
+
+        def stopCaptureWithCompletionHandler_(self, handler):
+            self.stopped = True
+            handler(None)
+
+    fake_quartz = types.SimpleNamespace(
+        kCVPixelFormatType_32BGRA=0x42475241,
+        kCGColorSpaceSRGB='sRGB',
+        kCVPixelBufferLock_ReadOnly=1,
+        kCGWindowListExcludeDesktopElements=1,
+        kCGWindowListOptionOnScreenOnly=2,
+        kCGWindowListOptionAll=0,
+        kCGNullWindowID=0,
+        kCGWindowNumber='kCGWindowNumber',
+        kCGWindowOwnerPID='kCGWindowOwnerPID',
+        kCGWindowOwnerName='kCGWindowOwnerName',
+        kCGWindowName='kCGWindowName',
+        kCGWindowBounds='kCGWindowBounds',
+        kCGWindowLayer='kCGWindowLayer',
+        CGDisplayBounds=lambda _id: types.SimpleNamespace(
+            origin=types.SimpleNamespace(x=0.0, y=0.0),
+            size=types.SimpleNamespace(width=1470.0, height=956.0),
+        ),
+        CGMainDisplayID=lambda: 1,
+        CGGetActiveDisplayList=lambda *_args: (0, [1], 1),
+    )
+    fake_appkit = types.SimpleNamespace(NSScreen=types.SimpleNamespace(screens=lambda: []))
+    fake_app_services = types.SimpleNamespace()
+    fake_core_media = types.SimpleNamespace(CMTimeMake=lambda val, scale: (val, scale))
+    fake_foundation = types.SimpleNamespace(NSObject=_FakeNSObject)
+    fake_sck = types.SimpleNamespace(
+        SCStreamOutputTypeScreen=0,
+        SCContentFilter=_FakeSCContentFilter,
+        SCStreamConfiguration=_FakeSCStreamConfiguration,
+        SCStream=_FakeSCStream,
+    )
+
+    stubs = {
+        'AppKit': fake_appkit,
+        'ApplicationServices': fake_app_services,
+        'Quartz': fake_quartz,
+        'CoreMedia': fake_core_media,
+        'objc': _FakeObjc,
+        'ScreenCaptureKit': fake_sck,
+        'Foundation': fake_foundation,
+    }
+    saved_targets = {
+        name: sys.modules.pop(name, None)
+        for name in ('src.macos_support.macos_window', 'src.macos_support.capture')
+    }
+    with patch.dict(sys.modules, stubs):
+        macos_window = importlib.import_module('src.macos_support.macos_window')
+        capture = importlib.import_module('src.macos_support.capture')
+    for name, prev in saved_targets.items():
+        if prev is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = prev
+    return macos_window, capture, _FakeSCStream, fake_sck, np
+
+
+class TestCloudConfigAbsence(unittest.TestCase):
+    def test_missing_cloud_game_config_does_not_crash_native_tasks(self):
+        from ok import og
+        from ok.task.task import BaseTask
+        from src import cloud_compat, cloud_input
+
+        gc = Mock()
+        gc.get_config.side_effect = RuntimeError('Can not find global config Cloud Game')
+        with patch.object(og, 'global_config', gc):
+            self.assertFalse(cloud_compat.compat_enabled())
+            self.assertFalse(cloud_input._enabled(cloud_input.KEY_HIDE_CURSOR))
+            task = Mock()
+            self.assertFalse(cloud_input.middle_click_in_place(task))
+            task.mouse_down.assert_not_called()
+
+            gc.get_config.reset_mock()
+            ww_task = BaseWWTask.__new__(BaseWWTask)
+            ww_task.is_browser = lambda: False
+            with patch.object(BaseTask, 'back', return_value=True) as super_back:
+                self.assertTrue(ww_task.back())
+            super_back.assert_called_once()
+            gc.get_config.assert_not_called()
+
+
+class TestNotchedFullscreenAndTitleBarCrop(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.macos_window, cls.capture, _, _, cls.np = _import_stubbed_macos_window_and_capture()
+
+    def test_is_fullscreen_for_screens_notched_and_windowed_cases(self):
+        fn = self.macos_window._is_fullscreen_for_screens
+        # Exact match
+        self.assertTrue(fn(0, 0, 1470, 956, [(1470, 956, 0)]))
+        # Notched MacBook Air 13.6" (with safe_top and fallback without safe_top)
+        self.assertTrue(fn(0, 33, 1470, 923, [(1470, 956, 33)]))
+        self.assertTrue(fn(0, 33, 1470, 923, [(1470, 956, 0)]))
+        # Notched MacBook Pro 14" and 16"
+        self.assertTrue(fn(0, 37, 1512, 945, [(1512, 982, 37)]))
+        self.assertTrue(fn(0, 37, 1512, 945, [(1512, 982, 0)]))
+        self.assertTrue(fn(0, 37, 1728, 1080, [(1728, 1117, 37)]))
+        # Windowed and maximized non-notched displays must stay False
+        self.assertFalse(fn(100, 100, 1280, 832, [(1470, 956, 33)]))
+        self.assertFalse(fn(100, 100, 640, 448, [(1470, 956, 33)]))
+        self.assertFalse(fn(0, 25, 1440, 875, [(1440, 900, 0)]))
+        self.assertFalse(fn(0, 25, 1920, 1055, [(1920, 1080, 0)]))
+
+    def test_report_title_bar_pt_ignored_in_fullscreen(self):
+        win = self.macos_window.MacHwndWindow.__new__(self.macos_window.MacHwndWindow)
+        win.hwnd = 1208
+        win.window_width = 1470
+        win.window_height = 923
+        win.client_width = 1470
+        win.client_height = 923
+        win.height = 923
+        win.title_bar_pt = 0
+        win._win_y = 33
+        win.frame_aspect_ratio = 0
+        win._detected_title_bar_map = {}
+
+        win.is_fullscreen = True
+        win.report_title_bar_pt(32)
+        self.assertEqual(win.title_bar_pt, 0)
+        self.assertEqual(win._detected_title_bar_map, {})
+
+        win.is_fullscreen = False
+        win.report_title_bar_pt(32)
+        self.assertEqual(win.title_bar_pt, 32)
+        self.assertEqual(win._detected_title_bar_map[(1208, 1470, 923)], 32)
+
+    def test_should_accept_detected_title_bar(self):
+        fn = self.capture._should_accept_detected_title_bar
+        # Reject false-positive crops on already-valid borderless/fullscreen frames
+        self.assertFalse(fn(2560, 1607, 56, configured='16:10'))
+        self.assertFalse(fn(2560, 1607, 56, configured='Auto'))
+        self.assertFalse(fn(2560, 1600, 47, configured='16:10'))
+        # Accept genuine macOS windowed title bars
+        self.assertTrue(fn(1280, 896, 64, configured='16:10'))
+        self.assertTrue(fn(1280, 896, 64, configured='Auto'))
+        self.assertTrue(fn(2560, 1664, 64, configured='16:10'))
+        self.assertTrue(fn(1280, 748, 28, configured='16:9'))
+        self.assertTrue(fn(1280, 748, 28, configured='Auto'))
+
+    def test_crop_frame_for_window_skips_false_crop_and_aligns_windowed_crop(self):
+        np = self.np
+        gc_16_10 = types.SimpleNamespace(get_config=lambda name: {'Screen Aspect Ratio': '16:10'} if name == 'macOS Config' else {})
+
+        # Synthetic 2560x1607 frame with dark 56px top band that triggers detect_title_bar_px
+        fs_frame = np.full((1607, 2560, 3), 200, dtype=np.uint8)
+        fs_frame[:56, :] = 30
+        for is_fs in (True, False):
+            win = types.SimpleNamespace(
+                is_fullscreen=is_fs,
+                window_width=1470,
+                window_height=923,
+                title_bar_pt=0,
+                scaling=2.0,
+                global_config=gc_16_10,
+                report_title_bar_pt=Mock(),
+            )
+            out = self.capture._crop_frame_for_window(fs_frame, win)
+            self.assertEqual(out.shape, (1607, 2560, 3))
+            win.report_title_bar_pt.assert_not_called()
+
+        # Synthetic windowed 1280x896 (logical 640x448 @2x) with 64px title bar
+        win_frame = np.full((896, 1280, 3), 200, dtype=np.uint8)
+        win_frame[:64, :] = 30
+        win = types.SimpleNamespace(
+            is_fullscreen=False,
+            window_width=640,
+            window_height=448,
+            title_bar_pt=0,
+            scaling=2.0,
+            global_config=gc_16_10,
+            report_title_bar_pt=Mock(),
+        )
+        out = self.capture._crop_frame_for_window(win_frame, win)
+        self.assertEqual(out.shape, (832, 1280, 3))
+        win.report_title_bar_pt.assert_called_once_with(32)
+
+
+class TestSCKStreamStability(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        _, cls.capture, cls.fake_stream_cls, cls.fake_sck, _ = _import_stubbed_macos_window_and_capture()
+
+    def setUp(self):
+        self.fake_stream_cls.created.clear()
+
+    def _make_method(self, hwnd, width, height):
+        hwnd_win = types.SimpleNamespace(hwnd=hwnd, window_width=width, window_height=height, scaling=2.0)
+        method = self.capture.MacSCKCaptureMethod(hwnd_win)
+        method._dispatch_queue = object()
+        return method, hwnd_win
+
+    def test_ensure_stream_rejects_tiny_window_and_debounces_resizes(self):
+        method, hwnd_win = self._make_method(1208, 143, 90)
+        with patch.object(self.capture, 'ScreenCaptureKit', self.fake_sck), \
+                patch.object(method, '_find_sc_window') as find_win:
+            self.assertFalse(method._ensure_stream())
+            find_win.assert_not_called()
+
+        # Logical window looks large, but SCWindow.frame() shrank mid-animation
+        hwnd_win.window_width, hwnd_win.window_height = 1470, 923
+        tiny_sc_win = types.SimpleNamespace(frame=lambda: types.SimpleNamespace(size=types.SimpleNamespace(width=143, height=90)))
+        with patch.object(self.capture, 'ScreenCaptureKit', self.fake_sck), \
+                patch.object(method, '_find_sc_window', return_value=tiny_sc_win):
+            self.assertFalse(method._ensure_stream())
+            self.assertIsNone(method._stream)
+
+        # Start real stream at 1470x923
+        sc_win_1470 = types.SimpleNamespace(frame=lambda: types.SimpleNamespace(size=types.SimpleNamespace(width=1470, height=923)))
+        with patch.object(self.capture, 'ScreenCaptureKit', self.fake_sck), \
+                patch.object(method, '_find_sc_window', return_value=sc_win_1470), \
+                patch.object(method, '_stop_stream', wraps=method._stop_stream) as stop_spy, \
+                patch.object(self.capture.time, 'monotonic', side_effect=[10.0, 10.2, 10.4, 11.0, 11.6]):
+            self.assertTrue(method._ensure_stream())
+            self.assertEqual(method._stream_size, (1470, 923))
+            initial_stream = method._stream
+            stop_spy.reset_mock()
+
+            # Transient animation sizes within < 0.5s keep the existing stream
+            for w, h in ((1149, 722), (689, 433), (909, 571)):
+                hwnd_win.window_width, hwnd_win.window_height = w, h
+                self.assertTrue(method._ensure_stream())
+                self.assertIs(method._stream, initial_stream)
+            stop_spy.assert_not_called()
+
+            # Settled valid resize: first sighting starts timer (t=11.0), second after >=0.5s restarts ONCE (t=11.6)
+            sc_win_640 = types.SimpleNamespace(frame=lambda: types.SimpleNamespace(size=types.SimpleNamespace(width=640, height=448)))
+            with patch.object(method, '_find_sc_window', return_value=sc_win_640):
+                hwnd_win.window_width, hwnd_win.window_height = 640, 448
+                self.assertTrue(method._ensure_stream())
+                self.assertIs(method._stream, initial_stream)
+                stop_spy.assert_not_called()
+
+                self.assertTrue(method._ensure_stream())
+                stop_spy.assert_called_once()
+                self.assertIsNot(method._stream, initial_stream)
+                self.assertEqual(method._stream_size, (640, 448))
+
+
 if __name__ == '__main__':
     unittest.main()

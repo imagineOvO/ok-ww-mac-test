@@ -18,6 +18,21 @@ logger = Logger.get_logger(__name__)
 
 MAX_CAPTURE_WIDTH = 2560
 SCK_CONTENT_TIMEOUT = 3.0
+MIN_STREAM_LOGICAL_WIDTH = 400
+MIN_STREAM_LOGICAL_HEIGHT = 250
+MIN_FRAME_WIDTH = 400
+MIN_FRAME_HEIGHT = 250
+STREAM_RESIZE_SETTLE_SECONDS = 0.5
+_STREAM_SIZE_TOLERANCE_PT = 2
+
+
+def _is_tiny_window_size(width: int, height: int) -> bool:
+    return (width > 0 and width < MIN_STREAM_LOGICAL_WIDTH) or (height > 0 and height < MIN_STREAM_LOGICAL_HEIGHT)
+
+
+def _sizes_match(a, b) -> bool:
+    return (abs(a[0] - b[0]) <= _STREAM_SIZE_TOLERANCE_PT
+            and abs(a[1] - b[1]) <= _STREAM_SIZE_TOLERANCE_PT)
 
 
 def _create_gcd_serial_queue(label: bytes = b'com.okww.sck'):
@@ -88,25 +103,68 @@ def detect_title_bar_px(frame: np.ndarray, scaling: float = 1.0) -> int:
     return 0
 
 
+def _should_accept_detected_title_bar(frame_w: int, frame_h: int, crop_px: int, configured=None) -> bool:
+    if frame_w <= 0 or frame_h <= 0 or crop_px <= 0 or crop_px >= frame_h - 10:
+        return False
+    from src.macos_support.aspect_ratio import (
+        ASPECT_RATIO_16_10,
+        ASPECT_RATIO_16_9,
+        RATIO_16_10,
+        RATIO_16_9,
+        get_configured_aspect_ratio,
+        is_supported_macos_resolution,
+        normalize_aspect_ratio_setting,
+    )
+    setting = normalize_aspect_ratio_setting(
+        configured if configured is not None else get_configured_aspect_ratio()
+    )
+    cropped_ok, _ = is_supported_macos_resolution(frame_w, frame_h - crop_px, configured=setting, min_size=None)
+    if not cropped_ok:
+        return False
+    old_ratio = float(frame_w) / float(frame_h)
+    new_ratio = float(frame_w) / float(frame_h - crop_px)
+    if setting == ASPECT_RATIO_16_10:
+        targets = (RATIO_16_10,)
+    elif setting == ASPECT_RATIO_16_9:
+        targets = (RATIO_16_9,)
+    else:
+        targets = (RATIO_16_10, RATIO_16_9)
+    return min(abs(new_ratio - t) for t in targets) < min(abs(old_ratio - t) for t in targets)
+
+
 def _crop_frame_for_window(frame: np.ndarray, hwnd_window) -> np.ndarray:
     if frame is None:
         return None
+    if hwnd_window is not None and getattr(hwnd_window, 'is_fullscreen', False):
+        return frame
     ratio = _title_bar_ratio(hwnd_window)
     if ratio > 0.0:
         return _crop_title_bar(frame, ratio)
-    if hwnd_window is not None and not getattr(hwnd_window, 'is_fullscreen', False):
+    if hwnd_window is not None:
         scaling = float(getattr(hwnd_window, 'scaling', 1.0) or 1.0)
         win_w = float(getattr(hwnd_window, 'window_width', 0.0) or 0.0)
+        win_h = float(getattr(hwnd_window, 'window_height', 0.0) or 0.0)
         if win_w > 0.0 and frame.shape[1] > 0:
             effective_scale = float(frame.shape[1]) / win_w
         else:
             effective_scale = scaling
         crop_px = detect_title_bar_px(frame, effective_scale)
         if 0 < crop_px < frame.shape[0] - 10:
-            report_pt = getattr(hwnd_window, 'report_title_bar_pt', None)
-            if callable(report_pt) and effective_scale > 0.0:
-                report_pt(crop_px / effective_scale)
-            return np.ascontiguousarray(frame[crop_px:])
+            from src.macos_support.aspect_ratio import get_configured_aspect_ratio
+            configured = get_configured_aspect_ratio(getattr(hwnd_window, 'global_config', None))
+            if not _should_accept_detected_title_bar(frame.shape[1], frame.shape[0], crop_px, configured=configured):
+                return frame
+            aligned_crop = crop_px
+            title_pt = max(0, min(56, int(round(crop_px / effective_scale)))) if effective_scale > 0.0 else 0
+            if title_pt > 0:
+                report_pt = getattr(hwnd_window, 'report_title_bar_pt', None)
+                if callable(report_pt):
+                    report_pt(title_pt)
+                if win_h > 0.0:
+                    candidate = int(round(frame.shape[0] * (float(title_pt) / win_h)))
+                    if 0 < candidate < frame.shape[0] - 10:
+                        aligned_crop = candidate
+            return np.ascontiguousarray(frame[aligned_crop:])
     return frame
 
 
@@ -163,6 +221,8 @@ class MacCGWindowCaptureMethod(BaseWindowsCaptureMethod):
             max_width=MAX_CAPTURE_WIDTH,
             title_bar_ratio=0.0,
         )
+        if bgr is None or bgr.shape[1] < MIN_FRAME_WIDTH or bgr.shape[0] < MIN_FRAME_HEIGHT:
+            return None
         return _crop_frame_for_window(bgr, self._hwnd_window)
 
 
@@ -210,6 +270,8 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
         self._sc_filter = None
         self._stream_hwnd = 0
         self._stream_size = (0, 0)
+        self._pending_size = None
+        self._pending_size_since = 0.0
         self._latest_frame = None
         self._failed = False
         self._fallback = MacCGWindowCaptureMethod(hwnd_window)
@@ -225,7 +287,7 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
             width = int(Quartz.CVPixelBufferGetWidth(pixel_buffer))
             height = int(Quartz.CVPixelBufferGetHeight(pixel_buffer))
             bpr = int(Quartz.CVPixelBufferGetBytesPerRow(pixel_buffer))
-            if width <= 10 or height <= 10 or bpr < width * 4:
+            if width < MIN_FRAME_WIDTH or height < MIN_FRAME_HEIGHT or bpr < width * 4:
                 return
             base = Quartz.CVPixelBufferGetBaseAddress(pixel_buffer)
             if base is None:
@@ -301,6 +363,8 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
             self._sc_config = None
             self._stream_hwnd = 0
             self._stream_size = (0, 0)
+            self._pending_size = None
+            self._pending_size_since = 0.0
             with self._lock:
                 self._latest_frame = None
 
@@ -309,15 +373,36 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
             return False
         hwnd = int(self._hwnd_window.hwnd)
         cur_size = (int(self._hwnd_window.window_width), int(self._hwnd_window.window_height))
+        cur_too_small = _is_tiny_window_size(cur_size[0], cur_size[1])
         if self._stream is not None and self._stream_hwnd == hwnd:
-            if cur_size[0] < 400 or cur_size[1] < 250 or self._stream_size == cur_size:
+            if cur_too_small or cur_size == (0, 0) or _sizes_match(self._stream_size, cur_size):
+                self._pending_size = None
+                self._pending_size_since = 0.0
                 return True
+            now = time.monotonic()
+            if self._pending_size is None or not _sizes_match(self._pending_size, cur_size):
+                self._pending_size = cur_size
+                self._pending_size_since = now
+                return True
+            if (now - self._pending_size_since) < STREAM_RESIZE_SETTLE_SECONDS:
+                return True
+            self._pending_size = None
+            self._pending_size_since = 0.0
+        elif cur_too_small:
+            return False
 
         self._stop_stream()
         self._failed = False
         try:
             sc_window = self._find_sc_window(hwnd)
             if sc_window is None:
+                return False
+            rect = sc_window.frame()
+            if rect.size.width < MIN_STREAM_LOGICAL_WIDTH or rect.size.height < MIN_STREAM_LOGICAL_HEIGHT:
+                logger.debug(
+                    f'Skipping SCK stream start for tiny hwnd={hwnd} '
+                    f'({rect.size.width}x{rect.size.height})'
+                )
                 return False
             config, width, height = self._build_stream_config(sc_window)
             content_filter = ScreenCaptureKit.SCContentFilter.alloc().initWithDesktopIndependentWindow_(sc_window)
@@ -353,7 +438,7 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
             self._stream = stream
             self._delegate = delegate
             self._stream_hwnd = hwnd
-            self._stream_size = cur_size
+            self._stream_size = (int(round(rect.size.width)), int(round(rect.size.height)))
             self._failed = False
             logger.info(f'SCK capture stream started for hwnd={hwnd} ({width}x{height})')
             return True
@@ -401,6 +486,8 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
                 max_width=MAX_CAPTURE_WIDTH,
                 title_bar_ratio=0.0,
             )
+            if bgr is None or bgr.shape[1] < MIN_FRAME_WIDTH or bgr.shape[0] < MIN_FRAME_HEIGHT:
+                return None
             return _crop_frame_for_window(bgr, self._hwnd_window)
         except Exception as error:
             logger.debug(f'SCScreenshotManager capture failed: {error}')
@@ -415,6 +502,8 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
         self._sc_filter = None
         self._stream_hwnd = 0
         self._stream_size = (0, 0)
+        self._pending_size = None
+        self._pending_size_since = 0.0
         with self._lock:
             self._latest_frame = None
         if stream is not None:
@@ -434,6 +523,10 @@ class MacSCKCaptureMethod(BaseWindowsCaptureMethod):
         if self._hwnd_window is None or not self._hwnd_window.hwnd:
             return None
         hwnd = int(self._hwnd_window.hwnd)
+        cur_w = int(getattr(self._hwnd_window, 'window_width', 0) or 0)
+        cur_h = int(getattr(self._hwnd_window, 'window_height', 0) or 0)
+        if self._stream is None and _is_tiny_window_size(cur_w, cur_h):
+            return None
         self._fallback.hwnd_window = self._hwnd_window
         self._fallback.exit_event = self.exit_event
         if hwnd != self._stream_hwnd:
