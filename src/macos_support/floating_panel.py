@@ -1750,7 +1750,7 @@ def _build_qt_classes():
         def enter_floating_mode_on_launch(self) -> None:
             if self._is_main_window_visible():
                 self.main_window.hide()
-            set_macos_activation_policy(accessory=True)
+            set_macos_activation_policy(accessory=False)
             self.panel.show_floating()
 
         def switch_to_floating_window(self) -> None:
@@ -1758,7 +1758,7 @@ def _build_qt_classes():
                 return
             if self._is_main_window_visible():
                 self.main_window.hide()
-            set_macos_activation_policy(accessory=True)
+            set_macos_activation_policy(accessory=False)
             self.panel.show_floating()
 
         def open_full_window(self) -> None:
@@ -1791,7 +1791,7 @@ def _build_qt_classes():
                 mw.activateWindow()
 
         def on_full_window_hidden(self) -> None:
-            set_macos_activation_policy(accessory=True)
+            set_macos_activation_policy(accessory=False)
 
         def toggle_floating_panel(self) -> None:
             if self._disposed or not shiboken6.isValid(self.panel):
@@ -1801,7 +1801,7 @@ def _build_qt_classes():
             elif self._is_main_window_visible():
                 self.switch_to_floating_window()
             else:
-                set_macos_activation_policy(accessory=True)
+                set_macos_activation_policy(accessory=False)
                 self.panel.show_floating()
 
         def dispose(self) -> None:

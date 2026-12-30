@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = [
+#   "ds-store>=1.3.1",
+#   "mac-alias>=2.2.2",
+# ]
+# ///
 """Build a self-contained macOS Apple Silicon (.app + .dmg) release bundle for OK-WW."""
 
 from __future__ import annotations
@@ -26,24 +33,26 @@ DMG_WINDOW_WIDTH = 640
 DMG_WINDOW_HEIGHT = 420
 DMG_ICON_SIZE = 128
 DMG_ICON_X = 320
-DMG_ICON_Y = 178
+DMG_ICON_Y = 172
 DMG_BG_DIRNAME = ".background"
-DMG_BG_FILENAME = "background.png"
+DMG_BG_FILENAME = "background.tiff"
 
 _DMG_BG_OBJC = r"""
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#import <stdlib.h>
 #import <stdio.h>
 
 static void draw_glow(CGContextRef ctx, CGPoint center, CGFloat radius,
                       CGFloat r, CGFloat g, CGFloat b, CGFloat alpha) {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-    CGFloat comps[8] = {
+    CGFloat comps[12] = {
         r, g, b, alpha,
+        r, g, b, alpha * 0.42,
         r, g, b, 0.0,
     };
-    CGFloat locs[2] = { 0.0, 1.0 };
-    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 2);
+    CGFloat locs[3] = { 0.0, 0.5, 1.0 };
+    CGGradientRef grad = CGGradientCreateWithColorComponents(cs, comps, locs, 3);
     CGContextDrawRadialGradient(ctx, grad, center, 0.0, center, radius, 0);
     CGGradientRelease(grad);
     CGColorSpaceRelease(cs);
@@ -63,16 +72,18 @@ static void draw_centered_text(NSString *text, NSFont *font, NSColor *color,
 
 int main(int argc, char *argv[]) {
     @autoreleasepool {
-        if (argc < 3) {
-            fprintf(stderr, "Usage: gen_dmg_bg <out.png> <app_name>\n");
+        if (argc < 2) {
+            fprintf(stderr, "Usage: gen_dmg_bg <out.png> [scale]\n");
             return 2;
         }
         NSString *outPath = [NSString stringWithUTF8String:argv[1]];
-        NSString *appName = [NSString stringWithUTF8String:argv[2]];
+        NSInteger scale = (argc >= 3) ? (NSInteger)strtol(argv[2], NULL, 10) : 2;
+        if (scale != 1 && scale != 2) {
+            scale = 2;
+        }
 
         const CGFloat logicalW = 640.0;
         const CGFloat logicalH = 420.0;
-        const NSInteger scale = 2;
         const NSInteger pxW = (NSInteger)(logicalW * scale);
         const NSInteger pxH = (NSInteger)(logicalH * scale);
 
@@ -101,13 +112,14 @@ int main(int argc, char *argv[]) {
         CGContextSetFillColorWithColor(ctx, [[NSColor whiteColor] CGColor]);
         CGContextFillRect(ctx, CGRectMake(0, 0, logicalW, logicalH));
 
-        // Subtle pastel radial halo centered behind the single app icon (320, 178 from top).
-        draw_glow(ctx, CGPointMake(272.0, logicalH - 142.0), 145.0, 0.99, 0.78, 0.36, 0.24);
-        draw_glow(ctx, CGPointMake(372.0, logicalH - 196.0), 150.0, 0.36, 0.67, 0.98, 0.22);
-        draw_glow(ctx, CGPointMake(364.0, logicalH - 140.0), 135.0, 0.78, 0.56, 0.96, 0.16);
-        draw_glow(ctx, CGPointMake(274.0, logicalH - 208.0), 135.0, 0.42, 0.85, 0.62, 0.18);
+        // Soft layered blue ambient lighting surrounding the centered app icon (320, 172 from top).
+        draw_glow(ctx, CGPointMake(320.0, logicalH - 172.0), 175.0, 0.24, 0.56, 1.00, 0.30);
+        draw_glow(ctx, CGPointMake(270.0, logicalH - 144.0), 135.0, 0.40, 0.78, 1.00, 0.26);
+        draw_glow(ctx, CGPointMake(368.0, logicalH - 190.0), 140.0, 0.12, 0.44, 0.98, 0.24);
+        draw_glow(ctx, CGPointMake(278.0, logicalH - 202.0), 125.0, 0.32, 0.80, 0.98, 0.20);
+        draw_glow(ctx, CGPointMake(356.0, logicalH - 140.0), 125.0, 0.38, 0.52, 0.98, 0.18);
 
-        NSString *headline = [NSString stringWithFormat:@"Double-click %@ to open", appName];
+        NSString *headline = @"Double-click to install and open";
         NSString *subline = @"Installs automatically to Applications";
         NSColor *titleColor = [NSColor colorWithCalibratedRed:0.114 green:0.114 blue:0.122 alpha:1.0];
         NSColor *subColor = [NSColor colorWithCalibratedRed:0.388 green:0.388 blue:0.400 alpha:1.0];
@@ -117,7 +129,7 @@ int main(int argc, char *argv[]) {
             [NSFont systemFontOfSize:21.0 weight:NSFontWeightSemibold],
             titleColor,
             logicalW,
-            312.0,
+            316.0,
             logicalH
         );
         draw_centered_text(
@@ -125,7 +137,7 @@ int main(int argc, char *argv[]) {
             [NSFont systemFontOfSize:14.0 weight:NSFontWeightRegular],
             subColor,
             logicalW,
-            346.0,
+            350.0,
             logicalH
         );
 
@@ -793,19 +805,109 @@ def dmg_volume_name(raw_version: str) -> str:
     return f"{APP_NAME} {normalize_bundle_version(text)}"
 
 
-def generate_dmg_background_png(out_png: Path, app_name: str = APP_NAME) -> None:
-    """Compile and run a tiny AppKit helper to render a Retina 1280x840 Gemini-style DMG background."""
-    out_png.parent.mkdir(parents=True, exist_ok=True)
+def generate_dmg_background_png(out_path: Path, app_name: str = APP_NAME) -> None:
+    """Compile and run a tiny AppKit helper to render a HiDPI white + blue-glow DMG background."""
+    _ = app_name
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="okww_dmg_bg_") as tmp:
-        src = Path(tmp) / "gen_dmg_bg.m"
-        exe = Path(tmp) / "gen_dmg_bg"
+        tmp_path = Path(tmp)
+        src = tmp_path / "gen_dmg_bg.m"
+        exe = tmp_path / "gen_dmg_bg"
         src.write_text(_DMG_BG_OBJC, encoding="utf-8")
         _run([
             "/usr/bin/clang", "-fobjc-arc", "-O2",
             "-framework", "AppKit", "-framework", "CoreGraphics",
             "-o", str(exe), str(src),
         ])
-        _run([str(exe), str(out_png), app_name])
+        if out_path.suffix.lower() in (".tif", ".tiff"):
+            bg_1x = tmp_path / "bg_1x.png"
+            bg_2x = tmp_path / "bg_2x.png"
+            _run([str(exe), str(bg_1x), "1"])
+            _run([str(exe), str(bg_2x), "2"])
+            _run(["/usr/bin/tiffutil", "-cathidpicheck", str(bg_1x), str(bg_2x), "-out", str(out_path)])
+        else:
+            _run([str(exe), str(out_path), "2"])
+
+
+def build_dmg_ds_store_config(
+    vol_name: str,
+    bundle_name: str = BUNDLE_NAME,
+    *,
+    bg_alias_bytes: bytes | None = None,
+) -> dict:
+    """Build deterministic Finder .DS_Store records for the centered single-icon DMG window."""
+    _ = vol_name
+    left, top = 200, 120
+    bwsp = {
+        "ShowStatusBar": False,
+        "WindowBounds": f"{{{{{left}, {top}}}, {{{DMG_WINDOW_WIDTH}, {DMG_WINDOW_HEIGHT}}}}}",
+        "ContainerShowSidebar": False,
+        "PreviewPaneVisibility": False,
+        "SidebarWidth": 0,
+        "ShowTabView": False,
+        "ShowToolbar": False,
+        "ShowPathbar": False,
+        "ShowSidebar": False,
+    }
+    icvp = {
+        "viewOptionsVersion": 1,
+        "backgroundType": 2 if bg_alias_bytes else 1,
+        "backgroundColorRed": 1.0,
+        "backgroundColorGreen": 1.0,
+        "backgroundColorBlue": 1.0,
+        "gridOffsetX": 0.0,
+        "gridOffsetY": 0.0,
+        "gridSpacing": 100.0,
+        "arrangeBy": "none",
+        "showIconPreview": True,
+        "showItemInfo": False,
+        "labelOnBottom": True,
+        "textSize": 14.0,
+        "iconSize": float(DMG_ICON_SIZE),
+        "scrollPositionX": 0.0,
+        "scrollPositionY": 0.0,
+    }
+    if bg_alias_bytes:
+        icvp["backgroundImageAlias"] = bg_alias_bytes
+    return {
+        "bwsp": bwsp,
+        "icvp": icvp,
+        "icvl": (b"type", b"icnv"),
+        "icon_locations": {bundle_name: (DMG_ICON_X, DMG_ICON_Y)},
+    }
+
+
+def _can_write_ds_store() -> bool:
+    try:
+        import ds_store  # noqa: F401
+        import mac_alias  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def write_dmg_ds_store(mount_path: Path, vol_name: str, bundle_name: str = BUNDLE_NAME) -> bool:
+    """Write Finder .DS_Store directly via ds_store and mac_alias without needing Finder AppleScript."""
+    try:
+        from ds_store import DSStore
+        from mac_alias import Alias
+    except ImportError:
+        return False
+
+    bg_path = mount_path / DMG_BG_DIRNAME / DMG_BG_FILENAME
+    alias = Alias.for_file(str(bg_path))
+    alias.volume.posix_path = f"/Volumes/{vol_name}".encode("utf-8")
+    cfg = build_dmg_ds_store_config(vol_name, bundle_name, bg_alias_bytes=alias.to_bytes())
+
+    ds_path = mount_path / ".DS_Store"
+    with DSStore.open(str(ds_path), "w+") as store:
+        store["."]["vSrn"] = ("long", 1)
+        store["."]["bwsp"] = cfg["bwsp"]
+        store["."]["icvp"] = cfg["icvp"]
+        store["."]["icvl"] = cfg["icvl"]
+        for name, location in cfg["icon_locations"].items():
+            store[name]["Iloc"] = location
+    return True
 
 
 def _applescript_quote(value: str) -> str:
@@ -933,12 +1035,12 @@ def create_dmg(app_path: Path, out_dmg: Path, version: str = "") -> str:
         if resize_proc.returncode != 0:
             print(f"Note: hdiutil resize skipped ({resize_proc.stderr.strip()})", flush=True)
 
+        attach_cmd = ["/usr/bin/hdiutil", "attach", "-readwrite", "-noverify", "-noautoopen"]
+        if _can_write_ds_store():
+            attach_cmd.append("-nobrowse")
+        attach_cmd.extend(["-plist", str(rw_dmg)])
         attach_proc = subprocess.run(
-            [
-                "/usr/bin/hdiutil", "attach",
-                "-readwrite", "-noverify", "-noautoopen", "-plist",
-                str(rw_dmg),
-            ],
+            attach_cmd,
             capture_output=True,
             check=True,
         )
@@ -946,28 +1048,36 @@ def create_dmg(app_path: Path, out_dmg: Path, version: str = "") -> str:
         if mount_path is None:
             raise RuntimeError(f"Failed to determine mount point for writable DMG {rw_dmg}")
         try:
-            subprocess.run(["/usr/bin/chflags", "hidden", str(mount_path / DMG_BG_DIRNAME)], check=False)
-            _set_custom_volume_icon_flag(mount_path)
-            script = build_finder_applescript(mount_path.name, BUNDLE_NAME)
-            try:
-                os_proc = subprocess.run(
-                    ["/usr/bin/osascript", "-"],
-                    input=script,
-                    text=True,
-                    capture_output=True,
-                    timeout=25,
-                    check=False,
-                )
-                if os_proc.returncode != 0:
-                    print(
-                        f"Warning: Finder DMG styling returned {os_proc.returncode}: "
-                        f"{os_proc.stderr.strip()}",
-                        flush=True,
+            styled = write_dmg_ds_store(mount_path, vol_name, BUNDLE_NAME)
+            if not styled:
+                script = build_finder_applescript(mount_path.name, BUNDLE_NAME)
+                try:
+                    os_proc = subprocess.run(
+                        ["/usr/bin/osascript", "-"],
+                        input=script,
+                        text=True,
+                        capture_output=True,
+                        timeout=25,
+                        check=False,
                     )
-            except Exception as error:
-                print(f"Warning: Finder DMG styling skipped ({error})", flush=True)
+                    if os_proc.returncode != 0:
+                        print(
+                            f"Warning: Finder DMG styling returned {os_proc.returncode}: "
+                            f"{os_proc.stderr.strip()}",
+                            flush=True,
+                        )
+                except Exception as error:
+                    print(f"Warning: Finder DMG styling skipped ({error})", flush=True)
+                time.sleep(1.0)
+            subprocess.run(["/usr/bin/chflags", "hidden", str(mount_path / DMG_BG_DIRNAME)], check=False)
+            setfile = Path("/usr/bin/SetFile")
+            if setfile.is_file():
+                subprocess.run([str(setfile), "-a", "E", str(mount_path / BUNDLE_NAME)], check=False)
+            _set_custom_volume_icon_flag(mount_path)
+            for leftover in (".Trashes", ".fseventsd"):
+                shutil.rmtree(mount_path / leftover, ignore_errors=True)
             subprocess.run(["/bin/sync"], check=False)
-            time.sleep(1.0)
+            time.sleep(0.5)
         finally:
             detach_target = dev_entry or str(mount_path)
             detach_proc = subprocess.run(
@@ -1019,10 +1129,13 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
         try:
             launcher = mnt / BUNDLE_NAME / "Contents" / "MacOS" / APP_NAME
             bg_file = mnt / DMG_BG_DIRNAME / DMG_BG_FILENAME
+            ds_store_file = mnt / ".DS_Store"
             if not launcher.is_file():
                 raise FileNotFoundError(f"Missing launcher inside mounted DMG: {launcher}")
             if not bg_file.is_file():
                 raise FileNotFoundError(f"Missing DMG background image inside mounted DMG: {bg_file}")
+            if not ds_store_file.is_file() or ds_store_file.stat().st_size == 0:
+                raise FileNotFoundError(f"Missing or empty .DS_Store inside mounted DMG: {ds_store_file}")
             if (mnt / "Applications").exists() or (mnt / "Applications").is_symlink():
                 raise RuntimeError("Unexpected Applications entry in single-icon Gemini-style DMG")
 

@@ -1,5 +1,7 @@
-"""Native macOS menu bar (system tray) menu with active task status and on-demand launcher."""
+"""Native macOS Dock menu with active task status and on-demand launcher (no top menu bar icon)."""
 
+import os
+import sys
 import time
 
 from PySide6.QtCore import QObject, Signal
@@ -169,8 +171,87 @@ def _format_tagged_label(base: str, tag: str, locale_name: str) -> str:
     return f'{base}（{tag}）'
 
 
+_DOCK_MENU_BRIDGE_CLS = None
+
+
+def _hide_tray_icon(tray) -> None:
+    if tray is None:
+        return
+    try:
+        if callable(getattr(tray, 'hide', None)):
+            tray.hide()
+    except Exception:
+        pass
+    try:
+        if callable(getattr(tray, 'setVisible', None)):
+            tray.setVisible(False)
+    except Exception:
+        pass
+
+
+def _safe_trigger(fn) -> None:
+    try:
+        fn()
+    except RuntimeError:
+        pass
+
+
+def _get_dock_menu_bridge_class():
+    global _DOCK_MENU_BRIDGE_CLS
+    if _DOCK_MENU_BRIDGE_CLS is not None:
+        return _DOCK_MENU_BRIDGE_CLS
+    try:
+        import Foundation
+        import objc
+
+        class _OKWWDockMenuBridge(Foundation.NSObject):
+            def menuWillOpen_(self, _menu):
+                ctrl = getattr(self, '_ctrl', None)
+                if ctrl is None or getattr(ctrl, '_disposed', True):
+                    return
+                try:
+                    if shiboken6.isValid(ctrl):
+                        ctrl.rebuild()
+                except Exception:
+                    pass
+
+            def menuNeedsUpdate_(self, _menu):
+                ctrl = getattr(self, '_ctrl', None)
+                if ctrl is None or getattr(ctrl, '_disposed', True):
+                    return
+                try:
+                    if shiboken6.isValid(ctrl):
+                        ctrl.rebuild()
+                except Exception:
+                    pass
+
+            @objc.typedSelector(b'v@:@')
+            def handleDockMenuAction_(self, sender):
+                ctrl = getattr(self, '_ctrl', None)
+                if ctrl is None or getattr(ctrl, '_disposed', True):
+                    return
+                try:
+                    tag = int(sender.tag())
+                except Exception:
+                    return
+                cb = ctrl._native_callbacks.get(tag)
+                if not callable(cb):
+                    return
+                try:
+                    from PySide6.QtCore import QTimer
+                    QTimer.singleShot(0, cb)
+                except Exception:
+                    cb()
+
+        _DOCK_MENU_BRIDGE_CLS = _OKWWDockMenuBridge
+        return _DOCK_MENU_BRIDGE_CLS
+    except Exception as error:
+        logger.debug(f'Could not define macOS Dock menu bridge class: {error}')
+        return None
+
+
 class MacOSTrayMenuController(QObject):
-    """Keeps the macOS menu bar menu updated with working task status and on-demand launchers."""
+    """Keeps the macOS Dock menu updated with working task status and on-demand launchers."""
 
     _rebuild_requested = Signal()
 
@@ -178,22 +259,134 @@ class MacOSTrayMenuController(QObject):
         super().__init__(main_window)
         self.main_window = main_window
         self.tray = getattr(main_window, 'tray', None)
-        if menu is not None:
-            self.menu = menu
-        else:
-            existing = self.tray.contextMenu() if self.tray is not None else None
-            if existing is None:
-                existing = QMenu(main_window)
-                if self.tray is not None:
-                    self.tray.setContextMenu(existing)
-            self.menu = existing
+        if self.tray is not None:
+            _hide_tray_icon(self.tray)
+        self.menu = menu if menu is not None else QMenu(main_window)
 
-        # Keep strong Python references so PySide6 never GCs open submenus.
+        # Keep strong Python references so PySide6 / PyObjC never GC open submenus or delegate.
         self._submenus: list[QMenu] = []
+        self._ns_menu = None
+        self._ns_bridge = None
+        self._ns_submenus: list = []
+        self._native_callbacks: dict[int, object] = {}
+        self._rebuilding = False
+        self._disposed = False
+
         self._rebuild_requested.connect(self.rebuild)
         self.menu.aboutToShow.connect(self.rebuild)
         self._connect_events()
+        self._attach_native_dock_menu()
         self.rebuild()
+
+    def _attach_native_dock_menu(self) -> bool:
+        if sys.platform != 'darwin' or os.environ.get('QT_QPA_PLATFORM') == 'offscreen':
+            return False
+        try:
+            import AppKit
+
+            ns_app = AppKit.NSApplication.sharedApplication()
+            delegate = ns_app.delegate() if ns_app is not None else None
+            if delegate is not None and delegate.respondsToSelector_('setDockMenu:'):
+                bridge_cls = _get_dock_menu_bridge_class()
+                if bridge_cls is not None:
+                    ns_menu = AppKit.NSMenu.alloc().initWithTitle_('OK-WW')
+                    ns_menu.setAutoenablesItems_(False)
+                    bridge = bridge_cls.alloc().init()
+                    bridge._ctrl = self
+                    ns_menu.setDelegate_(bridge)
+                    delegate.setDockMenu_(ns_menu)
+                    self._ns_menu = ns_menu
+                    self._ns_bridge = bridge
+                    return True
+        except Exception as error:
+            logger.debug(f'Could not attach native AppKit Dock menu: {error}')
+        set_dock = getattr(self.menu, 'setAsDockMenu', None)
+        if callable(set_dock):
+            try:
+                set_dock()
+                return True
+            except Exception as error:
+                logger.debug(f'Could not call QMenu.setAsDockMenu(): {error}')
+        return False
+
+    def _sync_native_dock_menu(self) -> None:
+        if self._ns_menu is None or self._disposed:
+            return
+        try:
+            import AppKit
+
+            self._ns_menu.removeAllItems()
+            self._ns_submenus.clear()
+            self._native_callbacks.clear()
+            self._ns_menu.setAutoenablesItems_(False)
+            on_state = getattr(AppKit, 'NSControlStateValueOn', 1)
+
+            def _populate(qt_menu: QMenu, ns_menu) -> None:
+                ns_menu.setAutoenablesItems_(False)
+                for action in qt_menu.actions():
+                    if action.isSeparator():
+                        ns_menu.addItem_(AppKit.NSMenuItem.separatorItem())
+                        continue
+                    title = str(action.text() or '')
+                    item = AppKit.NSMenuItem.alloc().initWithTitle_action_keyEquivalent_(title, None, '')
+                    sub_qt = action.menu()
+                    if sub_qt is not None:
+                        sub_ns = AppKit.NSMenu.alloc().initWithTitle_(title)
+                        sub_ns.setAutoenablesItems_(False)
+                        _populate(sub_qt, sub_ns)
+                        item.setSubmenu_(sub_ns)
+                        self._ns_submenus.append(sub_ns)
+                    else:
+                        if action.isEnabled():
+                            tag = len(self._native_callbacks) + 1
+                            fn = action.trigger
+                            self._native_callbacks[tag] = lambda _fn=fn: _safe_trigger(_fn)
+                            item.setTag_(tag)
+                            item.setTarget_(self._ns_bridge)
+                            item.setAction_('handleDockMenuAction:')
+                        else:
+                            item.setEnabled_(False)
+                        if action.isCheckable() and action.isChecked():
+                            item.setState_(on_state)
+                    ns_menu.addItem_(item)
+
+            _populate(self.menu, self._ns_menu)
+        except Exception as error:
+            logger.debug(f'Could not sync native AppKit Dock menu: {error}')
+
+    def dispose(self) -> None:
+        if self._disposed:
+            return
+        self._disposed = True
+        ns_menu = self._ns_menu
+        self._ns_menu = None
+        if ns_menu is not None:
+            try:
+                ns_menu.setDelegate_(None)
+            except Exception:
+                pass
+            try:
+                import AppKit
+
+                ns_app = AppKit.NSApplication.sharedApplication()
+                delegate = ns_app.delegate() if ns_app is not None else None
+                if (
+                    delegate is not None
+                    and delegate.respondsToSelector_('setDockMenu:')
+                    and delegate.respondsToSelector_('dockMenu')
+                    and delegate.dockMenu() is ns_menu
+                ):
+                    delegate.setDockMenu_(None)
+            except Exception:
+                pass
+        if self._ns_bridge is not None:
+            try:
+                self._ns_bridge._ctrl = None
+            except Exception:
+                pass
+        self._ns_bridge = None
+        self._ns_submenus.clear()
+        self._native_callbacks.clear()
 
     def _connect_events(self):
         from ok.core.events import communicate
@@ -203,7 +396,7 @@ class MacOSTrayMenuController(QObject):
                 sig.connect(self._on_event)
 
     def _on_event(self, *_args):
-        if not shiboken6.isValid(self):
+        if self._disposed or not shiboken6.isValid(self):
             return
         self._rebuild_requested.emit()
 
@@ -225,9 +418,18 @@ class MacOSTrayMenuController(QObject):
             return None
 
     def rebuild(self) -> None:
+        if self._rebuilding or self._disposed:
+            return
         if not shiboken6.isValid(self.main_window) or not shiboken6.isValid(self.menu):
             return
+        self._rebuilding = True
+        try:
+            self._rebuild_inner()
+            self._sync_native_dock_menu()
+        finally:
+            self._rebuilding = False
 
+    def _rebuild_inner(self) -> None:
         self.menu.clear()
         self._submenus.clear()
 
@@ -237,17 +439,7 @@ class MacOSTrayMenuController(QObject):
         on_demand_tasks = collect_on_demand_tasks(executor, self._task_manager())
         working, queued = get_working_and_queued_tasks(executor, on_demand_tasks)
 
-        # Header
-        app_title = getattr(self.main_window, 'title', None) or 'OK-WW'
-        header_action = self.menu.addAction(str(app_title))
-        win_icon = self.main_window.windowIcon() if hasattr(self.main_window, 'windowIcon') else None
-        if win_icon is not None and not win_icon.isNull():
-            header_action.setIcon(win_icon)
-        header_action.setEnabled(False)
-
-        self.menu.addSeparator()
-
-        # Working task section
+        # Working task section (no app-name header; macOS Dock already identifies OK-WW)
         if working is not None:
             w_name = task_display_label(working)
             if getattr(working, 'paused', False):
@@ -313,7 +505,8 @@ class MacOSTrayMenuController(QObject):
 
         self.menu.addSeparator()
 
-        # Toggle Floating Panel, Show Window, Check Permissions & Exit
+        # Toggle Floating Panel, Show Window & Check Permissions
+        # (macOS Dock automatically appends Options / Show All Windows / Hide / Quit.)
         hud_ctrl = getattr(self.main_window, '_macos_floating_controller', None)
         if hud_ctrl is not None:
             badge = ''
@@ -330,11 +523,6 @@ class MacOSTrayMenuController(QObject):
 
         perm_action = self.menu.addAction(s['check_permissions'])
         perm_action.triggered.connect(self._open_permissions_dialog)
-
-        exit_action = self.menu.addAction(s['exit'])
-        tray_quit = getattr(self.main_window, 'tray_quit', None)
-        if callable(tray_quit):
-            exit_action.triggered.connect(tray_quit)
 
     def _trigger_on_demand_task(self, task) -> None:
         if getattr(task, 'running', False) and not getattr(task, 'paused', False):
@@ -403,7 +591,10 @@ class MacOSTrayMenuController(QObject):
 
 
 def install_macos_tray_menu(main_window) -> MacOSTrayMenuController | None:
-    """Attach ``MacOSTrayMenuController`` to ``main_window.tray`` if present."""
-    if main_window is None or getattr(main_window, 'tray', None) is None:
+    """Attach ``MacOSTrayMenuController`` as the macOS Dock menu and hide any menu bar tray icon."""
+    if main_window is None:
         return None
     return MacOSTrayMenuController(main_window)
+
+
+install_macos_dock_menu = install_macos_tray_menu

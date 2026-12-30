@@ -646,21 +646,49 @@ class TestMacOSDMGInstaller(unittest.TestCase):
         self.assertEqual(mod.dmg_volume_name('v4.0.3'), 'OK-WW 4.0.3')
         self.assertEqual(mod.dmg_volume_name('dev-abc12345'), 'OK-WW')
 
+        self.assertEqual(mod.DMG_BG_FILENAME, 'background.tiff')
+        self.assertEqual(mod.DMG_ICON_Y, 172)
+
         applescript = mod.build_finder_applescript('OK-WW 4.0.3')
         self.assertIn('icon size of viewOptions to 128', applescript)
-        self.assertIn('.background:background.png', applescript)
-        self.assertIn('{320, 178}', applescript)
+        self.assertIn('.background:background.tiff', applescript)
+        self.assertIn('{320, 172}', applescript)
         self.assertNotIn('Applications', applescript)
 
-        self.assertIn('Double-click %@ to open', mod._DMG_BG_OBJC)
+        ds_cfg = mod.build_dmg_ds_store_config('OK-WW 4.0.3', bg_alias_bytes=b'fake-alias')
+        bwsp = ds_cfg['bwsp']
+        self.assertFalse(bwsp['ShowToolbar'])
+        self.assertFalse(bwsp['ShowSidebar'])
+        self.assertFalse(bwsp['ShowPathbar'])
+        self.assertFalse(bwsp['ShowStatusBar'])
+        self.assertEqual(bwsp['WindowBounds'], '{{200, 120}, {640, 420}}')
+        icvp = ds_cfg['icvp']
+        self.assertEqual(icvp['backgroundType'], 2)
+        self.assertEqual(
+            (icvp['backgroundColorRed'], icvp['backgroundColorGreen'], icvp['backgroundColorBlue']),
+            (1.0, 1.0, 1.0),
+        )
+        self.assertEqual(icvp['iconSize'], 128.0)
+        self.assertEqual(icvp['backgroundImageAlias'], b'fake-alias')
+        self.assertEqual(ds_cfg['icvl'], (b'type', b'icnv'))
+        self.assertEqual(ds_cfg['icon_locations']['OK-WW.app'], (320, 172))
+
+        self.assertIn('Double-click to install and open', mod._DMG_BG_OBJC)
         self.assertIn('Installs automatically to Applications', mod._DMG_BG_OBJC)
+        self.assertIn('[NSColor whiteColor]', mod._DMG_BG_OBJC)
+        self.assertIn('0.24, 0.56, 1.00', mod._DMG_BG_OBJC)
 
         self.assertIn('site-packages/certifi/cacert.pem', mod._LAUNCHER_C)
         self.assertIn('setenv("SSL_CERT_FILE", cert_file, 0);', mod._LAUNCHER_C)
         self.assertIn('setenv("SSL_CERT_FILE", "/etc/ssl/cert.pem", 0);', mod._LAUNCHER_C)
-        verify_src = script_path.read_text(encoding='utf-8')
-        self.assertIn('assert os.path.isfile(certifi.where())', verify_src)
-        self.assertIn('assert len(_build_ssl_context().get_ca_certs()) > 0', verify_src)
+        script_src = script_path.read_text(encoding='utf-8')
+        self.assertIn('"ds-store>=1.3.1"', script_src)
+        self.assertIn('"mac-alias>=2.2.2"', script_src)
+        self.assertIn('tiffutil', script_src)
+        self.assertIn('-cathidpicheck', script_src)
+        self.assertIn('ds_store_file = mnt / ".DS_Store"', script_src)
+        self.assertIn('assert os.path.isfile(certifi.where())', script_src)
+        self.assertIn('assert len(_build_ssl_context().get_ca_certs()) > 0', script_src)
 
 
 if __name__ == '__main__':

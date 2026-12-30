@@ -941,6 +941,25 @@ def _patch_navigation_and_main_window():
             install_macos_quit_event_filter(self)
         except Exception as error:
             logger.debug(f'Skipped macOS quit event filter install: {error}')
+        tray = getattr(self, 'tray', None)
+        if tray is not None:
+            try:
+                tray.hide()
+            except Exception:
+                pass
+            try:
+                tray.setVisible(False)
+            except Exception:
+                pass
+            try:
+                tray.show = lambda: None
+            except Exception:
+                pass
+        try:
+            from src.macos_support.floating_panel import set_macos_activation_policy
+            set_macos_activation_policy(accessory=False)
+        except Exception:
+            pass
         from src.macos_support.tray_menu import install_macos_tray_menu
         self._macos_tray_controller = install_macos_tray_menu(self)
         from src.macos_support.menu_bar import install_macos_menu_bar
@@ -2100,6 +2119,13 @@ def request_macos_full_quit(main_window=None, *, app_obj=None, close_main_window
                 except Exception:
                     pass
 
+            tray_ctrl = getattr(mw, '_macos_tray_controller', None)
+            if tray_ctrl is not None and callable(getattr(tray_ctrl, 'dispose', None)):
+                try:
+                    tray_ctrl.dispose()
+                except Exception:
+                    pass
+
             for dlg_attr in ('_macos_permissions_dialog', '_macos_update_dialog'):
                 dlg = getattr(mw, dlg_attr, None)
                 if dlg is not None and _is_qt_valid(dlg):
@@ -2136,8 +2162,50 @@ def request_macos_full_quit(main_window=None, *, app_obj=None, close_main_window
             pass
 
 
+def handle_macos_application_activate(main_window) -> bool:
+    """Reopen the Full Window when clicking the OK-WW Dock icon while hidden or minimized."""
+    if main_window is None or not _is_qt_valid(main_window):
+        return False
+    if _is_object_dict_flag_set(main_window, '_macos_full_quit_done'):
+        return False
+    if getattr(main_window, 'shown', True) is False:
+        return False
+    for dlg_attr in ('_macos_permissions_dialog', '_macos_update_dialog'):
+        dlg = getattr(main_window, dlg_attr, None)
+        if dlg is not None and _is_qt_valid(dlg):
+            try:
+                if callable(getattr(dlg, 'isVisible', None)) and dlg.isVisible() is True:
+                    return False
+            except Exception:
+                pass
+    try:
+        is_hidden = callable(getattr(main_window, 'isVisible', None)) and main_window.isVisible() is False
+        is_min = callable(getattr(main_window, 'isMinimized', None)) and main_window.isMinimized() is True
+    except Exception:
+        return False
+    if is_hidden or is_min:
+        hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
+        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'open_full_window', None)):
+            hud_ctrl.open_full_window()
+            return True
+        if is_min and callable(getattr(main_window, 'showNormal', None)):
+            main_window.showNormal()
+        if callable(getattr(main_window, 'show', None)):
+            main_window.show()
+        bring = getattr(main_window, 'bring_to_front', None)
+        if callable(bring):
+            bring()
+        else:
+            if callable(getattr(main_window, 'raise_', None)):
+                main_window.raise_()
+            if callable(getattr(main_window, 'activateWindow', None)):
+                main_window.activateWindow()
+        return True
+    return False
+
+
 def install_macos_quit_event_filter(main_window=None):
-    """Install a QApplication filter so macOS Dock/Cmd+Q quit events tear down the entire app."""
+    """Install a QApplication filter for Dock/Cmd+Q quit events and Dock icon reopen clicks."""
     global _MACOS_QUIT_EVENT_FILTER, _MACOS_ACTIVE_MAIN_WINDOW
     if main_window is not None:
         _MACOS_ACTIVE_MAIN_WINDOW = main_window
@@ -2148,13 +2216,22 @@ def install_macos_quit_event_filter(main_window=None):
     qapp = QApplication.instance()
     if qapp is None:
         return None
+    if callable(getattr(qapp, 'setQuitOnLastWindowClosed', None)):
+        try:
+            qapp.setQuitOnLastWindowClosed(False)
+        except Exception:
+            pass
     if _MACOS_QUIT_EVENT_FILTER is not None and _is_qt_valid(_MACOS_QUIT_EVENT_FILTER):
         return _MACOS_QUIT_EVENT_FILTER
 
     class _MacOSQuitEventFilter(QObject):
         def eventFilter(self, _obj, event):
-            if event is not None and event.type() == QEvent.Type.Quit:
-                request_macos_full_quit(close_main_window=False)
+            if event is not None:
+                ev_type = event.type()
+                if ev_type == QEvent.Type.Quit:
+                    request_macos_full_quit(close_main_window=False)
+                elif ev_type == QEvent.Type.ApplicationActivate:
+                    handle_macos_application_activate(_MACOS_ACTIVE_MAIN_WINDOW)
             return False
 
     flt = _MacOSQuitEventFilter(qapp)

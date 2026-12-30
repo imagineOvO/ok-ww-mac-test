@@ -887,21 +887,21 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
                 patch('src.macos_support.floating_panel.configure_macos_floating_panel', return_value=True), \
                 patch('src.macos_support.floating_panel.hide_macos_floating_panel', return_value=True), \
                 patch('src.macos_support.unregister_macos_shortcut') as mock_unreg:
-            # Launch into floating mode: panel visible, MainWindow hidden, Accessory policy
+            # Launch into floating mode: panel visible, MainWindow hidden, Regular policy (Dock dot always on)
             ctrl.enter_floating_mode_on_launch()
-            mock_pol.assert_called_with(accessory=True)
+            mock_pol.assert_called_with(accessory=False)
             self.assertTrue(ctrl.panel.isVisible())
             self.assertFalse(mw.isVisible())
 
-            # Opening Full Window hides floating panel, sets Regular policy, shows MainWindow
+            # Opening Full Window hides floating panel, keeps Regular policy, shows MainWindow
             ctrl.open_full_window()
             mock_pol.assert_called_with(accessory=False)
             self.assertFalse(ctrl.panel.isVisible())
             self.assertTrue(mw.isVisible())
 
-            # Switching back to floating window hides MainWindow, sets Accessory, shows panel
+            # Switching back to floating window hides MainWindow, keeps Regular policy, shows panel
             ctrl.switch_to_floating_window()
-            mock_pol.assert_called_with(accessory=True)
+            mock_pol.assert_called_with(accessory=False)
             self.assertFalse(mw.isVisible())
             self.assertTrue(ctrl.panel.isVisible())
 
@@ -917,9 +917,12 @@ class TestFloatingHudWidgetsOffscreen(unittest.TestCase):
             ctrl.toggle_floating_panel()
             self.assertFalse(ctrl.panel.isVisible())
 
-            # Closing Full Window returns to Accessory policy
+            # Closing Full Window keeps Regular policy so the Dock dot stays visible
             ctrl.on_full_window_hidden()
-            mock_pol.assert_called_with(accessory=True)
+            mock_pol.assert_called_with(accessory=False)
+
+            for call in mock_pol.call_args_list:
+                self.assertEqual(call.kwargs.get('accessory'), False)
 
             ctrl.dispose()
             mock_unreg.assert_called()
@@ -1053,35 +1056,158 @@ class TestFloatingHudIntegration(unittest.TestCase):
     def test_tray_menu_includes_toggle_floating_panel_and_preserves_show_ok_ww_order(self):
         import os
         os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-        from PySide6.QtWidgets import QApplication, QMainWindow, QMenu
-        from src.macos_support.tray_menu import MacOSTrayMenuController
+        from PySide6.QtWidgets import QApplication, QMainWindow
+        import src.macos_support.tray_menu as tm
 
         QApplication.instance() or QApplication([])
         mw = QMainWindow()
         mw.executor = MagicMock()
         mw.executor.onetime_tasks = []
         mw.executor.current_task = None
-        mw.tray = None
+        tray_mock = MagicMock()
+        mw.tray = tray_mock
         ctrl_hud = MagicMock()
         ctrl_hud.shortcut_badge.return_value = '⌥Space'
         mw._macos_floating_controller = ctrl_hud
-        menu = QMenu()
-        with patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='en_US'), \
+
+        class _FakeNSMenuItem:
+            def __init__(self, title='', sep=False):
+                self.title = title
+                self.sep = sep
+                self.enabled = True
+                self.tag = None
+                self.target = None
+                self.action = None
+                self.submenu = None
+                self.state = 0
+
+            @classmethod
+            def separatorItem(cls):
+                return cls(sep=True)
+
+            @classmethod
+            def alloc(cls):
+                return cls()
+
+            def initWithTitle_action_keyEquivalent_(self, title, _action, _equiv):
+                self.title = title
+                return self
+
+            def setSubmenu_(self, sub):
+                self.submenu = sub
+
+            def setTag_(self, tag):
+                self.tag = tag
+
+            def setTarget_(self, target):
+                self.target = target
+
+            def setAction_(self, action):
+                self.action = action
+
+            def setEnabled_(self, enabled):
+                self.enabled = enabled
+
+            def setState_(self, state):
+                self.state = state
+
+        class _FakeNSMenu:
+            def __init__(self):
+                self.title = ''
+                self.items = []
+                self.delegate = None
+                self.autoenables = True
+
+            @classmethod
+            def alloc(cls):
+                return cls()
+
+            def initWithTitle_(self, title):
+                self.title = title
+                return self
+
+            def setAutoenablesItems_(self, val):
+                self.autoenables = val
+
+            def setDelegate_(self, dlg):
+                self.delegate = dlg
+
+            def removeAllItems(self):
+                self.items.clear()
+
+            def addItem_(self, item):
+                self.items.append(item)
+
+        class _FakeDelegate:
+            def __init__(self):
+                self._dock_menu = None
+
+            def respondsToSelector_(self, sel):
+                return sel in ('setDockMenu:', 'dockMenu')
+
+            def setDockMenu_(self, menu):
+                self._dock_menu = menu
+
+            def dockMenu(self):
+                return self._dock_menu
+
+        class _FakeBridge:
+            @classmethod
+            def alloc(cls):
+                return cls()
+
+            def init(self):
+                return self
+
+        delegate = _FakeDelegate()
+        fake_ns_app = MagicMock(delegate=MagicMock(return_value=delegate))
+        fake_appkit = types.SimpleNamespace(
+            NSApplication=types.SimpleNamespace(sharedApplication=MagicMock(return_value=fake_ns_app)),
+            NSMenu=_FakeNSMenu,
+            NSMenuItem=_FakeNSMenuItem,
+            NSControlStateValueOn=1,
+        )
+
+        env_without_offscreen = {k: v for k, v in os.environ.items() if k != 'QT_QPA_PLATFORM'}
+        with patch.dict('os.environ', env_without_offscreen, clear=True), \
+                patch.dict('sys.modules', {'AppKit': fake_appkit}), \
+                patch.object(tm.sys, 'platform', 'darwin'), \
+                patch.object(tm, '_get_dock_menu_bridge_class', return_value=_FakeBridge), \
+                patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='en_US'), \
                 patch('src.macos_support.tray_menu.collect_on_demand_tasks', return_value=[]):
-            tray_ctrl = MacOSTrayMenuController(mw, menu=menu)
-            tray_ctrl.rebuild()
-            acts = [a for a in menu.actions() if not a.isSeparator()]
+            tray_ctrl = tm.install_macos_tray_menu(mw)
+            self.assertIsNotNone(tray_ctrl)
+            tray_mock.hide.assert_called_once()
+            tray_mock.setVisible.assert_called_once_with(False)
+
+            acts = [a for a in tray_ctrl.menu.actions() if not a.isSeparator()]
             texts = [a.text() for a in acts]
+            self.assertNotIn('OK-WW', texts)
+            self.assertNotIn('Exit', texts)
+            self.assertIn('No task currently working', texts)
+            self.assertIn('Start On-Demand Task', texts)
             self.assertIn('Toggle Floating Panel (⌥Space)', texts)
             self.assertIn('Show OK-WW', texts)
+            self.assertIn('Check Permissions…', texts)
             self.assertLess(texts.index('Toggle Floating Panel (⌥Space)'), texts.index('Show OK-WW'))
             self.assertLess(texts.index('Show OK-WW'), texts.index('Check Permissions…'))
+
+            # Native AppKit Dock menu received mirrored items without Exit.
+            ns_menu = delegate.dockMenu()
+            self.assertIsNotNone(ns_menu)
+            self.assertFalse(ns_menu.autoenables)
+            ns_titles = [it.title for it in ns_menu.items if not it.sep]
+            self.assertEqual(ns_titles, texts)
+            self.assertNotIn('Exit', ns_titles)
 
             by_text = {a.text(): a for a in acts}
             by_text['Toggle Floating Panel (⌥Space)'].trigger()
             ctrl_hud.toggle_floating_panel.assert_called_once()
             by_text['Show OK-WW'].trigger()
             ctrl_hud.open_full_window.assert_called_once()
+
+            tray_ctrl.dispose()
+            self.assertIsNone(delegate.dockMenu())
         mw.deleteLater()
 
     def test_menu_bar_window_menu_includes_toggle_floating_panel(self):
@@ -1222,6 +1348,7 @@ class TestFloatingHudIntegration(unittest.TestCase):
         exit_event = threading.Event()
         executor = MagicMock()
         hud_ctrl = MagicMock()
+        tray_ctrl = MagicMock()
         perm_dlg = MagicMock()
         upd_dlg = MagicMock()
         tray = MagicMock()
@@ -1233,21 +1360,25 @@ class TestFloatingHudIntegration(unittest.TestCase):
         mw.exit_event = exit_event
         mw.executor = executor
         mw._macos_floating_controller = hud_ctrl
+        mw._macos_tray_controller = tray_ctrl
         mw._macos_permissions_dialog = perm_dlg
         mw._macos_update_dialog = upd_dlg
         mw.tray = tray
 
         with patch.object(og, 'app', ok_app), \
                 patch.object(og, 'executor', executor), \
-                patch.object(og, 'exit_event', exit_event, create=True):
+                patch.object(og, 'exit_event', exit_event, create=True), \
+                patch.object(qapp, 'setQuitOnLastWindowClosed') as mock_quit_last:
             flt = qt_ui.install_macos_quit_event_filter(mw)
             self.assertIsNotNone(flt)
+            mock_quit_last.assert_called_once_with(False)
             consumed = flt.eventFilter(qapp, QEvent(QEvent.Type.Quit))
             self.assertFalse(consumed)
 
             self.assertTrue(exit_event.is_set())
             executor.request_destroy.assert_called_once()
             hud_ctrl.dispose.assert_called_once()
+            tray_ctrl.dispose.assert_called_once()
             perm_dlg.close.assert_called_once()
             upd_dlg.close.assert_called_once()
             tray.hide.assert_called_once()
@@ -1261,7 +1392,78 @@ class TestFloatingHudIntegration(unittest.TestCase):
             mw.hide.assert_not_called()
             # Idempotent: closeEvent after QEvent.Quit must not double-dispose.
             hud_ctrl.dispose.assert_called_once()
+            tray_ctrl.dispose.assert_called_once()
             executor.request_destroy.assert_called_once()
+
+    def test_application_activate_reopens_full_window_on_dock_click(self):
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from src.macos_support import qt_ui
+
+        qapp = QApplication.instance() or QApplication([])
+        prev_filter = qt_ui._MACOS_QUIT_EVENT_FILTER
+        prev_mw = qt_ui._MACOS_ACTIVE_MAIN_WINDOW
+
+        def _cleanup():
+            flt_now = qt_ui._MACOS_QUIT_EVENT_FILTER
+            if flt_now is not None and flt_now is not prev_filter:
+                try:
+                    qapp.removeEventFilter(flt_now)
+                except Exception:
+                    pass
+                try:
+                    flt_now.deleteLater()
+                except Exception:
+                    pass
+            qt_ui._MACOS_QUIT_EVENT_FILTER = prev_filter
+            qt_ui._MACOS_ACTIVE_MAIN_WINDOW = prev_mw
+
+        self.addCleanup(_cleanup)
+        qt_ui._MACOS_QUIT_EVENT_FILTER = None
+
+        hud_ctrl = MagicMock()
+        mw = MagicMock()
+        mw._macos_floating_controller = hud_ctrl
+        mw._macos_permissions_dialog = None
+        mw._macos_update_dialog = None
+        mw.shown = True
+        mw.isVisible.return_value = False
+        mw.isMinimized.return_value = False
+        mw.__dict__['_macos_full_quit_done'] = False
+
+        # Reopens hidden Full Window via QEvent.Type.ApplicationActivate.
+        flt = qt_ui.install_macos_quit_event_filter(mw)
+        flt.eventFilter(qapp, QEvent(QEvent.Type.ApplicationActivate))
+        hud_ctrl.open_full_window.assert_called_once()
+
+        # Reopens minimized Full Window.
+        hud_ctrl.reset_mock()
+        mw.isVisible.return_value = True
+        mw.isMinimized.return_value = True
+        self.assertTrue(qt_ui.handle_macos_application_activate(mw))
+        hud_ctrl.open_full_window.assert_called_once()
+
+        # Does not reopen when a standalone permissions or update dialog is visible.
+        hud_ctrl.reset_mock()
+        mw.isVisible.return_value = False
+        mw.isMinimized.return_value = False
+        dlg = MagicMock()
+        dlg.isVisible.return_value = True
+        mw._macos_permissions_dialog = dlg
+        self.assertFalse(qt_ui.handle_macos_application_activate(mw))
+        mw._macos_permissions_dialog = None
+        mw._macos_update_dialog = dlg
+        self.assertFalse(qt_ui.handle_macos_application_activate(mw))
+        mw._macos_update_dialog = None
+        hud_ctrl.open_full_window.assert_not_called()
+
+        # Does not reopen before initial show or after full quit begins.
+        mw.shown = False
+        self.assertFalse(qt_ui.handle_macos_application_activate(mw))
+        mw.shown = True
+        mw.__dict__['_macos_full_quit_done'] = True
+        self.assertFalse(qt_ui.handle_macos_application_activate(mw))
+        hud_ctrl.open_full_window.assert_not_called()
 
     def test_app_quit_tears_down_floating_hud_dialogs_tray_and_main_window(self):
         import threading
@@ -1290,6 +1492,7 @@ class TestFloatingHudIntegration(unittest.TestCase):
         exit_event = threading.Event()
         executor = MagicMock()
         hud_ctrl = MagicMock()
+        tray_ctrl = MagicMock()
         perm_dlg = MagicMock()
         upd_dlg = MagicMock()
         tray = MagicMock()
@@ -1298,6 +1501,7 @@ class TestFloatingHudIntegration(unittest.TestCase):
         mw.exit_event = exit_event
         mw.executor = executor
         mw._macos_floating_controller = hud_ctrl
+        mw._macos_tray_controller = tray_ctrl
         mw._macos_permissions_dialog = perm_dlg
         mw._macos_update_dialog = upd_dlg
         mw.tray = tray
@@ -1323,6 +1527,7 @@ class TestFloatingHudIntegration(unittest.TestCase):
         self.assertTrue(exit_event.is_set())
         executor.request_destroy.assert_called_once()
         hud_ctrl.dispose.assert_called_once()
+        tray_ctrl.dispose.assert_called_once()
         perm_dlg.close.assert_called_once()
         upd_dlg.close.assert_called_once()
         tray.hide.assert_called_once()
