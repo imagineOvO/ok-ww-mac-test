@@ -206,3 +206,119 @@ class TestVersionRewards(unittest.TestCase):
         task.claim_mail()
         self.assertEqual([c.args[0] for c in task.click.call_args_list], [0.64])
         task.ensure_main.assert_called_once()
+
+    def _make_16_10_task(self, use_real_color=False):
+        executor = Mock()
+        executor.method.width, executor.method.height = 2000, 1255
+        executor.device_manager.supported_ratio = 16 / 9
+        executor.global_config.get_config.return_value = {}
+        executor.frame = None
+        task = DailyTask(executor, None)
+        task.config = {}
+        for name in ('click', 'ocr', 'send_key', 'back', 'ensure_main', 'info_set', 'log_info', 'log_warning',
+                     'next_frame', 'sleep'):
+            setattr(task, name, Mock())
+        if not use_real_color:
+            task.calculate_color_percentage = Mock(return_value=0)
+        return task
+
+    @staticmethod
+    def _make_yellow_check_in_frame(task, yellow_days):
+        import numpy as np
+        frame = np.full((1255, 2000, 3), 45, dtype=np.uint8)
+        for day in yellow_days:
+            bar = task._check_in_day_bar(day)
+            frame[bar.y:bar.y + bar.height, bar.x:bar.x + bar.width] = (104, 223, 251)
+        return frame
+
+    @staticmethod
+    def _check_in_16_10(task, rows):
+        header = text('推荐活动', 165, 72)
+        title = text('旷野赠礼', 1850, 200)
+        grid = [title, header]
+        for day, state in enumerate(rows):
+            row, col = divmod(day, 4)
+            dx = 0.568 + col * 0.1094
+            dy = 0.346 + row * 0.272
+            lx = dx + (0.081 if day == 6 else 0.027)
+            ly = 0.544 + row * 0.272
+            dbox = task.box_of_screen(dx - 0.005, dy - 0.005, dx + 0.005, dy + 0.005, vcenter=True)
+            lbox = task.box_of_screen(lx - 0.005, ly - 0.005, lx + 0.005, ly + 0.005, vcenter=True)
+            grid.append(text(f'{day + 1:02}', *dbox.center()))
+            grid.append(text({'C': '已领取', 'A': '可领取', 'L': '待签到'}[state], *lbox.center()))
+        return grid
+
+    def test_16_10_row2_check_in_and_bottom_sidebar_use_centered_and_full_height_bounds(self):
+        task = self._make_16_10_task()
+        header = text('推荐活动', 165, 72)
+        bottom_gift = text('旷野赠礼', 260, 1091)
+        title = text('旷野赠礼', 1850, 200)
+        row2_avail = text('可领取', 1190, 983)
+        row1_claimed = text('已领取', 1190, 677)
+        task.ocr.side_effect = [
+            [header, bottom_gift],
+            [title, row1_claimed, row2_avail],
+            [text('获得', 1000, 314)],
+        ]
+        task.check_event_gifts()
+        self.assertEqual([c.args[0].name for c in task.click.call_args_list], ['旷野赠礼', '可领取'])
+        self.assertEqual(task.click.call_args_list[1].args[0].center(), (1190, 983))
+        task.back.assert_called_once()
+
+    def test_16_10_yellow_bar_fallback_claims_single_card_when_ocr_misses_label(self):
+        task = self._make_16_10_task(use_real_color=True)
+        task.executor.frame = self._make_yellow_check_in_frame(task, yellow_days=[4])
+        title = text('旷野赠礼', 1850, 200)
+        task.ocr.side_effect = [
+            [title, text('已领取', 1190, 677), text('待签到', 1409, 983)],
+            [text('获得', 1000, 314)],
+        ]
+        self.assertTrue(task.claim_event_gift('旷野赠礼'))
+        task.click.assert_called_once()
+        clicked = task.click.call_args.args[0]
+        self.assertEqual(clicked.name, 'check_in_day_05')
+        self.assertEqual(clicked.center(), (1190, 984))
+        task.back.assert_called_once()
+
+    def test_16_10_yellow_bar_multiple_cards_and_restrictions(self):
+        task = self._make_16_10_task(use_real_color=True)
+        header = text('推荐活动', 165, 72)
+        title = text('旷野赠礼', 1850, 200)
+        siblings = [header, title, text('已领取', 1190, 677), text('待签到', 1736, 983)]
+        frame_two = self._make_yellow_check_in_frame(task, yellow_days=[4, 5])
+        frame_one = self._make_yellow_check_in_frame(task, yellow_days=[5])
+        frames = [frame_one]
+        task.executor.frame = frame_two
+        task.next_frame.side_effect = lambda: setattr(task.executor, 'frame', frames.pop(0))
+        task.ocr.side_effect = [siblings, [text('获得', 1000, 314)], siblings, [text('获得', 1000, 314)]]
+        self.assertTrue(task.claim_event_gift('旷野赠礼'))
+        self.assertEqual([c.args[0].center() for c in task.click.call_args_list], [(1190, 984), (1409, 984)])
+        self.assertEqual(task.back.call_count, 2)
+
+        # Stale frame (claimed card stays yellow) stops with False after one claim
+        task.click.reset_mock()
+        task.back.reset_mock()
+        task.executor.frame = frame_two
+        task.next_frame.side_effect = None
+        task.ocr.side_effect = [siblings, [text('获得', 1000, 314)], siblings]
+        self.assertFalse(task.claim_event_gift('旷野赠礼'))
+        task.click.assert_called_once()
+
+        # Restrictions prevent any yellow-bar click
+        task.click.reset_mock()
+        task.executor.frame = frame_two
+        for extra in (text('补签', 1600, 1100), text('奖励预览', 1600, 1100), text('购买', 1600, 1100)):
+            task.ocr.side_effect = None
+            task.ocr.return_value = siblings + [extra]
+            self.assertTrue(task.claim_event_gift('旷野赠礼'))
+        task.click.assert_not_called()
+
+    def test_16_10_multiple_check_ins_ocr_grid(self):
+        task = self._make_16_10_task()
+        grids = [self._check_in_16_10(task, s) for s in ('CAAALLL', 'CCAALLL', 'CCCALLL', 'CCCCLLL')]
+        task.ocr.side_effect = [grids[0]] + [
+            screen for i in range(3) for screen in (grids[i][::-1], [text('获得', 1000, 314)], grids[i + 1])
+        ]
+        self.assertTrue(task.claim_event_gift('旷野赠礼'))
+        self.assertEqual(task.click.call_count, 3)
+        self.assertEqual(task.back.call_count, 3)

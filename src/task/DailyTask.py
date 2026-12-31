@@ -1,7 +1,7 @@
 import re
 
 
-from ok import Logger, TaskDisabledException
+from ok import Box, Logger, TaskDisabledException
 from src.Labels import Labels
 from src.task import guide_targets as guide
 from src.task.CultivationTask import CultivationTask
@@ -39,6 +39,9 @@ CHECK_IN_STATE = re.compile(r'^(?:[待已](?:签到|簽到|[领領]取)|Claimed|
 CLAIM_GIFT = re.compile(r'^(?:(?:免费|免費|全部|可)?[领領]取(?:[奖獎][励勵])?|Claim(?: All| Rewards?)?)$', re.I)
 GIFT_RESTRICTIONS = re.compile(r'购买|購買|消耗|充值|自选|自選|兑换|兌換|purchase|spend|select one|exchange', re.I)
 REWARD_POPUP = re.compile(r'^(?:获得|獲得|获得物品|獲得物品|获得奖励|獲得獎勵|Items Obtained|Rewards Obtained)$', re.I)
+CHECK_IN_YELLOW_BAR = {'r': (210, 255), 'g': (175, 255), 'b': (20, 180)}
+CHECK_IN_EXTRA_RESTRICTIONS = re.compile('补签|支付|确认|奖励预览')
+CHECK_IN_DAY_DIGITS = re.compile(r'^0[1-7]$')
 
 
 class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
@@ -495,6 +498,66 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
             self.log_warning(f'Skipping version mail: {e}')
             self.ensure_main(time_out=20)
 
+    def _event_vertical_span(self, x1, y1, x2, y2):
+        top = self.box_of_screen(x1, y1, x2, y2)
+        bottom = self.box_of_screen(x1, y2 - 0.01, x2, y2)
+        bottom_y = bottom.y + bottom.height
+        if bottom_y > top.y + top.height:
+            return Box(top.x, top.y, top.width, bottom_y - top.y, name=top.name)
+        return top
+
+    def _check_in_day_bar(self, day):
+        row, col = divmod(day, 4)
+        x = 0.568 + col * 0.1094
+        lx = x + (0.081 if day == 6 else 0.027)
+        ly = 0.544 + row * 0.272
+        bw = 0.20 if day == 6 else 0.095
+        bh = 0.045
+        return self.box_of_screen(lx - bw / 2, ly - bh / 2, width=bw, height=bh,
+                                  vcenter=True, name=f'check_in_day_{day + 1:02}')
+
+    def _find_yellow_check_in_cards(self, texts, restrictions, check_in_states):
+        if self.find_boxes(texts, CHECK_IN_EXTRA_RESTRICTIONS, restrictions):
+            return []
+        if self.find_boxes(texts, REWARD_POPUP):
+            return []
+        yellow_cards = []
+        for day in range(7):
+            bar = self._check_in_day_bar(day)
+            if any(bar.x <= b.center()[0] <= bar.x + bar.width and bar.y <= b.center()[1] <= bar.y + bar.height
+                   for b in check_in_states):
+                continue
+            if self.calculate_color_percentage(CHECK_IN_YELLOW_BAR, bar) >= 0.35:
+                yellow_cards.append(bar)
+        return yellow_cards
+
+    def _claim_yellow_check_in_cards(self, name, initial_targets):
+        expected = [box.name for box in initial_targets]
+        current = list(initial_targets)
+        while expected:
+            if not self._claim_one_gift(name, current[0]):
+                return False
+            expected = expected[1:]
+            if not expected:
+                return True
+            self.next_frame()
+            texts = self.ocr(log=False)
+            if not self.find_boxes(texts, EVENTS_HEADER, self.box_of_screen(0, 0, 0.3, 0.12)):
+                return False
+            if len(self.find_boxes(texts, name, self.box_of_screen(0.5, 0.09, 1, 0.25))) != 1:
+                return False
+            restrictions = self._event_vertical_span(0.22, 0.1, 1, 0.96)
+            if self.find_boxes(texts, GIFT_RESTRICTIONS, restrictions):
+                return False
+            cards = self.box_of_screen(0.5, 0.3, 1, 0.86, vcenter=True)
+            check_in_states = self.find_boxes(texts, CHECK_IN_STATE, cards)
+            if not (check_in_states or len(self.find_boxes(texts, CHECK_IN_DAY_DIGITS, cards)) >= 5):
+                return False
+            current = self._find_yellow_check_in_cards(texts, restrictions, check_in_states)
+            if [box.name for box in current] != expected:
+                return False
+        return True
+
     def check_event_gifts(self):
         # F1 opens the recommended list. Pages overlap, and claiming a gift
         # can remove its notification without removing the event.
@@ -503,7 +566,7 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
             texts = self.ocr(log=False)
             if not self.find_boxes(texts, EVENTS_HEADER, self.box_of_screen(0, 0, 0.3, 0.12)):
                 return
-            sidebar = self.box_of_screen(0.078, 0.12, 0.21, 0.95)
+            sidebar = self._event_vertical_span(0.078, 0.12, 0.21, 0.95)
             for event in self.find_boxes(texts, GIFT_EVENT, sidebar):
                 if event.name in visited:
                     continue
@@ -522,17 +585,29 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         title = self.box_of_screen(0.5, 0.09, 1, 0.25)
         if not any(b.name == name for b in self.find_boxes(texts, boundary=title)):
             return True
-        if self.find_boxes(texts, GIFT_RESTRICTIONS, self.box_of_screen(0.22, 0.1, 1, 0.96)):
+        restrictions = self._event_vertical_span(0.22, 0.1, 1, 0.96)
+        if self.find_boxes(texts, GIFT_RESTRICTIONS, restrictions):
             return True
         # A check-in card must have sibling day states. A one-off gift has a
         # standalone claim button at the bottom. Never follow previews or links.
-        cards = self.box_of_screen(0.5, 0.3, 1, 0.86)
+        cards = self.box_of_screen(0.5, 0.3, 1, 0.86, vcenter=True)
         targets = self.find_boxes(texts, CLAIM_CARD, cards)
         if len(targets) > 1:
             grid = self._check_in_days(name, texts)
             if grid:
                 return self._claim_check_in_days(name, grid)
-        if not self.find_boxes(texts, CHECK_IN_STATE, cards):
+        check_in_states = self.find_boxes(texts, CHECK_IN_STATE, cards)
+        has_check_in_grid = bool(check_in_states) or len(self.find_boxes(texts, CHECK_IN_DAY_DIGITS, cards)) >= 5
+        if has_check_in_grid and len(targets) != 1:
+            yellow_targets = self._find_yellow_check_in_cards(texts, restrictions, check_in_states)
+            if len(yellow_targets) == 1:
+                return self._claim_one_gift(name, yellow_targets[0])
+            if len(yellow_targets) > 1:
+                if (self.find_boxes(texts, EVENTS_HEADER, self.box_of_screen(0, 0, 0.3, 0.12))
+                        and len(self.find_boxes(texts, name, title)) == 1):
+                    return self._claim_yellow_check_in_cards(name, yellow_targets)
+                return True
+        if not check_in_states:
             targets = self.find_boxes(texts, CLAIM_GIFT, self.box_of_screen(0.74, 0.87, 0.98, 0.96))
         if len(targets) != 1:
             return True
@@ -553,21 +628,24 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
             return
         if len(self.find_boxes(texts, name, self.box_of_screen(0.5, 0.09, 1, 0.25))) != 1:
             return
-        if self.find_boxes(texts, GIFT_RESTRICTIONS, self.box_of_screen(0.22, 0.1, 1, 0.96)):
+        restrictions = self._event_vertical_span(0.22, 0.1, 1, 0.96)
+        if self.find_boxes(texts, GIFT_RESTRICTIONS, restrictions):
             return
-        panel = self.box_of_screen(0.5, 0.3, 1, 0.86)
+        panel = self.box_of_screen(0.5, 0.3, 1, 0.86, vcenter=True)
         labels = self.find_boxes(texts, re.compile(r'^(?:可领取|已领取|待签到)$'), panel)
-        digits = self.find_boxes(texts, re.compile(r'^0[1-7]$'), panel)
+        digits = self.find_boxes(texts, CHECK_IN_DAY_DIGITS, panel)
         if len(labels) != 7 or len(digits) != 7 or self.find_boxes(texts, REWARD_POPUP):
             return
-        if self.find_boxes(texts, re.compile('补签|支付|确认|奖励预览'), self.box_of_screen(0.22, 0.1, 1, 0.96)):
+        if self.find_boxes(texts, CHECK_IN_EXTRA_RESTRICTIONS, restrictions):
             return
 
         # Match each day to its own label, independent of OCR traversal order.
         def at(box, x, y):
+            if box.confidence < 0.93:
+                return False
             bx, by = box.center()
-            return (box.confidence >= 0.93 and abs(bx / self.width - x) < 0.025
-                    and abs(by / self.height - y) < 0.025)
+            target = self.box_of_screen(x - 0.025, y - 0.025, x + 0.025, y + 0.025, vcenter=True)
+            return target.x <= bx <= target.x + target.width and target.y <= by <= target.y + target.height
 
         result = []
         for day in range(7):

@@ -176,6 +176,29 @@ def _stop_on_demand_task(task) -> None:
         unpause()
 
 
+def _notify_shortcut_action(main_window, notif_mgr, title: str, body: str, action: str) -> None:
+    if notif_mgr is not None and callable(getattr(notif_mgr, 'notify_system', None)):
+        try:
+            notif_mgr.notify_system(title, body, error=False, tray=True)
+        except Exception as error:
+            logger.debug(f'On-demand shortcut notification failed: {error}')
+    else:
+        try:
+            from src.macos_support.notifications import MacOSSystemNotifier
+            MacOSSystemNotifier(app_name='OK-WW').show(title, body, error=False)
+        except Exception as error:
+            logger.debug(f'On-demand shortcut fallback notification failed: {error}')
+
+    try:
+        from PySide6.QtWidgets import QWidget
+        if isinstance(main_window, QWidget) and main_window.isVisible():
+            from ok.ui.qt.kit.feedback import show_toast
+            tone = 'warning' if action == 'stopped' else 'success'
+            show_toast(main_window.window(), body, title, tone, duration=4000)
+    except Exception as error:
+        logger.debug(f'On-demand shortcut toast failed: {error}')
+
+
 class MacOSTriggerShortcutsController(QObject):
     """Registers and handles global ``⌃⌥⌘1..0`` shortcuts for visible On-Demand Tasks."""
 
@@ -230,7 +253,9 @@ class MacOSTriggerShortcutsController(QObject):
             app_obj = getattr(og, 'app', None)
 
         start_controller = getattr(app_obj, 'start_controller', None) if app_obj is not None else None
-        notification_manager = getattr(app_obj, 'notification_manager', None) if app_obj is not None else None
+        notification_manager = getattr(mw, 'notification_manager', None) if mw is not None else None
+        if notification_manager is None and app_obj is not None:
+            notification_manager = getattr(app_obj, 'notification_manager', None)
         return executor, task_manager, device_manager, start_controller, notification_manager
 
     def toggle_slot(self, slot_index: int) -> bool:
@@ -262,14 +287,10 @@ class MacOSTriggerShortcutsController(QObject):
         badge = TRIGGER_SHORTCUT_SLOTS[idx][2]
         logger.info(f'On-demand shortcut {badge} {action} {task_label}')
 
-        if notif_mgr is not None and callable(getattr(notif_mgr, 'notify_system', None)):
-            title, body = format_on_demand_shortcut_notification(
-                task_label, badge, action, get_ui_locale_name(),
-            )
-            try:
-                notif_mgr.notify_system(title, body, error=False, tray=True)
-            except Exception as error:
-                logger.debug(f'On-demand shortcut notification failed: {error}')
+        title, body = format_on_demand_shortcut_notification(
+            task_label, badge, action, get_ui_locale_name(),
+        )
+        _notify_shortcut_action(self.main_window, notif_mgr, title, body, action)
         return True
 
     def dispose(self) -> None:

@@ -1137,8 +1137,8 @@ class TestMacOSTriggerShortcuts(unittest.TestCase):
         triggers = [MagicMock(name=f'Trigger {i + 1}', visible=True, enabled=False) for i in range(3)]
         executor = MagicMock(onetime_tasks=onetime, trigger_tasks=triggers, paused=True)
         notif_mgr = MagicMock()
-        fake_app = MagicMock(start_controller=MagicMock(), notification_manager=notif_mgr)
-        mw = MagicMock(executor=executor, app=fake_app)
+        fake_app = types.SimpleNamespace(start_controller=MagicMock())
+        mw = MagicMock(executor=executor, app=fake_app, notification_manager=notif_mgr)
         mw.isMinimized.return_value = False
 
         def _fake_start(task, _parent):
@@ -1229,6 +1229,97 @@ class TestMacOSTriggerShortcuts(unittest.TestCase):
             self.assertEqual(unreg_names, [slot[1] for slot in ts.TRIGGER_SHORTCUT_SLOTS])
             ctrl.dispose()
             self.assertEqual(mock_unreg.call_count, 10)
+
+    def test_on_demand_shortcut_notification_resolution_and_fallbacks(self):
+        from PySide6.QtWidgets import QApplication, QWidget
+        from ok import og
+        from src.macos_support import notifications, trigger_shortcuts as ts
+
+        QApplication.instance() or QApplication([])
+
+        task = MagicMock()
+        task.name = 'Daily Task'
+        task.visible = True
+        task.enabled = False
+        task.paused = False
+        task.first_run_alert = None
+        task.config = {}
+
+        executor = MagicMock(onetime_tasks=[task], trigger_tasks=[])
+
+        def _fake_start(t, _parent):
+            t.enabled = True
+            t.paused = False
+
+        def _fake_stop(t):
+            t.enabled = False
+            t.paused = False
+
+        fake_tp = types.SimpleNamespace(
+            visible_tasks=lambda ex, _tm=None: (list(ex.onetime_tasks), []),
+            task_active=lambda t: bool(t.enabled is True and t.paused is not True),
+            start_task=MagicMock(side_effect=_fake_start),
+            stop_task=MagicMock(side_effect=_fake_stop),
+            display_name=lambda t: t.name,
+        )
+
+        mw_notif = MagicMock()
+        app_notif = MagicMock()
+        fake_app = types.SimpleNamespace(start_controller=MagicMock(), notification_manager=app_notif)
+
+        with patch('src.macos_support.register_macos_shortcut', return_value='carbon'), \
+                patch('src.macos_support.unregister_macos_shortcut'), \
+                patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}), \
+                patch.multiple(og, executor=executor, device_manager=None, app=fake_app, task_manager=None), \
+                patch.object(ts, 'get_ui_locale_name', return_value='en_US'), \
+                patch.object(notifications.MacOSSystemNotifier, 'show', return_value=True) as mock_fallback_show, \
+                patch('ok.ui.qt.kit.feedback.show_toast') as mock_toast:
+            # 1) mw.notification_manager takes precedence over app.notification_manager
+            mw = MagicMock(executor=executor, app=fake_app, notification_manager=mw_notif)
+            ctrl = ts.install_macos_trigger_shortcuts(mw)
+            self.assertTrue(ctrl.toggle_slot(0))
+            mw_notif.notify_system.assert_called_once_with('Daily Task (⌃⌥⌘1)', 'Started', error=False, tray=True)
+            app_notif.notify_system.assert_not_called()
+            mock_fallback_show.assert_not_called()
+            mock_toast.assert_not_called()
+
+            # 2) Falls back to app.notification_manager when mw.notification_manager is None
+            mw.notification_manager = None
+            mw_notif.notify_system.reset_mock()
+            self.assertTrue(ctrl.toggle_slot(0))
+            mw_notif.notify_system.assert_not_called()
+            app_notif.notify_system.assert_called_once_with('Daily Task (⌃⌥⌘1)', 'Stopped', error=False, tray=True)
+            mock_fallback_show.assert_not_called()
+
+            # 3) Falls back to MacOSSystemNotifier.show when both notification managers are None
+            fake_app.notification_manager = None
+            app_notif.notify_system.reset_mock()
+            self.assertTrue(ctrl.toggle_slot(0))
+            app_notif.notify_system.assert_not_called()
+            mock_fallback_show.assert_called_once_with('Daily Task (⌃⌥⌘1)', 'Started', error=False)
+            ctrl.dispose()
+
+            # 4) Shows in-app toast when main_window is a visible QWidget (and skips when hidden)
+            widget = QWidget()
+            self.addCleanup(widget.deleteLater)
+            widget.executor = executor
+            widget.app = fake_app
+            widget.notification_manager = mw_notif
+            mw_notif.notify_system.reset_mock()
+            ctrl_w = ts.install_macos_trigger_shortcuts(widget)
+            # Hidden widget: no toast
+            task.enabled = False
+            self.assertTrue(ctrl_w.toggle_slot(0))
+            mock_toast.assert_not_called()
+            # Visible widget: shows warning toast on stop and success toast on start
+            widget.show()
+            QApplication.processEvents()
+            self.assertTrue(ctrl_w.toggle_slot(0))
+            mock_toast.assert_called_with(widget.window(), 'Stopped', 'Daily Task (⌃⌥⌘1)', 'warning', duration=4000)
+            mock_toast.reset_mock()
+            self.assertTrue(ctrl_w.toggle_slot(0))
+            mock_toast.assert_called_with(widget.window(), 'Started', 'Daily Task (⌃⌥⌘1)', 'success', duration=4000)
+            ctrl_w.dispose()
 
 
 class TestMacOSDockAndWindowLifecycle(unittest.TestCase):
