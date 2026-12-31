@@ -62,6 +62,21 @@ _MACOS_EXE_NAMES = [
     '명조:워더링 웨이브',
 ]
 _MACOS_16_10_RESIZE_SIZES = [(2560, 1600), (1920, 1200), (1280, 800)]
+_MACOS_VCENTER_FEATURES = (
+    'claim_stamina_sign',
+    'gem_add_stamina',
+    'gray_confirm_exit_button',
+    'skip_quest_confirm',
+    'skip_quest_confirm_new',
+    'skip_dialog_confirm',
+    'message_dialog',
+    'login_close',
+)
+_MACOS_HCENTER_FEATURES = (
+    'gem_add_stamina',
+    'gray_confirm_exit_button',
+    'skip_dialog_confirm',
+)
 
 
 class _CarbonEventTypeSpec(ctypes.Structure):
@@ -476,6 +491,20 @@ def apply_macos_config(config: dict) -> dict:
             if item not in merged:
                 merged.append(item)
         res_cfg['resize_to'] = merged
+
+    tm_cfg = config.get('template_matching')
+    if isinstance(tm_cfg, dict):
+        vcenter = list(tm_cfg.get('vcenter_features') or ())
+        for name in _MACOS_VCENTER_FEATURES:
+            if name not in vcenter:
+                vcenter.append(name)
+        tm_cfg['vcenter_features'] = vcenter
+
+        hcenter = list(tm_cfg.get('hcenter_features') or ())
+        for name in _MACOS_HCENTER_FEATURES:
+            if name not in hcenter:
+                hcenter.append(name)
+        tm_cfg['hcenter_features'] = hcenter
 
     return config
 

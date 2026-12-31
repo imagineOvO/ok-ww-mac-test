@@ -182,6 +182,17 @@ class TestMacOSRuntimeAdapter(unittest.TestCase):
             self.assertIn(size, resize_to)
         self.assertEqual(len(resize_to), len(set(resize_to)))
 
+        vcenter = cfg['template_matching']['vcenter_features']
+        hcenter = cfg['template_matching']['hcenter_features']
+        self.assertEqual(len(vcenter), len(set(vcenter)))
+        self.assertEqual(len(hcenter), len(set(hcenter)))
+        for name in macos_support._MACOS_VCENTER_FEATURES:
+            self.assertIn(name, vcenter)
+        for name in macos_support._MACOS_HCENTER_FEATURES:
+            self.assertIn(name, hcenter)
+        if sys.platform != 'darwin':
+            self.assertNotIn('claim_stamina_sign', app_config.config['template_matching']['vcenter_features'])
+
 
 class TestMacOSUIAndUX(unittest.TestCase):
     def test_patch_connection_popover_formats_macos_device_and_quartz(self):
@@ -2294,6 +2305,88 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
         finally:
             ok_task.BaseTask.box_of_screen = orig_bos
             tall_viewport._INSTALLED = False
+
+    def test_macos_centered_modal_templates_match_on_2560x1607_and_stay_identical_on_16_9(self):
+        import numpy as np
+        import config as app_config
+        from ok.feature.FeatureSet import FeatureSet
+
+        def make_fs(tm_cfg):
+            return FeatureSet(
+                debug=False,
+                coco_json=None,
+                template_folder=tm_cfg['template_folder'],
+                default_horizontal_variance=tm_cfg['default_horizontal_variance'],
+                default_vertical_variance=tm_cfg['default_vertical_variance'],
+                default_threshold=tm_cfg['default_threshold'],
+                feature_processor=tm_cfg['feature_processor'],
+                hcenter_features=tm_cfg['hcenter_features'],
+                vcenter_features=tm_cfg['vcenter_features'],
+            )
+
+        mac_cfg = macos_support.apply_macos_config(copy.deepcopy(app_config.config))
+        mac_fs = make_fs(mac_cfg['template_matching'])
+        upstream_fs = make_fs(app_config.config['template_matching'])
+
+        # 2560x1607 (16:10 notched menu-bar-cropped viewport)
+        canvas = np.zeros((1607, 2560, 3), dtype=np.uint8)
+        mac_fs.check_size(canvas)
+        upstream_fs.check_size(canvas)
+
+        claim = mac_fs.get_feature_by_name(canvas, 'claim_stamina_sign')
+        gem = mac_fs.get_feature_by_name(canvas, 'gem_add_stamina')
+        exit_btn = mac_fs.get_feature_by_name(canvas, 'gray_confirm_exit_button')
+        self.assertEqual(claim.y, 516)
+        self.assertEqual(gem.y, 633)
+        self.assertEqual(exit_btn.y, 941)
+
+        # Confirm default-variance matching succeeds with macOS vcenter overrides and fails without.
+        canvas[claim.y:claim.y + claim.height, claim.x:claim.x + claim.width] = claim.mat
+        self.assertTrue(mac_fs.find_feature(canvas, 'claim_stamina_sign'))
+        self.assertEqual(upstream_fs.find_feature(canvas, 'claim_stamina_sign'), [])
+
+        # 16:9 (1920x1080) and 21:9 (2560x1080): exact 0-px parity with upstream config.
+        checked = (
+            'claim_stamina_sign',
+            'gem_add_stamina',
+            'gray_confirm_exit_button',
+            'skip_quest_confirm',
+            'skip_quest_confirm_new',
+            'message_dialog',
+        )
+        for fw, fh in ((1920, 1080), (2560, 1080)):
+            frame = np.zeros((fh, fw, 3), dtype=np.uint8)
+            mac_fs.check_size(frame)
+            upstream_fs.check_size(frame)
+            for name in checked:
+                mf = mac_fs.get_feature_by_name(frame, name)
+                uf = upstream_fs.get_feature_by_name(frame, name)
+                if fw == 1920 or name not in macos_support._MACOS_HCENTER_FEATURES:
+                    self.assertEqual(
+                        (mf.x, mf.y, mf.width, mf.height),
+                        (uf.x, uf.y, uf.width, uf.height),
+                        f'{name} diverged at {fw}x{fh}',
+                    )
+                else:
+                    self.assertEqual((mf.y, mf.width, mf.height), (uf.y, uf.width, uf.height))
+                    self.assertLess(mf.x, uf.x, f'{name} should be horizontally centered at {fw}x{fh}')
+
+    def test_domain_rechallenge_checkbox_uses_vcenter(self):
+        from src.task.DomainTask import DomainTask
+
+        task = DomainTask.__new__(DomainTask)
+        task.teleport_timeout = 100
+        confirm_box = Mock(name='confirm')
+        task.wait_ocr = Mock(return_value=[])
+        task.click = Mock()
+        task.wait_feature = Mock(return_value=confirm_box)
+        task.wait_click_feature = Mock()
+        task.wait_in_team_and_world = Mock()
+        task.sleep = Mock()
+
+        task.rechallenge_domain()
+
+        task.click.assert_any_call(0.49, 0.55, hcenter=True, vcenter=True, after_sleep=0.5)
 
 
 if __name__ == '__main__':

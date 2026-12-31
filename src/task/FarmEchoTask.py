@@ -397,7 +397,8 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
             return None
         if self.find_one('claim_cancel_button_hcenter_vcenter'):
             # The same button edge also appears in unrelated two-button dialogs.
-            buttons = self.ocr(0.22, 0.56, 0.45, 0.70, match=RECHALLENGE_TEXT)
+            buttons = self.ocr(box=self.box_of_screen(0.22, 0.56, 0.45, 0.70, hcenter=True, vcenter=True),
+                               match=RECHALLENGE_TEXT)
             return buttons[0] if len(buttons) == 1 else None
         if self.in_world():
             return 'world'
@@ -470,8 +471,8 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
         message = ''.join(b.name for b in self.ocr(0.286, 0.438, 0.714, 0.527))
         if re.sub(r'[\s,，?？]', '', message) != '提前到达目标位置可能影响剧情体验是否确认前往':
             return None
-        left = self.ocr(0.23, 0.59, 0.45, 0.67)
-        right = self.ocr(0.55, 0.59, 0.77, 0.67)
+        left = self.ocr(box=self.box_of_screen(0.23, 0.59, 0.45, 0.67, hcenter=True, vcenter=True))
+        right = self.ocr(box=self.box_of_screen(0.55, 0.59, 0.77, 0.67, hcenter=True, vcenter=True))
         if len(left) == len(right) == 1 and left[0].name.strip() == '取消' and right[0].name.strip() == '确认':
             return right[0]
 

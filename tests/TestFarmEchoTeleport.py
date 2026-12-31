@@ -45,6 +45,7 @@ class TestFarmEchoTeleport(unittest.TestCase):
 
         task.find_one = find_one
         task.next_frame = Mock()
+        task.box_of_screen = Mock()
         task.ocr = Mock()
         task.init_parameters = Mock()
         task.tr = str

@@ -115,7 +115,7 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
 
     def dialog_buttons(self):
         """Return (cancel, confirm) presence for the centered dialog, by button text position."""
-        texts = self.ocr(0.25, 0.57, 0.75, 0.68)
+        texts = self.ocr(box=self.box_of_screen(0.25, 0.57, 0.75, 0.68, hcenter=True, vcenter=True))
         cancel = any(box.center()[0] < self.width * 0.45 for box in texts)
         confirm = any(box.center()[0] > self.width * 0.55 for box in texts)
         return cancel, confirm
@@ -125,7 +125,7 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
         if not self.wait_until(lambda: self.dialog_buttons() == (True, True), time_out=5):
             self.screenshot('redeem_dialog_not_open')
             raise Exception(self.tr('Redemption code dialog did not open'))
-        self.click(0.45, 0.4722, after_sleep=0.8)  # input field
+        self.click(0.45, 0.4722, hcenter=True, vcenter=True, after_sleep=0.8)  # input field
         self.input_text(code)
         self.sleep(0.5)
         self.click(0.6563, 0.6287, vcenter=True, after_sleep=0.5)  # Confirm
@@ -136,7 +136,7 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
             cancel, confirm = self.dialog_buttons()
             if cancel:
                 # A rejected code keeps the input dialog open with an error line above the field.
-                errors = self.ocr(0.25, 0.36, 0.75, 0.455)
+                errors = self.ocr(box=self.box_of_screen(0.25, 0.36, 0.75, 0.455, hcenter=True, vcenter=True))
                 if errors:
                     result = errors[0].name
                     break
