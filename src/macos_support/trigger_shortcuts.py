@@ -1,4 +1,4 @@
-"""Global macOS shortcuts (Control+Option+Command+1..0) to toggle Trigger Tasks."""
+"""Global macOS shortcuts (Control+Option+Command+1..0) to start/stop On-Demand Tasks."""
 
 from PySide6.QtCore import QObject, Qt, Signal
 import shiboken6
@@ -13,44 +13,67 @@ TRIGGER_SHORTCUT_MODIFIERS = ('control', 'option', 'command')
 # (slot_index, shortcut_name, badge, mac_ansi_keycode)
 # Note macOS ANSI keycode order swaps 5 (0x17) and 6 (0x16), and 9 (0x19) / 0 (0x1D).
 TRIGGER_SHORTCUT_SLOTS: tuple[tuple[int, str, str, int], ...] = (
-    (0, 'trigger_task_1', '⌃⌥⌘1', 0x12),
-    (1, 'trigger_task_2', '⌃⌥⌘2', 0x13),
-    (2, 'trigger_task_3', '⌃⌥⌘3', 0x14),
-    (3, 'trigger_task_4', '⌃⌥⌘4', 0x15),
-    (4, 'trigger_task_5', '⌃⌥⌘5', 0x17),
-    (5, 'trigger_task_6', '⌃⌥⌘6', 0x16),
-    (6, 'trigger_task_7', '⌃⌥⌘7', 0x1A),
-    (7, 'trigger_task_8', '⌃⌥⌘8', 0x1C),
-    (8, 'trigger_task_9', '⌃⌥⌘9', 0x19),
-    (9, 'trigger_task_10', '⌃⌥⌘0', 0x1D),
+    (0, 'on_demand_task_1', '⌃⌥⌘1', 0x12),
+    (1, 'on_demand_task_2', '⌃⌥⌘2', 0x13),
+    (2, 'on_demand_task_3', '⌃⌥⌘3', 0x14),
+    (3, 'on_demand_task_4', '⌃⌥⌘4', 0x15),
+    (4, 'on_demand_task_5', '⌃⌥⌘5', 0x17),
+    (5, 'on_demand_task_6', '⌃⌥⌘6', 0x16),
+    (6, 'on_demand_task_7', '⌃⌥⌘7', 0x1A),
+    (7, 'on_demand_task_8', '⌃⌥⌘8', 0x1C),
+    (8, 'on_demand_task_9', '⌃⌥⌘9', 0x19),
+    (9, 'on_demand_task_10', '⌃⌥⌘0', 0x1D),
 )
+ON_DEMAND_SHORTCUT_SLOTS = TRIGGER_SHORTCUT_SLOTS
+
+_ON_DEMAND_ACTION_STRINGS = {
+    'zh_TW': {'started': '已開始', 'resumed': '已繼續', 'stopped': '已停止'},
+    'zh_CN': {'started': '已开始', 'resumed': '已继续', 'stopped': '已停止'},
+    'en': {'started': 'Started', 'resumed': 'Resumed', 'stopped': 'Stopped'},
+    'es': {'started': 'Iniciada', 'resumed': 'Reanudada', 'stopped': 'Detenida'},
+    'ja': {'started': '開始しました', 'resumed': '再開しました', 'stopped': '停止しました'},
+    'ko': {'started': '시작됨', 'resumed': '재개됨', 'stopped': '중지됨'},
+}
 
 
 def trigger_shortcut_badge(slot_index: int) -> str:
-    """Return the shortcut badge (``⌃⌥⌘1``..``⌃⌥⌘0``) for a 0-based trigger slot."""
+    """Return the shortcut badge (``⌃⌥⌘1``..``⌃⌥⌘0``) for a 0-based on-demand task slot."""
     if 0 <= int(slot_index) < len(TRIGGER_SHORTCUT_SLOTS):
         return TRIGGER_SHORTCUT_SLOTS[int(slot_index)][2]
     return ''
 
 
-def collect_trigger_tasks(executor, task_manager=None) -> list:
-    """Return visible trigger tasks in display order."""
+on_demand_shortcut_badge = trigger_shortcut_badge
+
+
+def collect_on_demand_tasks(executor, task_manager=None) -> list:
+    """Return visible on-demand (one-time) tasks in display order."""
     if executor is None:
         return []
     try:
         from ok.ui.qt.tasks.tasks_page import visible_tasks
-        _onetime, triggers = visible_tasks(executor, task_manager)
-        return list(triggers)
+        onetime, _triggers = visible_tasks(executor, task_manager)
+        return list(onetime)
     except Exception:
         return [
-            t for t in (getattr(executor, 'trigger_tasks', None) or ())
+            t for t in (getattr(executor, 'onetime_tasks', None) or ())
             if getattr(t, 'visible', True)
         ]
 
 
-def should_auto_unpause_on_trigger(enabling: bool, executor_paused: bool, game_connected: bool) -> bool:
-    """Unpause the executor when enabling a trigger task while paused and connected to the game."""
-    return bool(enabling and executor_paused and game_connected)
+def format_on_demand_shortcut_notification(
+    task_name: str,
+    badge: str,
+    action: str,
+    locale_name: str = 'en_US',
+) -> tuple[str, str]:
+    """Build ``(title, body)`` for a local macOS Notification Center on-demand task alert."""
+    bucket = _locale_bucket(locale_name)
+    name = str(task_name or 'Task')
+    title = f'{name}（{badge}）' if bucket in ('zh_TW', 'zh_CN', 'ja') else f'{name} ({badge})'
+    strings = _ON_DEMAND_ACTION_STRINGS[bucket]
+    body = strings.get(action, strings['started'])
+    return title, body
 
 
 def format_trigger_toggle_notification(
@@ -59,36 +82,102 @@ def format_trigger_toggle_notification(
     enabled: bool,
     locale_name: str = 'en_US',
 ) -> tuple[str, str]:
-    """Build ``(title, body)`` for a local macOS Notification Center toggle alert."""
-    bucket = _locale_bucket(locale_name)
-    name = str(task_name or 'Task')
-    if bucket == 'zh_TW':
-        return f'{name}（{badge}）', ('已開啟' if enabled else '已關閉')
-    if bucket == 'zh_CN':
-        return f'{name}（{badge}）', ('已开启' if enabled else '已关闭')
-    if bucket == 'ja':
-        return f'{name}（{badge}）', ('有効' if enabled else '無効')
-    if bucket == 'ko':
-        return f'{name} ({badge})', ('켜짐' if enabled else '꺼짐')
-    if bucket == 'es':
-        return f'{name} ({badge})', ('Activada' if enabled else 'Desactivada')
-    return f'{name} ({badge})', ('Enabled' if enabled else 'Disabled')
+    """Compatibility wrapper mapping boolean toggle state to on-demand notification."""
+    return format_on_demand_shortcut_notification(
+        task_name,
+        badge,
+        'started' if enabled else 'stopped',
+        locale_name,
+    )
 
 
-def _set_trigger_state(task, enabled: bool) -> None:
+def _is_on_demand_task_active(task) -> bool:
     try:
-        from ok.ui.qt.tasks.tasks_page import set_trigger_enabled
-        set_trigger_enabled(task, bool(enabled))
+        from ok.ui.qt.tasks.tasks_page import task_active
+        return bool(task_active(task))
+    except Exception:
+        return bool(getattr(task, 'enabled', False) is True and getattr(task, 'paused', False) is not True)
+
+
+def _needs_first_run_alert(task) -> bool:
+    alert = getattr(task, 'first_run_alert', None)
+    if not alert:
+        return False
+    cfg = getattr(task, 'config', None) or {}
+    return not bool(cfg.get('_first_run_alert'))
+
+
+def _show_main_window_for_alert(main_window) -> None:
+    if main_window is None:
+        return
+    try:
+        is_min = getattr(main_window, 'isMinimized', None)
+        if callable(is_min) and is_min() is True and callable(getattr(main_window, 'showNormal', None)):
+            main_window.showNormal()
+    except Exception:
+        pass
+    if callable(getattr(main_window, 'show', None)):
+        try:
+            main_window.show()
+        except Exception:
+            pass
+    bring = getattr(main_window, 'bring_to_front', None)
+    if callable(bring):
+        try:
+            bring()
+            return
+        except Exception:
+            pass
+    for attr in ('raise_', 'activateWindow'):
+        fn = getattr(main_window, attr, None)
+        if callable(fn):
+            try:
+                fn()
+            except Exception:
+                pass
+
+
+def _start_on_demand_task(task, main_window, start_controller=None) -> bool:
+    had_unacked_alert = _needs_first_run_alert(task)
+    if had_unacked_alert:
+        _show_main_window_for_alert(main_window)
+    try:
+        from ok.ui.qt.tasks.tasks_page import start_task
+        start_task(task, main_window)
+        if had_unacked_alert and _needs_first_run_alert(task):
+            return False
+        return True
+    except Exception:
+        pass
+    if getattr(task, 'enabled', False) is True and getattr(task, 'paused', False) is True:
+        unpause = getattr(task, 'unpause', None)
+        if callable(unpause):
+            unpause()
+            return True
+    start_fn = getattr(start_controller, 'start', None)
+    if callable(start_fn):
+        start_fn(task)
+        return True
+    return False
+
+
+def _stop_on_demand_task(task) -> None:
+    try:
+        from ok.ui.qt.tasks.tasks_page import stop_task
+        stop_task(task)
         return
     except Exception:
         pass
-    fn = getattr(task, 'enable' if enabled else 'disable', None)
-    if callable(fn):
-        fn()
+    disable = getattr(task, 'disable', None)
+    if callable(disable):
+        disable()
+    unpause = getattr(task, 'unpause', None)
+    if callable(unpause):
+        unpause()
 
 
 class MacOSTriggerShortcutsController(QObject):
-    """Registers and handles global ``⌃⌥⌘1..0`` shortcuts for visible Trigger Tasks."""
+    """Registers and handles global ``⌃⌥⌘1..0`` shortcuts for visible On-Demand Tasks."""
 
     _slot_requested = Signal(int)
 
@@ -145,43 +234,42 @@ class MacOSTriggerShortcutsController(QObject):
         return executor, task_manager, device_manager, start_controller, notification_manager
 
     def toggle_slot(self, slot_index: int) -> bool:
-        """Toggle the visible Trigger Task at ``slot_index`` (0..9)."""
+        """Start, resume, or stop the visible On-Demand Task at ``slot_index`` (0..9)."""
         idx = int(slot_index)
         if self._disposed or not (0 <= idx < len(TRIGGER_SHORTCUT_SLOTS)):
             return False
 
-        executor, task_manager, device_manager, start_controller, notif_mgr = self._resolve_deps()
-        tasks = collect_trigger_tasks(executor, task_manager)
+        executor, task_manager, _device_manager, start_controller, notif_mgr = self._resolve_deps()
+        tasks = collect_on_demand_tasks(executor, task_manager)
         if idx >= len(tasks):
-            logger.debug(f'Trigger shortcut slot {idx + 1} has no task (total={len(tasks)})')
+            logger.debug(f'On-demand shortcut slot {idx + 1} has no task (total={len(tasks)})')
             return False
 
         task = tasks[idx]
-        new_enabled = not bool(getattr(task, 'enabled', False))
-        _set_trigger_state(task, new_enabled)
-
-        dev = device_manager.get_preferred_device() if device_manager is not None else None
-        connected = bool(dev and dev.get('connected'))
-        paused = bool(getattr(executor, 'paused', True)) if executor is not None else True
-        if should_auto_unpause_on_trigger(new_enabled, paused, connected):
-            start_fn = getattr(start_controller, 'start', None)
-            if callable(start_fn):
-                start_fn()
+        if _is_on_demand_task_active(task):
+            _stop_on_demand_task(task)
+            action = 'stopped'
+        else:
+            was_paused = bool(getattr(task, 'enabled', False) is True and getattr(task, 'paused', False) is True)
+            started = _start_on_demand_task(task, self.main_window, start_controller=start_controller)
+            if not started:
+                return False
+            action = 'resumed' if was_paused else 'started'
 
         from src.macos_support.tray_menu import task_display_label
 
         task_label = task_display_label(task)
         badge = TRIGGER_SHORTCUT_SLOTS[idx][2]
-        logger.info(f'Trigger shortcut {badge} toggled {task_label}: {"ON" if new_enabled else "OFF"}')
+        logger.info(f'On-demand shortcut {badge} {action} {task_label}')
 
         if notif_mgr is not None and callable(getattr(notif_mgr, 'notify_system', None)):
-            title, body = format_trigger_toggle_notification(
-                task_label, badge, new_enabled, get_ui_locale_name(),
+            title, body = format_on_demand_shortcut_notification(
+                task_label, badge, action, get_ui_locale_name(),
             )
             try:
                 notif_mgr.notify_system(title, body, error=False, tray=True)
             except Exception as error:
-                logger.debug(f'Trigger shortcut notification failed: {error}')
+                logger.debug(f'On-demand shortcut notification failed: {error}')
         return True
 
     def dispose(self) -> None:
@@ -199,11 +287,11 @@ class MacOSTriggerShortcutsController(QObject):
 
 
 def install_macos_trigger_shortcuts(main_window) -> MacOSTriggerShortcutsController | None:
-    """Create and attach the global macOS Trigger Task shortcut controller."""
+    """Create and attach the global macOS On-Demand Task shortcut controller."""
     if main_window is None:
         return None
     try:
         return MacOSTriggerShortcutsController(main_window)
     except Exception as error:
-        logger.debug(f'Could not install macOS trigger shortcuts: {error}')
+        logger.debug(f'Could not install macOS on-demand shortcuts: {error}')
         return None

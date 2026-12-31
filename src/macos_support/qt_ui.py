@@ -641,6 +641,42 @@ def _patch_flow_layout_and_editors():
         MSE.__init__ = mac_mse_init
 
 
+def _row_has_active_on_demand_status(row) -> bool:
+    task = getattr(row, 'task', None)
+    if task is None:
+        return False
+    if getattr(task, 'enabled', False) is True:
+        return True
+    try:
+        from ok.ui.qt.tasks.tasks_page import start_pending
+        return start_pending(task) is True
+    except Exception:
+        return False
+
+
+def _apply_on_demand_shortcut_badge(row) -> None:
+    badge = str(getattr(row, '_macos_shortcut_badge', '') or '')
+    pill = getattr(row, 'status_pill', None)
+    if pill is not None:
+        if _row_has_active_on_demand_status(row):
+            if badge:
+                cur_tip = str(pill.toolTip() or '')
+                if badge not in cur_tip:
+                    pill.setToolTip(f'{cur_tip} ({badge})' if cur_tip else badge)
+        elif badge:
+            pill.setText(badge)
+            pill.set_tone('neutral')
+            pill.setToolTip(badge)
+            pill.setVisible(True)
+        else:
+            pill.setVisible(False)
+    btn = getattr(row, 'action_button', None)
+    if btn is not None and badge:
+        base_tip = str(btn.toolTip() or getattr(row, '_name', '') or '')
+        if badge not in base_tip:
+            btn.setToolTip(f'{base_tip} ({badge})' if base_tip else badge)
+
+
 def _patch_navigation_and_main_window():
     ok_nav = importlib.import_module('ok.ui.qt.kit.navigation')
     ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
@@ -1053,27 +1089,22 @@ def _patch_navigation_and_main_window():
 
     def mac_tp_refresh(self):
         orig_tp_refresh(self)
-        from src.macos_support.trigger_shortcuts import trigger_shortcut_badge
+        from src.macos_support.trigger_shortcuts import on_demand_shortcut_badge
         rows_map = getattr(self, 'rows', None) or {}
-        for idx, task in enumerate(getattr(self, 'trigger_tasks', ()) or ()):
+        for idx, task in enumerate(getattr(self, 'onetime_tasks', ()) or ()):
             row = rows_map.get(task)
             if row is None:
                 continue
-            badge = trigger_shortcut_badge(idx)
+            row._macos_shortcut_badge = on_demand_shortcut_badge(idx)
+            _apply_on_demand_shortcut_badge(row)
+        for task in (getattr(self, 'trigger_tasks', ()) or ()):
+            row = rows_map.get(task)
+            if row is None:
+                continue
+            row._macos_shortcut_badge = ''
             pill = getattr(row, 'status_pill', None)
             if pill is not None:
-                if badge:
-                    pill.setText(badge)
-                    pill.set_tone('neutral')
-                    pill.setToolTip(badge)
-                    pill.setVisible(True)
-                else:
-                    pill.setVisible(False)
-            sw = getattr(row, 'switch', None)
-            if sw is not None and badge:
-                base_tip = str(sw.toolTip() or getattr(row, '_name', '') or '')
-                if badge not in base_tip:
-                    sw.setToolTip(f'{base_tip} ({badge})' if base_tip else badge)
+                pill.setVisible(False)
         win = self.window()
         mb = getattr(win, '_macos_menu_bar', None) if win is not None else None
         if mb is not None and hasattr(mb, 'rebuild_tasks_menu'):
@@ -1799,6 +1830,7 @@ def _patch_compact_help_ui():
         TR = ok_tasks_page.TaskRow
         orig_tr_init = TR.__init__
         orig_tr_elide = TR._elide_description
+        orig_tr_refresh = getattr(TR, 'refresh', None)
 
         def mac_tr_init(self, task, is_trigger: bool, parent=None):
             orig_tr_init(self, task, is_trigger, parent=parent)
@@ -1826,6 +1858,13 @@ def _patch_compact_help_ui():
 
         TR.__init__ = mac_tr_init
         TR._elide_description = mac_tr_elide
+        if orig_tr_refresh is not None:
+            def mac_tr_refresh(self):
+                orig_tr_refresh(self)
+                if not getattr(self, 'is_trigger', False) and getattr(self, '_macos_shortcut_badge', ''):
+                    _apply_on_demand_shortcut_badge(self)
+
+            TR.refresh = mac_tr_refresh
 
         TD = ok_tasks_page.TaskDetail
         orig_td_init = TD.__init__

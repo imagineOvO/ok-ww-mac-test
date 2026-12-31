@@ -1102,52 +1102,69 @@ class TestMacOSTriggerShortcuts(unittest.TestCase):
         from src.macos_support import trigger_shortcuts as ts
 
         self.assertEqual(ts.TRIGGER_SHORTCUT_MODIFIERS, ('control', 'option', 'command'))
+        self.assertIs(ts.ON_DEMAND_SHORTCUT_SLOTS, ts.TRIGGER_SHORTCUT_SLOTS)
         expected_keycodes = [0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19, 0x1D]
         expected_badges = ['⌃⌥⌘1', '⌃⌥⌘2', '⌃⌥⌘3', '⌃⌥⌘4', '⌃⌥⌘5', '⌃⌥⌘6', '⌃⌥⌘7', '⌃⌥⌘8', '⌃⌥⌘9', '⌃⌥⌘0']
         self.assertEqual(len(ts.TRIGGER_SHORTCUT_SLOTS), 10)
         for i, (slot_idx, name, badge, kc) in enumerate(ts.TRIGGER_SHORTCUT_SLOTS):
             self.assertEqual(slot_idx, i)
-            self.assertEqual(name, f'trigger_task_{i + 1}')
+            self.assertEqual(name, f'on_demand_task_{i + 1}')
             self.assertEqual(badge, expected_badges[i])
             self.assertEqual(kc, expected_keycodes[i])
             self.assertEqual(ts.trigger_shortcut_badge(i), expected_badges[i])
+            self.assertEqual(ts.on_demand_shortcut_badge(i), expected_badges[i])
         self.assertEqual(ts.trigger_shortcut_badge(-1), '')
         self.assertEqual(ts.trigger_shortcut_badge(10), '')
 
-    def test_register_toggle_notify_auto_unpause_and_dispose(self):
+    def test_register_toggle_notify_and_dispose_on_demand_tasks(self):
         from PySide6.QtWidgets import QApplication
         from ok import og
         from src.macos_support import trigger_shortcuts as ts
 
         QApplication.instance() or QApplication([])
 
-        tasks = []
+        onetime = []
         for i in range(10):
             t = MagicMock()
-            t.name = f'Trigger {i + 1}'
+            t.name = f'Daily {i + 1}'
             t.visible = True
             t.enabled = False
-            tasks.append(t)
+            t.paused = False
+            t.first_run_alert = None
+            t.config = {}
+            onetime.append(t)
 
-        executor = MagicMock(trigger_tasks=tasks, paused=True)
-        dm = MagicMock()
-        dm.get_preferred_device.return_value = {'connected': True, 'device': 'windows'}
-        start_ctrl = MagicMock()
+        triggers = [MagicMock(name=f'Trigger {i + 1}', visible=True, enabled=False) for i in range(3)]
+        executor = MagicMock(onetime_tasks=onetime, trigger_tasks=triggers, paused=True)
         notif_mgr = MagicMock()
-        fake_app = MagicMock(start_controller=start_ctrl, notification_manager=notif_mgr)
+        fake_app = MagicMock(start_controller=MagicMock(), notification_manager=notif_mgr)
         mw = MagicMock(executor=executor, app=fake_app)
+        mw.isMinimized.return_value = False
 
-        mock_set = MagicMock(side_effect=lambda task, val: setattr(task, 'enabled', val))
+        def _fake_start(task, _parent):
+            if task.first_run_alert and not task.config.get('_first_run_alert'):
+                return  # simulate user clicking Cancel
+            task.enabled = True
+            task.paused = False
+
+        def _fake_stop(task):
+            task.enabled = False
+            task.paused = False
+
+        mock_start = MagicMock(side_effect=_fake_start)
+        mock_stop = MagicMock(side_effect=_fake_stop)
         fake_tp = types.SimpleNamespace(
-            visible_tasks=lambda ex, _tm=None: ([], list(ex.trigger_tasks)),
-            set_trigger_enabled=mock_set,
+            visible_tasks=lambda ex, _tm=None: (list(ex.onetime_tasks), list(ex.trigger_tasks)),
+            task_active=lambda task: bool(task.enabled is True and task.paused is not True),
+            start_task=mock_start,
+            stop_task=mock_stop,
             display_name=lambda task: task.name,
         )
 
         with patch('src.macos_support.register_macos_shortcut', return_value='carbon') as mock_reg, \
                 patch('src.macos_support.unregister_macos_shortcut') as mock_unreg, \
                 patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}), \
-                patch.multiple(og, executor=executor, device_manager=dm, app=fake_app, task_manager=None), \
+                patch.multiple(og, executor=executor, device_manager=None, app=fake_app, task_manager=None), \
                 patch.object(ts, 'get_ui_locale_name', return_value='zh_TW'):
             ctrl = ts.install_macos_trigger_shortcuts(mw)
             self.assertIsNotNone(ctrl)
@@ -1156,38 +1173,54 @@ class TestMacOSTriggerShortcuts(unittest.TestCase):
                 call_args = mock_reg.call_args_list[i].args
                 self.assertEqual(call_args[:3], (name, kc, ('control', 'option', 'command')))
 
-            # Toggle slot 0 ON while paused & connected -> enables + auto-unpauses + zh_TW local notification
+            # Slot 0 idle -> starts onetime[0] + zh_TW '已開始' notification
             self.assertTrue(ctrl.toggle_slot(0))
-            mock_set.assert_called_with(tasks[0], True)
-            start_ctrl.start.assert_called_once()
-            notif_mgr.notify_system.assert_called_with('Trigger 1（⌃⌥⌘1）', '已開啟', error=False, tray=True)
+            mock_start.assert_called_with(onetime[0], mw)
+            self.assertTrue(onetime[0].enabled)
+            notif_mgr.notify_system.assert_called_with('Daily 1（⌃⌥⌘1）', '已開始', error=False, tray=True)
 
-            # Toggle slot 0 OFF -> disables, does NOT start executor
-            start_ctrl.start.reset_mock()
+            # Slot 0 active -> stops onetime[0] + zh_CN '已停止' notification
+            mock_stop.reset_mock()
             notif_mgr.notify_system.reset_mock()
             with patch.object(ts, 'get_ui_locale_name', return_value='zh_CN'):
                 self.assertTrue(ctrl.toggle_slot(0))
-            mock_set.assert_called_with(tasks[0], False)
-            start_ctrl.start.assert_not_called()
-            notif_mgr.notify_system.assert_called_with('Trigger 1（⌃⌥⌘1）', '已关闭', error=False, tray=True)
+            mock_stop.assert_called_with(onetime[0])
+            self.assertFalse(onetime[0].enabled)
+            notif_mgr.notify_system.assert_called_with('Daily 1（⌃⌥⌘1）', '已停止', error=False, tray=True)
 
-            # Toggle slot 9 (⌃⌥⌘0) ON while disconnected -> enables, does NOT auto-unpause
-            start_ctrl.start.reset_mock()
+            # Slot 1 paused -> resumes onetime[1] + en_US 'Resumed' notification
+            onetime[1].enabled = True
+            onetime[1].paused = True
+            mock_start.reset_mock()
             notif_mgr.notify_system.reset_mock()
-            dm.get_preferred_device.return_value = {'connected': False, 'device': 'windows'}
             with patch.object(ts, 'get_ui_locale_name', return_value='en_US'):
-                self.assertTrue(ctrl.toggle_slot(9))
-            mock_set.assert_called_with(tasks[9], True)
-            start_ctrl.start.assert_not_called()
-            notif_mgr.notify_system.assert_called_with('Trigger 10 (⌃⌥⌘0)', 'Enabled', error=False, tray=True)
+                self.assertTrue(ctrl.toggle_slot(1))
+            mock_start.assert_called_with(onetime[1], mw)
+            self.assertFalse(onetime[1].paused)
+            notif_mgr.notify_system.assert_called_with('Daily 2 (⌃⌥⌘2)', 'Resumed', error=False, tray=True)
 
-            # Out-of-range slot when fewer tasks exist returns False without error or notification
+            # Slot 2 with unacknowledged first_run_alert -> brings window to front; cancel returns False without notify
+            onetime[2].first_run_alert = 'Confirm?'
+            onetime[2].config = {}
+            mw.show.reset_mock()
+            mw.bring_to_front.reset_mock()
             notif_mgr.notify_system.reset_mock()
-            mock_set.reset_mock()
-            executor.trigger_tasks = tasks[:5]
-            self.assertFalse(ctrl.toggle_slot(7))
-            mock_set.assert_not_called()
+            self.assertFalse(ctrl.toggle_slot(2))
+            mw.show.assert_called_once()
+            mw.bring_to_front.assert_called_once()
             notif_mgr.notify_system.assert_not_called()
+
+            # Fewer on-demand tasks than slots -> ignores trigger_tasks and returns False
+            mock_start.reset_mock()
+            mock_stop.reset_mock()
+            notif_mgr.notify_system.reset_mock()
+            executor.onetime_tasks = onetime[:2]
+            self.assertFalse(ctrl.toggle_slot(2))
+            mock_start.assert_not_called()
+            mock_stop.assert_not_called()
+            notif_mgr.notify_system.assert_not_called()
+            for trig in triggers:
+                self.assertFalse(trig.enabled)
 
             # Dispose unregisters all 10 shortcuts idempotently
             ctrl.dispose()
@@ -1387,15 +1420,28 @@ class TestMacOSDockAndWindowLifecycle(unittest.TestCase):
             def update_ok_config(self):
                 pass
 
-        trigger_tasks = [MagicMock(name=f't{i}') for i in range(11)]
+        onetime_tasks = [MagicMock(name=f'd{i}', enabled=False) for i in range(11)]
+        onetime_tasks[2].enabled = True  # active task must keep its status pill
+        trigger_tasks = [MagicMock(name=f't{i}', enabled=False) for i in range(3)]
         rows = {}
+        for i, t in enumerate(onetime_tasks):
+            btn = MagicMock()
+            btn.toolTip.return_value = 'Start'
+            pill = MagicMock()
+            pill.toolTip.return_value = 'Running' if i == 2 else ''
+            rows[t] = types.SimpleNamespace(
+                task=t, is_trigger=False, status_pill=pill, action_button=btn, _name=f'Daily {i + 1}',
+            )
         for i, t in enumerate(trigger_tasks):
             sw = MagicMock()
             sw.toolTip.return_value = f'Trigger {i + 1}'
-            rows[t] = types.SimpleNamespace(status_pill=MagicMock(), switch=sw, _name=f'Trigger {i + 1}')
+            rows[t] = types.SimpleNamespace(
+                task=t, is_trigger=True, status_pill=MagicMock(), switch=sw, _name=f'Trigger {i + 1}',
+            )
 
         class DummyTP:
             def __init__(self):
+                self.onetime_tasks = onetime_tasks
                 self.trigger_tasks = trigger_tasks
                 self.rows = rows
 
@@ -1421,7 +1467,7 @@ class TestMacOSDockAndWindowLifecycle(unittest.TestCase):
                 pass
 
         fake_mw_mod = types.SimpleNamespace(MainWindow=DummyMW)
-        fake_tp_mod = types.SimpleNamespace(TasksPage=DummyTP)
+        fake_tp_mod = types.SimpleNamespace(TasksPage=DummyTP, start_pending=lambda _t: False)
         fake_nav_cls = type('DummyNav', (), {
             '__init__': lambda self, parent=None: None,
             'add_section': lambda self, key, title=None: None,
@@ -1449,12 +1495,18 @@ class TestMacOSDockAndWindowLifecycle(unittest.TestCase):
 
             tp = DummyTP()
             tp.refresh_tasks()
-            rows[trigger_tasks[0]].status_pill.setText.assert_called_with('⌃⌥⌘1')
-            rows[trigger_tasks[0]].status_pill.setVisible.assert_called_with(True)
-            rows[trigger_tasks[0]].switch.setToolTip.assert_called_with('Trigger 1 (⌃⌥⌘1)')
-            rows[trigger_tasks[9]].status_pill.setText.assert_called_with('⌃⌥⌘0')
-            rows[trigger_tasks[9]].status_pill.setVisible.assert_called_with(True)
-            rows[trigger_tasks[10]].status_pill.setVisible.assert_called_with(False)
+            rows[onetime_tasks[0]].status_pill.setText.assert_called_with('⌃⌥⌘1')
+            rows[onetime_tasks[0]].status_pill.setVisible.assert_called_with(True)
+            rows[onetime_tasks[0]].action_button.setToolTip.assert_called_with('Start (⌃⌥⌘1)')
+            # Active task keeps its status pill text and only appends badge to tooltip
+            rows[onetime_tasks[2]].status_pill.setText.assert_not_called()
+            rows[onetime_tasks[2]].status_pill.setToolTip.assert_called_with('Running (⌃⌥⌘3)')
+            rows[onetime_tasks[9]].status_pill.setText.assert_called_with('⌃⌥⌘0')
+            rows[onetime_tasks[9]].status_pill.setVisible.assert_called_with(True)
+            rows[onetime_tasks[10]].status_pill.setVisible.assert_called_with(False)
+            for t in trigger_tasks:
+                rows[t].status_pill.setText.assert_not_called()
+                rows[t].status_pill.setVisible.assert_called_with(False)
 
         self.assertIs(real_nav_mod.NavigationView.__init__, orig_real_nav_init)
 
@@ -1799,6 +1851,10 @@ class TestMacOSOpaqueThemeAndLocales(unittest.TestCase):
             tt, tb = trigger_shortcuts.format_trigger_toggle_notification('Auto', '⌃⌥⌘1', True, loc)
             self.assertIn('⌃⌥⌘1', tt)
             self.assertTrue(tb)
+            for action in ('started', 'resumed', 'stopped'):
+                ot, ob = trigger_shortcuts.format_on_demand_shortcut_notification('Daily', '⌃⌥⌘1', action, loc)
+                self.assertIn('⌃⌥⌘1', ot)
+                self.assertTrue(ob)
             self.assertEqual(dmg_installer._ui_strings(loc)['title'], dmg_installer._STRINGS[notifications._locale_bucket(loc)]['title'])
             self.assertTrue(qt_ui._macos_interaction_option('Quartz', loc)[1])
 
