@@ -1145,6 +1145,8 @@ class BaseWWTask(BaseTask):
             return 'en_US'
         elif '鳴潮' in self.hwnd_title:
             return 'zh_TW'
+        elif '명조' in self.hwnd_title:
+            return 'ko_KR'
         return 'unknown_lang'
 
     def redeem_codes_once(self, claim_mail=False):

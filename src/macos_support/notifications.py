@@ -75,17 +75,113 @@ def _translate_text(text: str) -> str:
     return str(text)
 
 
+_CANONICAL_LOCALES = {
+    'zh_TW': 'zh_TW',
+    'zh_CN': 'zh_CN',
+    'ja': 'ja_JP',
+    'ko': 'ko_KR',
+    'es': 'es_ES',
+    'en': 'en_US',
+}
+
+_NOTIF_STRINGS = {
+    'zh_TW': {
+        'stopped_reason': '任務已停止',
+        'finished_title': '{name} 已完成',
+        'finished_body': '耗時：{dur}',
+        'disrupted_title': '注意 · {name} 已中斷',
+        'elapsed_line': '耗時：{dur}',
+        'reason_line': '原因：{reason}',
+        'cautions_header': '注意事項（{count}）：',
+        'extra_line': '…另有 {extra} 項',
+        'run_disruption_title': '注意 · {name} 執行異常',
+        'run_disruption_header': '執行過程發生中斷或異常（{count}）：',
+    },
+    'zh_CN': {
+        'stopped_reason': '任务已停止',
+        'finished_title': '{name} 已完成',
+        'finished_body': '耗时：{dur}',
+        'disrupted_title': '注意 · {name} 已中断',
+        'elapsed_line': '耗时：{dur}',
+        'reason_line': '原因：{reason}',
+        'cautions_header': '注意事项（{count}）：',
+        'extra_line': '…另有 {extra} 项',
+        'run_disruption_title': '注意 · {name} 执行异常',
+        'run_disruption_header': '执行过程发生中断或异常（{count}）：',
+    },
+    'en': {
+        'stopped_reason': 'Task stopped',
+        'finished_title': '{name} Finished',
+        'finished_body': 'Time taken: {dur}',
+        'disrupted_title': 'Caution · {name} Disrupted',
+        'elapsed_line': 'Time taken: {dur}',
+        'reason_line': 'Reason: {reason}',
+        'cautions_header': 'Cautions ({count}):',
+        'extra_line': '... (+{extra} more)',
+        'run_disruption_title': 'Caution · {name} Disruption',
+        'run_disruption_header': 'Disruptions during run ({count}):',
+    },
+    'es': {
+        'stopped_reason': 'Tarea detenida',
+        'finished_title': '{name} completada',
+        'finished_body': 'Tiempo empleado: {dur}',
+        'disrupted_title': 'Atención · {name} interrumpida',
+        'elapsed_line': 'Tiempo empleado: {dur}',
+        'reason_line': 'Motivo: {reason}',
+        'cautions_header': 'Avisos ({count}):',
+        'extra_line': '... (+{extra} más)',
+        'run_disruption_title': 'Atención · Incidencia en {name}',
+        'run_disruption_header': 'Incidencias durante la ejecución ({count}):',
+    },
+    'ja': {
+        'stopped_reason': 'タスクが停止しました',
+        'finished_title': '{name} 完了',
+        'finished_body': '所要時間：{dur}',
+        'disrupted_title': '注意 · {name} が中断されました',
+        'elapsed_line': '所要時間：{dur}',
+        'reason_line': '理由：{reason}',
+        'cautions_header': '注意事項（{count}）：',
+        'extra_line': '…ほか {extra} 件',
+        'run_disruption_title': '注意 · {name} 実行中の異常',
+        'run_disruption_header': '実行中に中断または異常が発生しました（{count}）：',
+    },
+    'ko': {
+        'stopped_reason': '작업이 중지되었습니다',
+        'finished_title': '{name} 완료',
+        'finished_body': '소요 시간: {dur}',
+        'disrupted_title': '주의 · {name} 중단됨',
+        'elapsed_line': '소요 시간: {dur}',
+        'reason_line': '사유: {reason}',
+        'cautions_header': '주의 사항 ({count}):',
+        'extra_line': '…외 {extra}건',
+        'run_disruption_title': '주의 · {name} 실행 이상',
+        'run_disruption_header': '실행 중 중단 또는 이상 발생 ({count}):',
+    },
+}
+
+
 def _locale_bucket(locale_name: str) -> str:
-    loc = str(locale_name or 'en_US')
-    if loc.startswith(('zh_TW', 'zh_HK', 'zh_MO')):
+    norm = str(locale_name or 'en_US').strip().replace('-', '_').lower()
+    if norm.startswith(('zh_tw', 'zh_hk', 'zh_mo')) or norm == 'zh_hant' or norm.startswith('zh_hant_'):
         return 'zh_TW'
-    if loc.startswith('zh'):
+    if norm == 'zh' or norm.startswith('zh_'):
         return 'zh_CN'
+    if norm in ('ja', 'jp') or norm.startswith(('ja_', 'jp_')):
+        return 'ja'
+    if norm in ('ko', 'kr') or norm.startswith(('ko_', 'kr_')):
+        return 'ko'
+    if norm == 'es' or norm.startswith('es_'):
+        return 'es'
     return 'en'
 
 
+def canonical_locale_name(locale_name: str) -> str:
+    """Map any locale variant/alias to its canonical Qt/gettext catalog name."""
+    return _CANONICAL_LOCALES[_locale_bucket(locale_name)]
+
+
 def format_duration(seconds: float, locale_name: str = 'en_US') -> str:
-    """Format elapsed seconds in zh_TW, zh_CN, or English."""
+    """Format elapsed seconds in zh_TW, zh_CN, ja, ko, es, or English."""
     total = int(round(max(0.0, float(seconds or 0.0))))
     hours, rem = divmod(total, 3600)
     mins, secs = divmod(rem, 60)
@@ -102,6 +198,18 @@ def format_duration(seconds: float, locale_name: str = 'en_US') -> str:
         if mins > 0:
             return f'{mins}分{secs}秒'
         return f'{secs}秒'
+    if bucket == 'ja':
+        if hours > 0:
+            return f'{hours}時間{mins:02d}分{secs:02d}秒'
+        if mins > 0:
+            return f'{mins}分{secs}秒'
+        return f'{secs}秒'
+    if bucket == 'ko':
+        if hours > 0:
+            return f'{hours}시간 {mins:02d}분 {secs:02d}초'
+        if mins > 0:
+            return f'{mins}분 {secs}초'
+        return f'{secs}초'
     if hours > 0:
         return f'{hours}h {mins:02d}m {secs:02d}s'
     if mins > 0:
@@ -142,12 +250,7 @@ def _dedupe_cautions(cautions) -> list[str]:
 
 
 def _default_stopped_reason(locale_name: str) -> str:
-    bucket = _locale_bucket(locale_name)
-    if bucket == 'zh_TW':
-        return '任務已停止'
-    if bucket == 'zh_CN':
-        return '任务已停止'
-    return 'Task stopped'
+    return _NOTIF_STRINGS[_locale_bucket(locale_name)]['stopped_reason']
 
 
 def build_task_finished_notification(
@@ -157,14 +260,10 @@ def build_task_finished_notification(
     locale_name: str = 'en_US',
 ) -> tuple[str, str, str]:
     """Build ``(title, body, 'success')`` for a normal finished task (status + time taken only)."""
-    bucket = _locale_bucket(locale_name)
+    s = _NOTIF_STRINGS[_locale_bucket(locale_name)]
     name = str(task_name or 'Task')
     dur = format_duration(elapsed_seconds, locale_name=locale_name)
-    if bucket == 'zh_TW':
-        return f'{name} 已完成', f'耗時：{dur}', 'success'
-    if bucket == 'zh_CN':
-        return f'{name} 已完成', f'耗时：{dur}', 'success'
-    return f'{name} Finished', f'Time taken: {dur}', 'success'
+    return s['finished_title'].format(name=name), s['finished_body'].format(dur=dur), 'success'
 
 
 def build_task_caution_notification(
@@ -194,7 +293,7 @@ def build_task_caution_notification(
     if not reason_text and not deduped:
         return None
 
-    bucket = _locale_bucket(locale_name)
+    s = _NOTIF_STRINGS[_locale_bucket(locale_name)]
     name = str(task_name or 'Task')
     dur = format_duration(elapsed_seconds, locale_name=locale_name)
     total_cautions = len(deduped)
@@ -203,50 +302,23 @@ def build_task_caution_notification(
     tone = 'danger' if error else 'warning'
 
     if reason_text:
-        if bucket == 'zh_TW':
-            title = f'注意 · {name} 已中斷'
-            lines = [f'耗時：{dur}', f'原因：{reason_text}']
-            if shown:
-                lines.append(f'注意事項（{total_cautions}）：')
-                lines.extend(f'• {item}' for item in shown)
-                if extra > 0:
-                    lines.append(f'…另有 {extra} 項')
-        elif bucket == 'zh_CN':
-            title = f'注意 · {name} 已中断'
-            lines = [f'耗时：{dur}', f'原因：{reason_text}']
-            if shown:
-                lines.append(f'注意事项（{total_cautions}）：')
-                lines.extend(f'• {item}' for item in shown)
-                if extra > 0:
-                    lines.append(f'…另有 {extra} 项')
-        else:
-            title = f'Caution · {name} Disrupted'
-            lines = [f'Time taken: {dur}', f'Reason: {reason_text}']
-            if shown:
-                lines.append(f'Cautions ({total_cautions}):')
-                lines.extend(f'• {item}' for item in shown)
-                if extra > 0:
-                    lines.append(f'... (+{extra} more)')
+        title = s['disrupted_title'].format(name=name)
+        lines = [
+            s['elapsed_line'].format(dur=dur),
+            s['reason_line'].format(reason=reason_text),
+        ]
+        if shown:
+            lines.append(s['cautions_header'].format(count=total_cautions))
+            lines.extend(f'• {item}' for item in shown)
+            if extra > 0:
+                lines.append(s['extra_line'].format(extra=extra))
         return title, '\n'.join(lines), tone
 
-    if bucket == 'zh_TW':
-        title = f'注意 · {name} 執行異常'
-        lines = [f'執行過程發生中斷或異常（{total_cautions}）：']
-        lines.extend(f'• {item}' for item in shown)
-        if extra > 0:
-            lines.append(f'…另有 {extra} 項')
-    elif bucket == 'zh_CN':
-        title = f'注意 · {name} 执行异常'
-        lines = [f'执行过程发生中断或异常（{total_cautions}）：']
-        lines.extend(f'• {item}' for item in shown)
-        if extra > 0:
-            lines.append(f'…另有 {extra} 项')
-    else:
-        title = f'Caution · {name} Disruption'
-        lines = [f'Disruptions during run ({total_cautions}):']
-        lines.extend(f'• {item}' for item in shown)
-        if extra > 0:
-            lines.append(f'... (+{extra} more)')
+    title = s['run_disruption_title'].format(name=name)
+    lines = [s['run_disruption_header'].format(count=total_cautions)]
+    lines.extend(f'• {item}' for item in shown)
+    if extra > 0:
+        lines.append(s['extra_line'].format(extra=extra))
     return title, '\n'.join(lines), tone
 
 

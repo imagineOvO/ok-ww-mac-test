@@ -2345,3 +2345,21 @@ msgid ""
 "Move past the obstacle toward the objective. Control will resume "
 "automatically."
 msgstr "장애물을 피해 목표에 가까이 가면 자동 조작을 재개합니다."
+
+msgid "macOS Config"
+msgstr "macOS 설정"
+
+msgid "Game Language"
+msgstr "게임 언어"
+
+msgid "Screen Aspect Ratio"
+msgstr "화면 비율"
+
+msgid "Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese)."
+msgstr "Mac App Store 클라이언트 사용 시 자동 감지된 게임 내 UI 언어를 재정의합니다(예: 한국어 ko_KR, 중국어 간체 zh_CN)."
+
+msgid "Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display."
+msgstr "화면 비율 프로필: Auto는 MacBook 16:10 디스플레이와 외장 16:9 모니터에 자동으로 맞춥니다. MacBook 내장 화면은 16:10, 16:9 외장 모니터는 16:9를 선택하세요."
+
+msgid "Show notifications using macOS notifications"
+msgstr "macOS 알림 센터로 알림 표시"

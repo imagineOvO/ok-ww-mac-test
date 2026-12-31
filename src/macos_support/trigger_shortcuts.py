@@ -66,6 +66,12 @@ def format_trigger_toggle_notification(
         return f'{name}（{badge}）', ('已開啟' if enabled else '已關閉')
     if bucket == 'zh_CN':
         return f'{name}（{badge}）', ('已开启' if enabled else '已关闭')
+    if bucket == 'ja':
+        return f'{name}（{badge}）', ('有効' if enabled else '無効')
+    if bucket == 'ko':
+        return f'{name} ({badge})', ('켜짐' if enabled else '꺼짐')
+    if bucket == 'es':
+        return f'{name} ({badge})', ('Activada' if enabled else 'Desactivada')
     return f'{name} ({badge})', ('Enabled' if enabled else 'Disabled')
 
 

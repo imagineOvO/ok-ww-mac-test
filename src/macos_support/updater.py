@@ -138,6 +138,75 @@ _STRINGS = {
         "help_title": "Update Help",
         "size_mb": "{size:.1f} MB",
     },
+    "es": {
+        "title": "Actualización disponible",
+        "subtitle": "Hay una versión más reciente para macOS. Puedes descargarla y reemplazar la aplicación directamente.",
+        "update_now": "Actualizar ahora",
+        "later": "Más tarde",
+        "skip_version": "Omitir esta versión",
+        "cancel": "Cancelar",
+        "open_release": "Abrir página de descarga",
+        "downloading": "Descargando… {pct}% ({done:.1f} / {total:.1f} MB)",
+        "downloading_unknown": "Descargando… {done:.1f} MB",
+        "verifying": "Verificando suma de comprobación (SHA-256)…",
+        "extracting": "Extrayendo actualización desde DMG…",
+        "relaunching": "Reemplazando la app anterior y reiniciando…",
+        "cancelled": "Descarga cancelada.",
+        "err_generic": "Error al actualizar: {err}",
+        "err_sha": "La verificación SHA-256 falló. Actualización cancelada.",
+        "err_readonly": "La carpeta de destino no tiene permisos de escritura. Abre la página de descarga para actualizar manualmente.",
+        "up_to_date": "Ya tienes la última versión ({version})",
+        "check_failed": "No se pudo comprobar actualizaciones: {err}",
+        "notes_empty": "(No se proporcionaron notas de la versión.)",
+        "help_title": "Ayuda de actualización",
+        "size_mb": "{size:.1f} MB",
+    },
+    "ja": {
+        "title": "アップデートがあります",
+        "subtitle": "新しい macOS 版が利用可能です。このままダウンロードしてアプリを置き換えられます。",
+        "update_now": "今すぐ更新",
+        "later": "あとで",
+        "skip_version": "このバージョンをスキップ",
+        "cancel": "キャンセル",
+        "open_release": "ダウンロードページを開く",
+        "downloading": "ダウンロード中… {pct}% ({done:.1f} / {total:.1f} MB)",
+        "downloading_unknown": "ダウンロード中… {done:.1f} MB",
+        "verifying": "チェックサムを検証中 (SHA-256)…",
+        "extracting": "DMG からアップデートを展開中…",
+        "relaunching": "旧アプリを置き換えて再起動中…",
+        "cancelled": "ダウンロードをキャンセルしました。",
+        "err_generic": "更新に失敗しました：{err}",
+        "err_sha": "SHA-256 検証に失敗しました。更新を中止しました。",
+        "err_readonly": "インストール先に書き込めません。ダウンロードページを開いて手動で更新してください。",
+        "up_to_date": "最新バージョンです ({version})",
+        "check_failed": "アップデートの確認に失敗しました：{err}",
+        "notes_empty": "（リリースノートはありません）",
+        "help_title": "アップデートについて",
+        "size_mb": "{size:.1f} MB",
+    },
+    "ko": {
+        "title": "업데이트 가능",
+        "subtitle": "더 새로운 macOS 버전이 있습니다. 바로 다운로드하여 앱을 교체할 수 있습니다.",
+        "update_now": "지금 업데이트",
+        "later": "나중에",
+        "skip_version": "이 버전 건너뛰기",
+        "cancel": "취소",
+        "open_release": "다운로드 페이지 열기",
+        "downloading": "다운로드 중… {pct}% ({done:.1f} / {total:.1f} MB)",
+        "downloading_unknown": "다운로드 중… {done:.1f} MB",
+        "verifying": "체크섬 확인 중 (SHA-256)…",
+        "extracting": "DMG에서 업데이트 압축 해제 중…",
+        "relaunching": "기존 앱을 교체하고 다시 시작하는 중…",
+        "cancelled": "다운로드가 취소되었습니다.",
+        "err_generic": "업데이트 실패: {err}",
+        "err_sha": "SHA-256 검증에 실패했습니다. 업데이트가 중단되었습니다.",
+        "err_readonly": "대상 폴더에 쓸 수 없습니다. 다운로드 페이지를 열어 수동으로 업데이트하세요.",
+        "up_to_date": "최신 버전입니다 ({version})",
+        "check_failed": "업데이트 확인 실패: {err}",
+        "notes_empty": "(릴리스 노트가 없습니다.)",
+        "help_title": "업데이트 도움말",
+        "size_mb": "{size:.1f} MB",
+    },
 }
 
 
@@ -602,7 +671,6 @@ class MacOSUpdateDialog(QDialog):
         self.setMinimumWidth(420)
         self.setMaximumWidth(480)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
 
         self._progress_signal.connect(self._on_progress)
         self._status_signal.connect(self._on_status)
@@ -701,7 +769,7 @@ class MacOSUpdateDialog(QDialog):
             return
         apply_macos_liquid_glass(
             self,
-            backdrop=self._kit_theme.backdrop().value,
+            backdrop='none',
             dark=self._kit_theme.is_dark(),
             unified_titlebar=False,
             corner_radius=16.0,

@@ -1,4 +1,4 @@
-"""macOS Tahoe Liquid Glass AppKit bridge and Apple HIG theme/QSS engine."""
+"""macOS AppKit window styling bridge and opaque Apple HIG theme/QSS engine."""
 
 import os
 import sys
@@ -11,7 +11,11 @@ from ok.util.logger import Logger
 
 logger = Logger.get_logger(__name__)
 
-APPLE_DEFAULT_ACCENT = "#007AFF"
+MACOS_BUTTON_BLUE = "#004C99"
+MACOS_BUTTON_BLUE_HOVER_LIGHT = "#003B7A"
+MACOS_BUTTON_BLUE_HOVER_DARK = "#0A5BB0"
+MACOS_BUTTON_BLUE_PRESSED = "#002D5C"
+APPLE_DEFAULT_ACCENT = MACOS_BUTTON_BLUE
 
 MACOS_LIGHT_TOKENS = {
     "window": "#F5F5F7",
@@ -61,14 +65,8 @@ MACOS_DARK_TOKENS = {
 
 
 def supports_ns_glass_effect() -> bool:
-    """Return True when macOS AppKit exposes ``NSGlassEffectView`` (macOS 26+)."""
-    if sys.platform != "darwin":
-        return False
-    try:
-        import objc
-        return objc.lookUpClass("NSGlassEffectView") is not None
-    except Exception:
-        return False
+    """Glass/vibrancy backdrops are disabled on macOS in favor of opaque system default."""
+    return False
 
 
 def is_reduced_transparency_enabled() -> bool:
@@ -104,167 +102,95 @@ def is_reduced_motion_enabled() -> bool:
 
 
 def get_macos_system_accent_color(dark: bool | None = None) -> QColor:
-    """Read the live macOS accent color from AppKit, falling back to Apple System Blue."""
-    if dark is None:
-        dark = False
-    fallback = QColor("#0A84FF" if dark else APPLE_DEFAULT_ACCENT)
-    if sys.platform != "darwin":
-        return fallback
-    try:
-        import AppKit
-        ns_color = AppKit.NSColor.controlAccentColor()
-        if ns_color is None:
-            return fallback
-        srgb_space = AppKit.NSColorSpace.sRGBColorSpace()
-        srgb = ns_color.colorUsingColorSpace_(srgb_space)
-        if srgb is None:
-            return fallback
-        r = max(0, min(255, round(float(srgb.redComponent()) * 255)))
-        g = max(0, min(255, round(float(srgb.greenComponent()) * 255)))
-        b = max(0, min(255, round(float(srgb.blueComponent()) * 255)))
-        color = QColor(r, g, b)
-        return color if color.isValid() else fallback
-    except Exception:
-        return fallback
+    """Return the pure darker blue accent color used for macOS buttons and highlights."""
+    del dark
+    return QColor(MACOS_BUTTON_BLUE)
 
 
 def _rgba_css(r: int, g: int, b: int, a: float) -> str:
     return f"rgba({r}, {g}, {b}, {round(max(0.0, min(1.0, a)) * 255)})"
 
 
-def _shift_hex(color: QColor, lightness_delta: float) -> str:
-    h, s, l, a = color.getHslF()
-    return QColor.fromHslF(h, s, max(0.0, min(1.0, l + lightness_delta)), a).name()
-
-
 def build_macos_liquid_glass_qss(manager) -> str:
-    """Build the Apple macOS HIG / Tahoe Liquid Glass QSS overlay for ``manager``."""
-    from ok.ui.qt.kit.theme import Backdrop
-
+    """Build the opaque Apple macOS HIG QSS overlay with pure darker blue buttons."""
     dark = bool(manager.is_dark())
-    backdrop = manager.backdrop()
-    glass_on = backdrop != Backdrop.NONE
-    reduced = is_reduced_transparency_enabled()
-    accent = manager.accent()
-    accent_top = _shift_hex(accent, 0.08 if dark else 0.06)
-    accent_bot = _shift_hex(accent, -0.05 if dark else -0.06)
-    accent_hover_top = _shift_hex(accent, 0.12 if dark else 0.02)
-    accent_hover_bot = _shift_hex(accent, -0.02 if dark else -0.10)
-    accent_pressed = _shift_hex(accent, -0.08 if dark else -0.12)
+    btn_blue = MACOS_BUTTON_BLUE
+    btn_blue_hover = MACOS_BUTTON_BLUE_HOVER_DARK if dark else MACOS_BUTTON_BLUE_HOVER_LIGHT
+    btn_blue_pressed = MACOS_BUTTON_BLUE_PRESSED
 
     if dark:
-        if glass_on:
-            card_bg = _rgba_css(44, 44, 48, 0.72 if reduced else 0.56)
-            card_inset_bg = _rgba_css(54, 54, 58, 0.68 if reduced else 0.50)
-            card_border = _rgba_css(255, 255, 255, 0.16)
-            ctrl_bg = _rgba_css(255, 255, 255, 0.11)
-            ctrl_hover = _rgba_css(255, 255, 255, 0.18)
-            ctrl_pressed = _rgba_css(255, 255, 255, 0.07)
-            ctrl_border = _rgba_css(255, 255, 255, 0.18)
-            strip_bg = _rgba_css(255, 255, 255, 0.09)
-            strip_border = _rgba_css(255, 255, 255, 0.14)
-            pill_bg = _rgba_css(255, 255, 255, 0.10)
-            pill_hover = _rgba_css(255, 255, 255, 0.16)
-            pill_border = _rgba_css(255, 255, 255, 0.18)
-            input_bg = _rgba_css(28, 28, 32, 0.68)
-            titlebar_bg = "transparent"
-            runbar_bg = "transparent"
-            runbar_border = _rgba_css(255, 255, 255, 0.10)
-            sidebar_bg = "transparent"
-            sidebar_border = _rgba_css(255, 255, 255, 0.08)
-            root_bg = "transparent"
-        else:
-            card_bg = "#2C2C2E"
-            card_inset_bg = "#323236"
-            card_border = "#3E3E42"
-            ctrl_bg = "#3A3A3C"
-            ctrl_hover = "#48484A"
-            ctrl_pressed = "#2C2C2E"
-            ctrl_border = "#545458"
-            strip_bg = "#252528"
-            strip_border = "#3E3E42"
-            pill_bg = "#323236"
-            pill_hover = "#3E3E42"
-            pill_border = "#48484A"
-            input_bg = "#323236"
-            titlebar_bg = "#161618"
-            runbar_bg = "#161618"
-            runbar_border = "#2E2E30"
-            sidebar_bg = "#161618"
-            sidebar_border = "#2E2E30"
-            root_bg = "#1C1C1E"
-        floating_bg = _rgba_css(44, 44, 48, 0.96)
-        floating_border = _rgba_css(255, 255, 255, 0.18)
+        card_bg = "#2C2C2E"
+        card_inset_bg = "#323236"
+        card_border = "#3E3E42"
+        ctrl_bg = "#3A3A3C"
+        ctrl_hover = "#48484A"
+        ctrl_pressed = "#2C2C2E"
+        ctrl_border = "#545458"
+        strip_bg = "#252528"
+        strip_border = "#3E3E42"
+        pill_bg = "#323236"
+        pill_hover = "#3E3E42"
+        pill_border = "#48484A"
+        input_bg = "#323236"
+        titlebar_bg = "#161618"
+        runbar_bg = "#161618"
+        runbar_border = "#2E2E30"
+        sidebar_bg = "#161618"
+        sidebar_border = "#2E2E30"
+        root_bg = "#1C1C1E"
+        floating_bg = "#2C2C2E"
+        floating_border = "#48484A"
         scroll_handle = _rgba_css(255, 255, 255, 0.28)
         scroll_hover = _rgba_css(255, 255, 255, 0.45)
         chip_bg = _rgba_css(255, 255, 255, 0.10)
         chip_border = _rgba_css(255, 255, 255, 0.16)
-        tonal_bg = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.24)
-        tonal_hover = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.34)
-        tonal_border = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.48)
+        tonal_bg = "#1B2E47"
+        tonal_hover = "#233B5C"
+        tonal_border = "#2E4E7A"
         row_hover = _rgba_css(255, 255, 255, 0.08)
-        row_sel = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.22)
-        row_sel_border = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.42)
+        row_sel = "#1C314D"
+        row_sel_border = "#2F5485"
+        badge_fg = "#6BA8E5"
         text_primary = "#F5F5F7"
         text_secondary = "#AEAEB2"
     else:
-        if glass_on:
-            card_bg = _rgba_css(255, 255, 255, 0.86 if reduced else 0.72)
-            card_inset_bg = _rgba_css(248, 248, 252, 0.82 if reduced else 0.66)
-            card_border = _rgba_css(255, 255, 255, 0.72)
-            ctrl_bg = _rgba_css(255, 255, 255, 0.78)
-            ctrl_hover = _rgba_css(255, 255, 255, 0.94)
-            ctrl_pressed = _rgba_css(228, 228, 234, 0.88)
-            ctrl_border = _rgba_css(0, 0, 0, 0.11)
-            strip_bg = _rgba_css(120, 120, 128, 0.12)
-            strip_border = _rgba_css(255, 255, 255, 0.55)
-            pill_bg = _rgba_css(255, 255, 255, 0.62)
-            pill_hover = _rgba_css(255, 255, 255, 0.86)
-            pill_border = _rgba_css(255, 255, 255, 0.78)
-            input_bg = _rgba_css(255, 255, 255, 0.84)
-            titlebar_bg = "transparent"
-            runbar_bg = "transparent"
-            runbar_border = _rgba_css(0, 0, 0, 0.06)
-            sidebar_bg = "transparent"
-            sidebar_border = _rgba_css(0, 0, 0, 0.06)
-            root_bg = "transparent"
-        else:
-            card_bg = "#FFFFFF"
-            card_inset_bg = "#FAFAFC"
-            card_border = "#E2E2E7"
-            ctrl_bg = "#FFFFFF"
-            ctrl_hover = "#F0F0F5"
-            ctrl_pressed = "#E4E4EA"
-            ctrl_border = "#CECED6"
-            strip_bg = "#EAEAEE"
-            strip_border = "#DFDFE5"
-            pill_bg = "#FFFFFF"
-            pill_hover = "#F2F2F7"
-            pill_border = "#DCDCE2"
-            input_bg = "#FFFFFF"
-            titlebar_bg = "#ECECF0"
-            runbar_bg = "#ECECF0"
-            runbar_border = "#E2E2E7"
-            sidebar_bg = "#ECECF0"
-            sidebar_border = "#E2E2E7"
-            root_bg = "#F5F5F7"
-        floating_bg = _rgba_css(255, 255, 255, 0.96)
-        floating_border = _rgba_css(0, 0, 0, 0.12)
+        card_bg = "#FFFFFF"
+        card_inset_bg = "#FAFAFC"
+        card_border = "#E2E2E7"
+        ctrl_bg = "#FFFFFF"
+        ctrl_hover = "#F0F0F5"
+        ctrl_pressed = "#E4E4EA"
+        ctrl_border = "#CECED6"
+        strip_bg = "#EAEAEE"
+        strip_border = "#DFDFE5"
+        pill_bg = "#FFFFFF"
+        pill_hover = "#F2F2F7"
+        pill_border = "#DCDCE2"
+        input_bg = "#FFFFFF"
+        titlebar_bg = "#ECECF0"
+        runbar_bg = "#ECECF0"
+        runbar_border = "#E2E2E7"
+        sidebar_bg = "#ECECF0"
+        sidebar_border = "#E2E2E7"
+        root_bg = "#F5F5F7"
+        floating_bg = "#FFFFFF"
+        floating_border = "#DCDCE2"
         scroll_handle = _rgba_css(0, 0, 0, 0.22)
         scroll_hover = _rgba_css(0, 0, 0, 0.38)
         chip_bg = _rgba_css(0, 0, 0, 0.05)
         chip_border = _rgba_css(0, 0, 0, 0.08)
-        tonal_bg = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.14)
-        tonal_hover = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.22)
-        tonal_border = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.36)
+        tonal_bg = "#DCE8F6"
+        tonal_hover = "#C9DDF3"
+        tonal_border = "#96B8E0"
         row_hover = _rgba_css(0, 0, 0, 0.04)
-        row_sel = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.13)
-        row_sel_border = _rgba_css(accent.red(), accent.green(), accent.blue(), 0.30)
+        row_sel = "#E1ECF8"
+        row_sel_border = "#9ABAE0"
+        badge_fg = btn_blue
         text_primary = "#1D1D1F"
         text_secondary = "#636366"
 
     return f"""
-/* === Apple macOS Tahoe Liquid Glass Layer === */
+/* === Apple macOS Opaque System Default Layer === */
 QWidget#kitRoot, KitWindow {{
     background: {root_bg};
 }}
@@ -344,45 +270,6 @@ QPushButton#macSidebarToggle:pressed {{
     background: {ctrl_pressed};
 }}
 
-QPushButton#macShortcutRecorder {{
-    background: {ctrl_bg};
-    color: {text_primary};
-    border: 1px solid {ctrl_border};
-    border-radius: 10px;
-    padding: 0 12px;
-    font-size: 12px;
-    font-weight: 600;
-}}
-QPushButton#macShortcutRecorder:hover {{
-    background: {ctrl_hover};
-}}
-QPushButton#macShortcutRecorder[recording="true"] {{
-    background: {tonal_bg};
-    color: {accent.name()};
-    border: 1.5px solid {accent.name()};
-}}
-QPushButton#macShortcutClear {{
-    background: {chip_bg};
-    color: {text_secondary};
-    border: 1px solid {pill_border};
-    border-radius: 13px;
-    min-width: 24px;
-    max-width: 24px;
-    min-height: 24px;
-    max-height: 24px;
-    padding: 0;
-    font-size: 11px;
-    font-weight: 600;
-}}
-QPushButton#macShortcutClear:hover {{
-    background: {pill_hover};
-    color: {text_primary};
-}}
-QPushButton#macShortcutClear:disabled {{
-    color: rgba(142, 142, 147, 0.55);
-    background: transparent;
-}}
-
 QWidget#kitTitleBar ConnectionPill {{
     border-radius: 17px;
 }}
@@ -429,16 +316,21 @@ Button:pressed {{
     background: {ctrl_pressed};
 }}
 Button[variant="primary"] {{
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {accent_top}, stop:1 {accent_bot});
-    border: 1px solid {_rgba_css(255, 255, 255, 0.28)};
+    background: {btn_blue};
+    color: #FFFFFF;
+    border: 1px solid {btn_blue};
 }}
 Button[variant="primary"]:hover {{
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {accent_hover_top}, stop:1 {accent_hover_bot});
-    border: 1px solid {_rgba_css(255, 255, 255, 0.36)};
+    background: {btn_blue_hover};
+    border: 1px solid {btn_blue_hover};
 }}
 Button[variant="primary"]:pressed {{
-    background: {accent_pressed};
-    border: 1px solid {accent_pressed};
+    background: {btn_blue_pressed};
+    border: 1px solid {btn_blue_pressed};
+}}
+Button[variant="primary"]:disabled {{
+    background: {ctrl_hover};
+    border: 1px solid {ctrl_border};
 }}
 Button[variant="tonal"] {{
     background: {tonal_bg};
@@ -522,7 +414,7 @@ QLineEdit, QAbstractSpinBox, QTextEdit, QPlainTextEdit {{
     border-radius: 10px;
 }}
 QLineEdit:focus, QAbstractSpinBox:focus, QTextEdit:focus, QPlainTextEdit:focus {{
-    border: 1.5px solid {accent.name()};
+    border: 1.5px solid {btn_blue};
 }}
 QComboBox {{
     background: {input_bg};
@@ -533,7 +425,7 @@ QComboBox:hover {{
     background: {ctrl_hover};
 }}
 QComboBox:focus, QComboBox:on {{
-    border: 1.5px solid {accent.name()};
+    border: 1.5px solid {btn_blue};
 }}
 NumberBox {{
     background: {input_bg};
@@ -630,7 +522,7 @@ QPushButton#macHelpButton:pressed {{
     background: {ctrl_pressed};
 }}
 
-/* MacOSPermissionsDialog & MacOSUpdateDialog Liquid Glass Styling */
+/* MacOSPermissionsDialog & MacOSUpdateDialog Opaque Styling */
 QDialog#macosPermissionsDialog, QDialog#macosUpdateDialog {{
     background: {root_bg};
 }}
@@ -649,7 +541,7 @@ QLabel#permDesc {{
     font-size: 12px;
 }}
 QLabel#updateVersionBadge {{
-    color: {accent.name()};
+    color: {badge_fg};
     background: {tonal_bg};
     border: 1px solid {tonal_border};
     border-radius: 9px;
@@ -671,7 +563,7 @@ QProgressBar#updateProgressBar {{
     border-radius: 3px;
 }}
 QProgressBar#updateProgressBar::chunk {{
-    background: {accent.name()};
+    background: {btn_blue};
     border-radius: 3px;
 }}
 QDialog#macosPermissionsDialog QPushButton, QDialog#macosUpdateDialog QPushButton {{
@@ -690,16 +582,18 @@ QDialog#macosPermissionsDialog QPushButton:pressed, QDialog#macosUpdateDialog QP
     background: {ctrl_pressed};
 }}
 QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn, QDialog#macosUpdateDialog QPushButton#permPrimaryBtn {{
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {accent_top}, stop:1 {accent_bot});
+    background: {btn_blue};
     color: #FFFFFF;
-    border: 1px solid {_rgba_css(255, 255, 255, 0.28)};
+    border: 1px solid {btn_blue};
     font-weight: 600;
 }}
 QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn:hover, QDialog#macosUpdateDialog QPushButton#permPrimaryBtn:hover {{
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {accent_hover_top}, stop:1 {accent_hover_bot});
+    background: {btn_blue_hover};
+    border: 1px solid {btn_blue_hover};
 }}
 QDialog#macosPermissionsDialog QPushButton#permPrimaryBtn:pressed, QDialog#macosUpdateDialog QPushButton#permPrimaryBtn:pressed {{
-    background: {accent_pressed};
+    background: {btn_blue_pressed};
+    border: 1px solid {btn_blue_pressed};
 }}
 """
 
@@ -713,38 +607,6 @@ def _can_apply_native_glass(widget) -> bool:
         return bool(shiboken6.isValid(widget))
     except Exception:
         return False
-
-
-def _configure_glass_view(glass_view, *, dark: bool, corner_radius: float) -> None:
-    import AppKit
-
-    if hasattr(glass_view, "setStyle_"):
-        glass_view.setStyle_(0)  # NSGlassEffectViewStyleRegular
-    if hasattr(glass_view, "setCornerRadius_"):
-        glass_view.setCornerRadius_(float(corner_radius))
-    if hasattr(glass_view, "setClipsToBounds_"):
-        glass_view.setClipsToBounds_(True)
-    if hasattr(glass_view, "setTintColor_"):
-        reduced = is_reduced_transparency_enabled()
-        if dark:
-            alpha = 0.34 if reduced else 0.18
-            tint = AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0.11, 0.11, 0.14, alpha)
-        else:
-            alpha = 0.26 if reduced else 0.08
-            tint = AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(1.0, 1.0, 1.0, alpha)
-        glass_view.setTintColor_(tint)
-
-
-def _configure_visual_effect_view(effect_view, *, backdrop: str) -> None:
-    import AppKit
-
-    if backdrop == "mica":
-        material = getattr(AppKit, "NSVisualEffectMaterialUnderWindowBackground", 21)
-    else:
-        material = getattr(AppKit, "NSVisualEffectMaterialSidebar", 7)
-    effect_view.setMaterial_(material)
-    effect_view.setBlendingMode_(getattr(AppKit, "NSVisualEffectBlendingModeBehindWindow", 0))
-    effect_view.setState_(getattr(AppKit, "NSVisualEffectStateFollowsWindowActiveState", 0))
 
 
 def _safe_int(value, default: int = 0) -> int:
@@ -794,12 +656,13 @@ def sync_macos_window_min_size(widget, min_width: int, min_height: int) -> bool:
 def apply_macos_liquid_glass(
     widget,
     *,
-    backdrop: str = "acrylic",
+    backdrop: str = "none",
     dark: bool = False,
     unified_titlebar: bool = True,
     corner_radius: float = 16.0,
 ) -> bool:
-    """Attach native macOS Liquid Glass / vibrancy behind ``widget`` without replacing Qt's contentView."""
+    """Apply opaque system-default appearance and optional unified titlebar to ``widget``."""
+    del backdrop, corner_radius
     if not _can_apply_native_glass(widget):
         return False
 
@@ -892,64 +755,20 @@ def apply_macos_liquid_glass(
                     if hasattr(widget, "resize"):
                         widget.resize(target_w, target_h)
 
-        mode = str(backdrop or "none").lower()
         existing = getattr(widget, "_macos_glass_view", None)
-
-        if mode == "none":
-            if existing is not None:
-                existing.removeFromSuperview()
-                widget._macos_glass_view = None
-            ns_window.setOpaque_(True)
-            ns_window.setBackgroundColor_(AppKit.NSColor.windowBackgroundColor())
-            layer = ns_view.layer() if hasattr(ns_view, "layer") else None
-            if layer is not None and hasattr(layer, "setOpaque_"):
-                layer.setOpaque_(True)
-            return True
-
-        widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        ns_window.setOpaque_(False)
-        ns_window.setBackgroundColor_(AppKit.NSColor.clearColor())
+        if existing is not None:
+            existing.removeFromSuperview()
+            widget._macos_glass_view = None
+        if hasattr(widget, "setAttribute"):
+            widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        ns_window.setOpaque_(True)
+        ns_window.setBackgroundColor_(AppKit.NSColor.windowBackgroundColor())
         layer = ns_view.layer() if hasattr(ns_view, "layer") else None
         if layer is not None and hasattr(layer, "setOpaque_"):
-            layer.setOpaque_(False)
-
-        superview = ns_view.superview()
-        if superview is None:
-            return False
-
-        use_ns_glass = (mode == "acrylic") and supports_ns_glass_effect()
-        target_cls = objc.lookUpClass("NSGlassEffectView") if use_ns_glass else AppKit.NSVisualEffectView
-
-        backdrop_view = existing
-        if backdrop_view is None or not isinstance(backdrop_view, target_cls):
-            if backdrop_view is not None:
-                backdrop_view.removeFromSuperview()
-            backdrop_view = target_cls.alloc().initWithFrame_(superview.bounds())
-            resize_mask = (
-                getattr(AppKit, "NSViewWidthSizable", 2)
-                | getattr(AppKit, "NSViewHeightSizable", 16)
-            )
-            backdrop_view.setAutoresizingMask_(resize_mask)
-            superview.addSubview_positioned_relativeTo_(
-                backdrop_view,
-                getattr(AppKit, "NSWindowBelow", -1),
-                ns_view,
-            )
-            widget._macos_glass_view = backdrop_view
-        else:
-            backdrop_view.setFrame_(superview.bounds())
-
-        # Re-sync after potential AppKit frame adjustment.
-        if hasattr(backdrop_view, "setFrame_"):
-            backdrop_view.setFrame_(superview.bounds())
-
-        if use_ns_glass:
-            _configure_glass_view(backdrop_view, dark=dark, corner_radius=corner_radius)
-        else:
-            _configure_visual_effect_view(backdrop_view, backdrop=mode)
+            layer.setOpaque_(True)
         return True
     except Exception as error:
-        logger.debug(f"Could not apply macOS Liquid Glass to {type(widget).__name__}: {error}")
+        logger.debug(f"Could not apply macOS window style to {type(widget).__name__}: {error}")
         return False
 
 

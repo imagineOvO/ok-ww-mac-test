@@ -19,7 +19,7 @@ APP_BUNDLE_NAME = "OK-WW.app"
 BUNDLE_ID = "com.ok-ww.macos"
 
 _STRINGS = {
-    "en_US": {
+    "en": {
         "title": "Installing OK-WW",
         "subtitle": "Copying to Applications and opening…",
     },
@@ -31,6 +31,18 @@ _STRINGS = {
         "title": "正在安裝 OK-WW",
         "subtitle": "正在複製到「應用程式」並啟動…",
     },
+    "es": {
+        "title": "Instalando OK-WW",
+        "subtitle": "Copiando a Aplicaciones y abriendo…",
+    },
+    "ja": {
+        "title": "OK-WW をインストール中",
+        "subtitle": "アプリケーションへコピーして起動しています…",
+    },
+    "ko": {
+        "title": "OK-WW 설치 중",
+        "subtitle": "응용 프로그램에 복사하고 여는 중…",
+    },
 }
 
 
@@ -40,15 +52,27 @@ def _ui_strings(locale_name: str | None = None) -> dict[str, str]:
         try:
             from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
 
-            return _STRINGS.get(_locale_bucket(get_ui_locale_name()), _STRINGS["en_US"])
+            return _STRINGS[_locale_bucket(get_ui_locale_name())]
         except Exception:
             loc = os.environ.get("LC_ALL") or os.environ.get("LANG") or "en_US"
-    low = str(loc).lower()
-    if any(tag in low for tag in ("zh_tw", "zh-tw", "zh_hk", "zh-hk", "zh_hant", "zh-hant")):
+    try:
+        from src.macos_support.notifications import _locale_bucket
+
+        return _STRINGS[_locale_bucket(loc)]
+    except Exception:
+        pass
+    low = str(loc).strip().replace("-", "_").lower()
+    if low.startswith(("zh_tw", "zh_hk", "zh_mo")) or low == "zh_hant" or low.startswith("zh_hant_"):
         return _STRINGS["zh_TW"]
-    if low.startswith("zh"):
+    if low == "zh" or low.startswith("zh_"):
         return _STRINGS["zh_CN"]
-    return _STRINGS["en_US"]
+    if low in ("ja", "jp") or low.startswith(("ja_", "jp_")):
+        return _STRINGS["ja"]
+    if low in ("ko", "kr") or low.startswith(("ko_", "kr_")):
+        return _STRINGS["ko"]
+    if low == "es" or low.startswith("es_"):
+        return _STRINGS["es"]
+    return _STRINGS["en"]
 
 
 def resolve_current_app_bundle(bundle_dir_env: str | None = None) -> Path | None:
@@ -328,10 +352,9 @@ def _install_with_progress_ui(source_app: Path, target_app: Path) -> Path:
     win.setWindowTitle(strings["title"])
     win.setWindowFlags(
         Qt.WindowType.Window
-        | Qt.WindowType.FramelessWindowHint
         | Qt.WindowType.WindowStaysOnTopHint
     )
-    win.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    win.setStyleSheet(f"background: {bg};")
     win.setFixedSize(360, 148)
 
     outer = QVBoxLayout(win)
@@ -340,7 +363,7 @@ def _install_with_progress_ui(source_app: Path, target_app: Path) -> Path:
     card = QFrame(win)
     card.setObjectName("dmgInstallCard")
     card.setStyleSheet(
-        f"QFrame#dmgInstallCard {{ background: {bg}; border: 1px solid {border}; border-radius: 16px; }}"
+        f"QFrame#dmgInstallCard {{ background: {bg}; border: 1px solid {border}; }}"
     )
     outer.addWidget(card)
 
@@ -383,7 +406,7 @@ def _install_with_progress_ui(source_app: Path, target_app: Path) -> Path:
     progress.setFixedHeight(6)
     progress.setStyleSheet(
         f"QProgressBar {{ background: {track_bg}; border: none; border-radius: 3px; }}"
-        "QProgressBar::chunk { background: #007AFF; border-radius: 3px; }"
+        "QProgressBar::chunk { background: #004C99; border-radius: 3px; }"
     )
     body.addWidget(progress)
 

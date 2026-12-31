@@ -1,4 +1,4 @@
-"""macOS Qt UI fixes, Apple HIG styling, and native Tahoe Liquid Glass integration."""
+"""macOS Qt UI fixes, Apple HIG styling, and opaque system-default integration."""
 
 import importlib
 import os
@@ -10,7 +10,10 @@ logger = Logger.get_logger(__name__)
 
 _INSTALLED = False
 
-MACOS_FONT_FAMILY = '".AppleSystemUIFont", "PingFang TC", "PingFang SC", "Helvetica Neue", sans-serif'
+MACOS_FONT_FAMILY = (
+    '".AppleSystemUIFont", "PingFang TC", "PingFang SC", "Hiragino Sans", '
+    '"Apple SD Gothic Neo", "Helvetica Neue", sans-serif'
+)
 MACOS_MONO_FONT_FAMILY = '"SF Mono", "Menlo", "Monaco", monospace'
 
 MACOS_MIN_WINDOW_WIDTH = 760
@@ -133,7 +136,7 @@ def _sync_diagnosis_sidebar_width(page) -> None:
 
 
 def _show_help_popover(anchor, text: str) -> None:
-    """Show or toggle a compact floating Liquid Glass help popover anchored to ``anchor``."""
+    """Show or toggle a compact floating help popover anchored to ``anchor``."""
     from PySide6.QtWidgets import QVBoxLayout
     import shiboken6
     from ok.ui.qt.kit.labels import Label
@@ -236,26 +239,23 @@ MACOS_INTERACTION_LABELS = {
     'Quartz': ('Quartz', 'macOS Native HID Input (Foreground)', None),
 }
 
-_MATERIAL_LABELS = {
-    'zh_TW': {
-        'acrylic': '液態玻璃',
-        'mica': '毛玻璃',
-        'none': '純色',
-        'desc': '液態玻璃使用系統原生 Tahoe 玻璃材質，毛玻璃套用柔和霧面模糊。',
-    },
-    'zh_CN': {
-        'acrylic': '液态玻璃',
-        'mica': '毛玻璃',
-        'none': '纯色',
-        'desc': '液态玻璃使用系统原生 Tahoe 玻璃材质，毛玻璃应用柔和雾面模糊。',
-    },
-    'en': {
-        'acrylic': 'Liquid Glass',
-        'mica': 'Frosted Glass',
-        'none': 'Solid',
-        'desc': 'Liquid Glass uses native macOS Tahoe glass; Frosted Glass uses subtle behind-window vibrancy.',
-    },
+_INTERACTION_DESC = {
+    'zh_TW': {'Quartz': 'macOS 原生 HID 輸入（前景）'},
+    'zh_CN': {'Quartz': 'macOS 原生 HID 输入（前台）'},
+    'en': {'Quartz': 'macOS Native HID Input (Foreground)'},
+    'es': {'Quartz': 'Entrada HID nativa de macOS (primer plano)'},
+    'ja': {'Quartz': 'macOS ネイティブ HID 入力（前面）'},
+    'ko': {'Quartz': 'macOS 기본 HID 입력 (전면)'},
 }
+
+
+def _macos_interaction_option(name: str, locale_name: str | None = None):
+    if name not in MACOS_INTERACTION_LABELS:
+        return (name, '', None)
+    from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
+    loc = locale_name if locale_name is not None else get_ui_locale_name()
+    desc = _INTERACTION_DESC[_locale_bucket(loc)].get(name, MACOS_INTERACTION_LABELS[name][1])
+    return (name, desc, None)
 
 
 def _apply_macos_fonts():
@@ -297,48 +297,41 @@ def _patch_theme_and_qss():
     ok_qss = importlib.import_module('ok.ui.qt.kit.qss')
     ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
     from src.macos_support.liquid_glass import (
-        APPLE_DEFAULT_ACCENT,
+        MACOS_BUTTON_BLUE,
         MACOS_DARK_TOKENS,
         MACOS_LIGHT_TOKENS,
         build_macos_liquid_glass_qss,
-        get_macos_system_accent_color,
-        is_reduced_transparency_enabled,
     )
 
     Backdrop = ok_theme.Backdrop
 
-    ok_theme.DEFAULT_ACCENT = APPLE_DEFAULT_ACCENT
+    ok_theme.DEFAULT_ACCENT = MACOS_BUTTON_BLUE
     ok_theme.LIGHT_TOKENS = dict(MACOS_LIGHT_TOKENS)
     ok_theme.DARK_TOKENS = dict(MACOS_DARK_TOKENS)
-    ok_theme.BACKDROP_TINT = {
-        (Backdrop.ACRYLIC, False): 0.14,
-        (Backdrop.ACRYLIC, True): 0.22,
-        (Backdrop.MICA, False): 0.30,
-        (Backdrop.MICA, True): 0.36,
-    }
+    ok_theme.BACKDROP_TINT = {}
 
     def mac_backdrop_supported(backdrop) -> bool:
-        b = Backdrop(backdrop)
-        return b in (Backdrop.NONE, Backdrop.MICA, Backdrop.ACRYLIC)
+        return Backdrop(backdrop) == Backdrop.NONE
 
     def mac_supported_backdrops() -> list:
-        return [Backdrop.NONE, Backdrop.MICA, Backdrop.ACRYLIC]
+        return [Backdrop.NONE]
 
     def mac_background(self, name: str) -> QColor:
-        if self._backdrop == Backdrop.NONE:
-            return QColor(0, 0, 0, 0) if name == 'layer' else self.color(name)
-        if name == 'sidebar':
-            return QColor(0, 0, 0, 0)
-        if name == 'layer':
-            reduced = is_reduced_transparency_enabled()
-            if self.is_dark():
-                return QColor(28, 28, 32, 236 if reduced else 206)
-            return QColor(255, 255, 255, 236 if reduced else 212)
-        return self.frame_tint(self._backdrop)
+        return QColor(0, 0, 0, 0) if name == 'layer' else self.color(name)
 
     ok_theme.backdrop_supported = mac_backdrop_supported
     ok_theme.supported_backdrops = mac_supported_backdrops
     ok_theme.ThemeManager.background = mac_background
+    ok_theme.theme._backdrop = Backdrop.NONE
+    ok_theme.theme._accent = QColor(MACOS_BUTTON_BLUE)
+
+    try:
+        ok_cfg = importlib.import_module('ok.ui.qt.common.config')
+        ok_cfg.DEFAULT_BACKDROP = 'none'
+        if getattr(ok_cfg, 'cfg', None) is not None:
+            ok_cfg.cfg.backdrop = 'none'
+    except Exception as error:
+        logger.debug(f'Skipped ok.ui.qt.common.config backdrop coerce: {error}')
 
     orig_build_stylesheet = ok_qss.build_stylesheet
 
@@ -347,13 +340,10 @@ def _patch_theme_and_qss():
 
     ok_qss.build_stylesheet = mac_build_stylesheet
 
-    if ok_theme.theme._accent.name().upper() == '#7C5CFF':
-        ok_theme.theme._accent = get_macos_system_accent_color(dark=ok_theme.theme.is_dark())
-
 
 def _patch_apple_kit_widgets():
     from PySide6.QtCore import QPoint, QRect, QRectF, QTimer, Qt
-    from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+    from PySide6.QtGui import QColor, QPainter, QPen
     import shiboken6
     import ok.ui.qt.kit.motion as ok_motion
     import ok.ui.qt.kit.navigation as ok_nav
@@ -370,7 +360,7 @@ def _patch_apple_kit_widgets():
     TS = ok_tabs.TabStrip
     SW = ok_switch.Switch
 
-    # Critical: never let Windows paint_mica() paint an opaque bitmap over native Liquid Glass.
+    # Critical: never let Windows paint_mica() paint over the macOS opaque system default window.
     KW._draws_mica = lambda self: False
 
     def _sync_title_bar_margins(win) -> None:
@@ -383,7 +373,7 @@ def _patch_apple_kit_widgets():
     def _sync_window_glass(win) -> None:
         apply_macos_liquid_glass(
             win,
-            backdrop=ok_theme.theme.backdrop().value,
+            backdrop='none',
             dark=ok_theme.theme.is_dark(),
             unified_titlebar=True,
             corner_radius=16.0,
@@ -402,22 +392,12 @@ def _patch_apple_kit_widgets():
     TB.__init__ = mac_tb_init
 
     orig_kw_init = KW.__init__
-    orig_kw_winid = KW.winId
     orig_kw_show = KW.showEvent
     orig_kw_change = KW.changeEvent
     orig_kw_theme_changed = KW._on_kit_theme_changed
 
-    def mac_kw_winid(self):
-        # Must be set before the very first winId() creates QNSWindow, otherwise
-        # Qt Cocoa permanently locks NSWindow.isOpaque() to True.
-        if not getattr(self, '_mac_translucent_prepared', False):
-            self._mac_translucent_prepared = True
-            self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        return orig_kw_winid(self)
-
     def mac_kw_init(self, parent=None):
         orig_kw_init(self, parent=parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         safe_area_attr = getattr(Qt.WidgetAttribute, 'WA_ContentsMarginsRespectsSafeArea', None)
         if safe_area_attr is not None:
             self.setAttribute(safe_area_attr, False)
@@ -458,7 +438,6 @@ def _patch_apple_kit_widgets():
         if self.isVisible():
             _sync_window_glass(self)
 
-    KW.winId = mac_kw_winid
     KW.__init__ = mac_kw_init
     KW.showEvent = mac_kw_show
     KW.changeEvent = mac_kw_change
@@ -515,11 +494,11 @@ def _patch_apple_kit_widgets():
             return
         dark = ok_theme.theme.is_dark()
         if dark:
-            fill = QColor(255, 255, 255, 44)
-            border = QColor(255, 255, 255, 62)
+            fill = QColor('#3A3A3C')
+            border = QColor('#545458')
         else:
-            fill = QColor(255, 255, 255, 232)
-            border = QColor(0, 0, 0, 20)
+            fill = QColor('#FFFFFF')
+            border = QColor('#DCDCE2')
         ok_motion.paint_rounded(self, rect, 12, fill, border)
 
     TS.paintEvent = mac_ts_paint
@@ -536,17 +515,11 @@ def _patch_apple_kit_widgets():
         p = self._position
 
         if self.isChecked():
-            accent = ok_theme.theme.accent()
-            top_c = accent.lighter(112)
-            bot_c = accent.darker(106)
+            fill_c = QColor(ok_theme.theme.accent())
             if not enabled:
-                top_c.setAlphaF(0.45)
-                bot_c.setAlphaF(0.45)
-            grad = QLinearGradient(track.left(), track.top(), track.left(), track.bottom())
-            grad.setColorAt(0.0, top_c)
-            grad.setColorAt(1.0, bot_c)
+                fill_c.setAlphaF(0.45)
             painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(grad)
+            painter.setBrush(fill_c)
         else:
             off_color = QColor(120, 120, 128, 92 if dark else 56)
             if not enabled:
@@ -729,6 +702,9 @@ def _patch_navigation_and_main_window():
         'zh_TW': ('顯示側邊欄', '隱藏側邊欄'),
         'zh_CN': ('显示侧边栏', '隐藏侧边栏'),
         'en': ('Show Sidebar', 'Hide Sidebar'),
+        'es': ('Mostrar barra lateral', 'Ocultar barra lateral'),
+        'ja': ('サイドバーを表示', 'サイドバーを非表示'),
+        'ko': ('사이드바 표시', '사이드바 숨기기'),
     }
 
     def _sidebar_tip(visible: bool) -> str:
@@ -1239,7 +1215,7 @@ def _patch_connection_popover():
         if device.get('device') == 'windows':
             names = device_manager.available_interaction_methods(device)
             options = [
-                MACOS_INTERACTION_LABELS.get(name, (name, '', None))
+                _macos_interaction_option(name)
                 for name in names
             ]
             current = (
@@ -1277,41 +1253,13 @@ def _patch_settings_page_labels():
     try:
         ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
         ok_settings = importlib.import_module('ok.ui.qt.settings.settings_page')
-        from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
     except Exception as error:
-        logger.debug(f'Skipped settings_page Liquid Glass label patch: {error}')
+        logger.debug(f'Skipped settings_page backdrop hide patch: {error}')
         return
 
+    # Returning only [Backdrop.NONE] makes SettingsPage._add_appearance omit the
+    # Window Material (Mica / Acrylic) selector row completely on macOS.
     ok_settings.supported_backdrops = ok_theme.supported_backdrops
-
-    SP = ok_settings.SettingsPage
-    orig_add_appearance = SP._add_appearance
-
-    def mac_add_appearance(self) -> None:
-        orig_add_appearance(self)
-        tabs = getattr(self, 'backdrop_tabs', None)
-        if tabs is None:
-            return
-        labels = _MATERIAL_LABELS[_locale_bucket(get_ui_locale_name())]
-        for key in ('acrylic', 'mica', 'none'):
-            if key in getattr(tabs, '_items', {}):
-                item = tabs.item(key)
-                if hasattr(item, 'text_label'):
-                    item.text_label.setText(labels[key])
-                item.setToolTip(labels[key])
-        row = tabs.parentWidget()
-        while row is not None and type(row).__name__ != 'SettingRow':
-            row = row.parentWidget()
-        if row is not None:
-            for lbl in row.findChildren(ok_settings.Label):
-                if lbl.property('role') == 'secondary':
-                    lbl.setText(labels['desc'])
-                    lbl.hide()
-                    break
-            if hasattr(row, '_sync_help_button'):
-                row._sync_help_button()
-
-    SP._add_appearance = mac_add_appearance
 
 
 def _patch_global_config_options():
@@ -2258,6 +2206,9 @@ def _patch_macos_window_lifecycle():
                 shortcut_ctrl = getattr(self, '_macos_trigger_shortcuts', None)
                 if shortcut_ctrl is not None and callable(getattr(shortcut_ctrl, 'dispose', None)):
                     shortcut_ctrl.dispose()
+                tray_ctrl = getattr(self, '_macos_tray_controller', None)
+                if tray_ctrl is not None and callable(getattr(tray_ctrl, 'dispose', None)):
+                    tray_ctrl.dispose()
                 return orig_mw_dispose(self)
 
             MW.dispose = mac_mw_dispose
@@ -2298,7 +2249,7 @@ def _patch_macos_window_lifecycle():
 
 
 def install_macos_qt_ui_patches():
-    """Install all macOS Qt style, Apple HIG, Liquid Glass, layout, popover, and config-hiding patches."""
+    """Install all macOS Qt style, opaque system-default, layout, popover, and config-hiding patches."""
     global _INSTALLED
     if sys.platform != 'darwin' or _INSTALLED:
         return
@@ -2317,4 +2268,4 @@ def install_macos_qt_ui_patches():
     _patch_connection_popover()
     _patch_settings_page_labels()
     _patch_minimal_page_headers()
-    logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, Trigger Shortcuts, FlowLayout anti-overlap)')
+    logger.info('Installed macOS Qt UI patches (Apple HIG, opaque system default, Trigger Shortcuts, FlowLayout anti-overlap)')

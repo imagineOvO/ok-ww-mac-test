@@ -1586,5 +1586,270 @@ class TestMacOSDockAndWindowLifecycle(unittest.TestCase):
             shortcut_ctrl.dispose.assert_called_once()
 
 
+class TestMacOSOpaqueThemeAndLocales(unittest.TestCase):
+    def test_opaque_qss_and_pure_darker_blue_buttons(self):
+        from PySide6.QtGui import QColor
+        from ok.ui.qt.kit.theme import Backdrop
+
+        self.assertFalse(liquid_glass.supports_ns_glass_effect())
+        self.assertEqual(liquid_glass.MACOS_BUTTON_BLUE, '#004C99')
+        self.assertEqual(liquid_glass.APPLE_DEFAULT_ACCENT, '#004C99')
+        self.assertEqual(liquid_glass.get_macos_system_accent_color(dark=False).name().upper(), '#004C99')
+        self.assertEqual(liquid_glass.get_macos_system_accent_color(dark=True).name().upper(), '#004C99')
+
+        for dark, expected_root in ((False, '#F5F5F7'), (True, '#1C1C1E')):
+            for backdrop in (Backdrop.NONE, Backdrop.MICA, Backdrop.ACRYLIC):
+                manager = Mock(
+                    is_dark=Mock(return_value=dark),
+                    backdrop=Mock(return_value=backdrop),
+                    accent=Mock(return_value=QColor('#007AFF')),
+                )
+                qss = liquid_glass.build_macos_liquid_glass_qss(manager)
+                self.assertIn(f'QWidget#kitRoot, KitWindow {{\n    background: {expected_root};', qss)
+                self.assertNotIn('qlineargradient', qss)
+                self.assertNotIn('QPushButton#macShortcutRecorder', qss)
+                self.assertNotIn('QPushButton#macShortcutClear', qss)
+                self.assertIn('Button[variant="primary"] {\n    background: #004C99;', qss)
+                self.assertIn('color: #FFFFFF;\n    border: 1px solid #004C99;', qss)
+                self.assertIn('QPushButton#permPrimaryBtn {\n    background: #004C99;', qss)
+                self.assertIn('QProgressBar#updateProgressBar::chunk {\n    background: #004C99;', qss)
+                self.assertNotIn('QWidget#kitTitleBar {\n    background: transparent;', qss)
+                self.assertNotIn('QWidget#kitSidebar {\n    background: transparent;', qss)
+
+    def test_apply_macos_liquid_glass_always_opaque_removes_old_glass(self):
+        from PySide6.QtCore import Qt
+
+        widget = MagicMock()
+        existing_glass = MagicMock()
+        widget._macos_glass_view = existing_glass
+        widget.winId.return_value = 1234
+        widget.minimumWidth.return_value = 760
+        widget.minimumHeight.return_value = 520
+        widget.width.return_value = 920
+        widget.height.return_value = 620
+
+        layer = MagicMock()
+        ns_window = MagicMock()
+        ns_window.toolbar.return_value = object()
+        ns_window.styleMask.return_value = 1 << 15
+        ns_view = MagicMock()
+        ns_view.window.return_value = ns_window
+        ns_view.layer.return_value = layer
+
+        win_bg_sentinel = object()
+        fake_appkit = types.SimpleNamespace(
+            NSAppearance=types.SimpleNamespace(appearanceNamed_=Mock(return_value=object())),
+            NSColor=types.SimpleNamespace(windowBackgroundColor=Mock(return_value=win_bg_sentinel)),
+            NSVisualEffectView=Mock(side_effect=AssertionError('Must not create NSVisualEffectView')),
+        )
+        fake_objc = types.SimpleNamespace(
+            objc_object=Mock(return_value=ns_view),
+            lookUpClass=Mock(side_effect=AssertionError('Must not look up NSGlassEffectView')),
+        )
+
+        with patch.object(liquid_glass, '_can_apply_native_glass', return_value=True), \
+                patch.dict('sys.modules', {'AppKit': fake_appkit, 'objc': fake_objc}):
+            ok = liquid_glass.apply_macos_liquid_glass(widget, backdrop='acrylic', dark=True, unified_titlebar=False)
+
+        self.assertTrue(ok)
+        existing_glass.removeFromSuperview.assert_called_once()
+        self.assertIsNone(widget._macos_glass_view)
+        widget.setAttribute.assert_called_with(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        ns_window.setOpaque_.assert_called_once_with(True)
+        ns_window.setBackgroundColor_.assert_called_once_with(win_bg_sentinel)
+        layer.setOpaque_.assert_called_once_with(True)
+
+    def test_theme_patch_enforces_backdrop_none_and_hides_material_row(self):
+        import importlib
+        import ok.ui.qt.common.config as ok_cfg
+        import ok.ui.qt.kit.qss as ok_qss
+        ok_theme = importlib.import_module('ok.ui.qt.kit.theme')
+        import ok.ui.qt.settings.settings_page as ok_settings
+
+        Backdrop = ok_theme.Backdrop
+        orig_default_accent = ok_theme.DEFAULT_ACCENT
+        orig_light = ok_theme.LIGHT_TOKENS
+        orig_dark = ok_theme.DARK_TOKENS
+        orig_tint = ok_theme.BACKDROP_TINT
+        orig_supported = ok_theme.backdrop_supported
+        orig_list = ok_theme.supported_backdrops
+        orig_bg = ok_theme.ThemeManager.background
+        orig_theme_backdrop = ok_theme.theme._backdrop
+        orig_theme_accent = ok_theme.theme._accent
+        orig_qss_build = ok_qss.build_stylesheet
+        orig_settings_list = ok_settings.supported_backdrops
+        orig_cfg_default = ok_cfg.DEFAULT_BACKDROP
+        orig_cfg_backdrop = ok_cfg.cfg.backdrop
+
+        def _restore():
+            ok_theme.DEFAULT_ACCENT = orig_default_accent
+            ok_theme.LIGHT_TOKENS = orig_light
+            ok_theme.DARK_TOKENS = orig_dark
+            ok_theme.BACKDROP_TINT = orig_tint
+            ok_theme.backdrop_supported = orig_supported
+            ok_theme.supported_backdrops = orig_list
+            ok_theme.ThemeManager.background = orig_bg
+            ok_theme.theme._backdrop = orig_theme_backdrop
+            ok_theme.theme._accent = orig_theme_accent
+            ok_qss.build_stylesheet = orig_qss_build
+            ok_settings.supported_backdrops = orig_settings_list
+            ok_cfg.DEFAULT_BACKDROP = orig_cfg_default
+            ok_cfg.cfg.backdrop = orig_cfg_backdrop
+
+        self.addCleanup(_restore)
+        ok_cfg.cfg.backdrop = 'acrylic'
+        ok_theme.theme._backdrop = Backdrop.ACRYLIC
+
+        qt_ui._patch_theme_and_qss()
+        qt_ui._patch_settings_page_labels()
+
+        self.assertEqual(ok_theme.supported_backdrops(), [Backdrop.NONE])
+        self.assertEqual(ok_settings.supported_backdrops(), [Backdrop.NONE])
+        self.assertTrue(ok_theme.backdrop_supported(Backdrop.NONE))
+        self.assertFalse(ok_theme.backdrop_supported(Backdrop.MICA))
+        self.assertFalse(ok_theme.backdrop_supported(Backdrop.ACRYLIC))
+        self.assertEqual(ok_theme.theme._backdrop, Backdrop.NONE)
+        self.assertEqual(ok_cfg.DEFAULT_BACKDROP, 'none')
+        self.assertEqual(ok_cfg.cfg.backdrop, 'none')
+        self.assertEqual(ok_theme.DEFAULT_ACCENT, '#004C99')
+        self.assertEqual(ok_theme.theme._accent.name().upper(), '#004C99')
+
+    def test_dialogs_do_not_use_translucent_background(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.instance() or QApplication([])
+        perm_dlg = permissions_ui.MacOSPermissionsDialog(None, locale_name='es_ES')
+        self.addCleanup(perm_dlg.deleteLater)
+        self.assertFalse(perm_dlg.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        self.assertIn('macOS', perm_dlg.windowTitle())
+
+        upd_dlg = updater.MacOSUpdateDialog(
+            {'version': 'v4.1.0', 'body': 'notes', 'dmg_size': 1024 * 1024},
+            None,
+            current_version='v4.0.3',
+            locale_name='ja_JP',
+        )
+        self.addCleanup(upd_dlg.deleteLater)
+        self.assertFalse(upd_dlg.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+        self.assertIn('アップデート', upd_dlg.windowTitle())
+
+    def test_six_language_support_across_macos_modules_and_gettext(self):
+        import gettext
+        from unittest.mock import PropertyMock
+        from src.macos_support import menu_bar, tray_menu, trigger_shortcuts, dmg_installer
+
+        # 1) _locale_bucket & canonical_locale_name mapping
+        cases = {
+            'zh-cn': ('zh_CN', 'zh_CN'),
+            'zh_CN': ('zh_CN', 'zh_CN'),
+            'zh-tw': ('zh_TW', 'zh_TW'),
+            'zh_TW': ('zh_TW', 'zh_TW'),
+            'zh_HK': ('zh_TW', 'zh_TW'),
+            'zh-Hant': ('zh_TW', 'zh_TW'),
+            'en': ('en', 'en_US'),
+            'en_US': ('en', 'en_US'),
+            'es': ('es', 'es_ES'),
+            'es_ES': ('es', 'es_ES'),
+            'es_MX': ('es', 'es_ES'),
+            'jp': ('ja', 'ja_JP'),
+            'ja': ('ja', 'ja_JP'),
+            'ja_JP': ('ja', 'ja_JP'),
+            'kr': ('ko', 'ko_KR'),
+            'ko': ('ko', 'ko_KR'),
+            'ko_KR': ('ko', 'ko_KR'),
+        }
+        for raw, (exp_bucket, exp_canon) in cases.items():
+            self.assertEqual(notifications._locale_bucket(raw), exp_bucket, raw)
+            self.assertEqual(notifications.canonical_locale_name(raw), exp_canon, raw)
+
+        expected_buckets = {'zh_TW', 'zh_CN', 'en', 'es', 'ja', 'ko'}
+
+        # 2) Dictionary key parity across all 6 locales
+        for mod_name, table in (
+            ('notifications', notifications._NOTIF_STRINGS),
+            ('tray_menu', tray_menu._STRINGS),
+            ('menu_bar', menu_bar._STRINGS),
+            ('permissions_ui', permissions_ui._STRINGS),
+            ('permissions', permissions._PERMISSION_STRINGS),
+            ('updater', updater._STRINGS),
+            ('dmg_installer', dmg_installer._STRINGS),
+            ('interaction_desc', qt_ui._INTERACTION_DESC),
+        ):
+            self.assertEqual(set(table.keys()), expected_buckets, mod_name)
+            en_keys = set(table['en'].keys())
+            for bucket in expected_buckets:
+                self.assertEqual(set(table[bucket].keys()), en_keys, f'{mod_name}:{bucket}')
+                for k, val in table[bucket].items():
+                    self.assertTrue(str(val).strip(), f'{mod_name}:{bucket}:{k}')
+
+        # 3) Helpers return localized values for all 6 locales
+        for loc in ('zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP', 'ko_KR'):
+            self.assertTrue(notifications.format_duration(3725, loc))
+            ft, fb, tone = notifications.build_task_finished_notification('Daily', 75, locale_name=loc)
+            self.assertEqual(tone, 'success')
+            self.assertIn('Daily', ft)
+            self.assertTrue(fb)
+            ct, cb, ctone = notifications.build_task_caution_notification(
+                'Daily', 75, ['warn1'], reason='boom', error=True, locale_name=loc,
+            )
+            self.assertEqual(ctone, 'danger')
+            self.assertIn('Daily', ct)
+            self.assertIn('boom', cb)
+            tt, tb = trigger_shortcuts.format_trigger_toggle_notification('Auto', '⌃⌥⌘1', True, loc)
+            self.assertIn('⌃⌥⌘1', tt)
+            self.assertTrue(tb)
+            self.assertEqual(dmg_installer._ui_strings(loc)['title'], dmg_installer._STRINGS[notifications._locale_bucket(loc)]['title'])
+            self.assertTrue(qt_ui._macos_interaction_option('Quartz', loc)[1])
+
+        with patch.object(permissions.sys, 'platform', 'darwin'), \
+                patch.object(permissions, 'has_screen_recording_permission', return_value=False), \
+                patch.object(permissions, 'has_accessibility_permission', return_value=False), \
+                patch.object(permissions, 'is_macos_app_bundle', return_value=True):
+            for loc in ('zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP', 'ko_KR'):
+                err = permissions.check_macos_permissions(prompt=False, require_accessibility=True, locale_name=loc)
+                self.assertIn('OK-WW', err)
+
+        # 4) Game Language options include all 6 locales + fallback normalization
+        import config as app_config
+        cfg = copy.deepcopy(app_config.config)
+        macos_support.apply_macos_config(cfg)
+        mac_opt = next(opt for opt in cfg['global_configs'] if opt.name == 'macOS Config')
+        self.assertEqual(
+            mac_opt.config_type['Game Language']['options'],
+            ['Auto', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP', 'ko_KR'],
+        )
+        self.assertIn('es_ES', macos_support._build_macos_language_fallbacks('es_MX'))
+        self.assertIn('ja_JP', macos_support._build_macos_language_fallbacks('jp'))
+        self.assertIn('ko_KR', macos_support._build_macos_language_fallbacks('kr'))
+        self.assertIn('zh_TW', macos_support._build_macos_language_fallbacks('zh-Hant'))
+
+        # 5) BaseWWTask Korean title recognition
+        from src.task.BaseWWTask import BaseWWTask
+        task = object.__new__(BaseWWTask)
+        task.is_browser = lambda: False
+        task.get_global_config = lambda _name: {'Game Language': 'Auto'}
+        with patch.object(BaseWWTask, 'hwnd_title', new_callable=PropertyMock, return_value='명조:워더링 웨이브'):
+            self.assertEqual(task.game_lang, 'ko_KR')
+
+        # 6) All 5 compiled ok.mo gettext catalogs load and translate all 6 macOS msgids
+        msgids = (
+            'macOS Config',
+            'Game Language',
+            'Screen Aspect Ratio',
+            'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
+            'Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display.',
+            'Show notifications using macOS notifications',
+        )
+        for loc in ('zh_CN', 'zh_TW', 'es_ES', 'ja_JP', 'ko_KR'):
+            mo_path = Path('i18n') / loc / 'LC_MESSAGES' / 'ok.mo'
+            self.assertTrue(mo_path.is_file(), str(mo_path))
+            with open(mo_path, 'rb') as fh:
+                tr = gettext.GNUTranslations(fh)
+            for msgid in msgids:
+                translated = tr.gettext(msgid)
+                self.assertNotEqual(translated, msgid, f'{loc} missing translation for {msgid!r}')
+
+
 if __name__ == '__main__':
     unittest.main()

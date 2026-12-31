@@ -257,32 +257,79 @@ def has_accessibility_permission(prompt: bool = False) -> bool:
         return False
 
 
-def check_macos_permissions(prompt: bool = True, require_accessibility: bool = True):
+_PERMISSION_STRINGS = {
+    'zh_TW': {
+        'screen_recording': '螢幕與系統音訊錄製',
+        'accessibility': '輔助使用',
+        'sep': '與',
+        'python_target': '終端機/IDE 或 Python',
+        'msg': '需要 macOS {joined} 權限。請前往「系統設定 → 隱私權與安全性」為 {target_app} 開啟權限，然後重新啟動 OK-WW。',
+    },
+    'zh_CN': {
+        'screen_recording': '屏幕与系统音频录制',
+        'accessibility': '辅助功能',
+        'sep': '和',
+        'python_target': '终端/IDE 或 Python',
+        'msg': '需要 macOS {joined} 权限。请前往“系统设置 → 隐私与安全性”为 {target_app} 开启权限，然后重新启动 OK-WW。',
+    },
+    'en': {
+        'screen_recording': 'Screen & System Audio Recording',
+        'accessibility': 'Accessibility',
+        'sep': ' and ',
+        'python_target': 'your terminal/IDE or Python',
+        'msg': 'macOS {joined} permission is required. Enable it for {target_app} in System Settings -> Privacy & Security, then restart OK-WW.',
+    },
+    'es': {
+        'screen_recording': 'Grabación de pantalla y audio del sistema',
+        'accessibility': 'Accesibilidad',
+        'sep': ' y ',
+        'python_target': 'tu terminal/IDE o Python',
+        'msg': 'Se requiere el permiso de macOS {joined}. Actívalo para {target_app} en Ajustes del Sistema -> Privacidad y seguridad y luego reinicia OK-WW.',
+    },
+    'ja': {
+        'screen_recording': '画面とシステムオーディオ録音',
+        'accessibility': 'アクセシビリティ',
+        'sep': 'と',
+        'python_target': 'ターミナル/IDE または Python',
+        'msg': 'macOS の {joined} 権限が必要です。「システム設定 → プライバシーとセキュリティ」で {target_app} を有効にしてから OK-WW を再起動してください。',
+    },
+    'ko': {
+        'screen_recording': '화면 및 시스템 오디오 기록',
+        'accessibility': '손쉬운 사용',
+        'sep': ' 및 ',
+        'python_target': '터미널/IDE 또는 Python',
+        'msg': 'macOS {joined} 권한이 필요합니다. 시스템 설정 -> 개인정보 보호 및 보안에서 {target_app}에 대해 권한을 허용한 뒤 OK-WW를 다시 시작하세요.',
+    },
+}
+
+
+def check_macos_permissions(prompt: bool = True, require_accessibility: bool = True, locale_name: str | None = None):
     """Return None when required macOS permissions are granted, else an actionable error string."""
     if sys.platform != 'darwin':
         return None
 
-    missing = []
+    from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
+
+    loc = locale_name if locale_name is not None else get_ui_locale_name()
+    s = _PERMISSION_STRINGS[_locale_bucket(loc)]
+
+    missing_keys = []
     if not has_screen_recording_permission():
         if prompt:
             request_screen_recording_permission()
         if not has_screen_recording_permission():
-            missing.append('Screen & System Audio Recording')
+            missing_keys.append('screen_recording')
             if prompt:
                 open_privacy_settings('ScreenCapture')
 
     if require_accessibility and not has_accessibility_permission(prompt=prompt):
-        missing.append('Accessibility')
-        if prompt and 'Screen & System Audio Recording' not in missing:
+        missing_keys.append('accessibility')
+        if prompt and 'screen_recording' not in missing_keys:
             open_privacy_settings('Accessibility')
 
-    if not missing:
+    if not missing_keys:
         return None
 
-    joined = ' and '.join(missing)
-    target_app = 'OK-WW' if is_macos_app_bundle() else 'your terminal/IDE or Python'
-    return (
-        f"macOS {joined} permission is required. "
-        f"Enable it for {target_app} in System Settings -> Privacy & Security, "
-        "then restart OK-WW."
-    )
+    joined = s['sep'].join(s[k] for k in missing_keys)
+    target_app = 'OK-WW' if is_macos_app_bundle() else s['python_target']
+    return s['msg'].format(joined=joined, target_app=target_app)

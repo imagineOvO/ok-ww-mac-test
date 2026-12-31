@@ -71,6 +71,63 @@ _STRINGS = {
         'check_permissions': 'Check Permissions…',
         'exit': 'Exit',
     },
+    'es': {
+        'working': 'Ejecutando: {name} ({dur})',
+        'working_no_dur': 'Ejecutando: {name}',
+        'paused': 'En pausa: {name}',
+        'queued': 'En cola: {name}',
+        'idle': 'No hay tareas en ejecución',
+        'pause': 'Pausar tarea',
+        'resume': 'Reanudar tarea',
+        'stop': 'Detener tarea',
+        'cancel': 'Cancelar tarea en cola',
+        'start_on_demand': 'Iniciar tarea manual',
+        'no_tasks': 'No hay tareas manuales disponibles',
+        'tag_running': 'En ejecución',
+        'tag_paused': 'En pausa',
+        'tag_queued': 'En cola',
+        'show_window': 'Mostrar OK-WW',
+        'check_permissions': 'Comprobar permisos…',
+        'exit': 'Salir',
+    },
+    'ja': {
+        'working': '実行中：{name}（{dur}）',
+        'working_no_dur': '実行中：{name}',
+        'paused': '一時停止中：{name}',
+        'queued': '待機中：{name}',
+        'idle': '現在実行中のタスクはありません',
+        'pause': 'タスクを一時停止',
+        'resume': 'タスクを再開',
+        'stop': 'タスクを停止',
+        'cancel': '待機タスクをキャンセル',
+        'start_on_demand': '手動タスクを開始',
+        'no_tasks': '利用可能な手動タスクがありません',
+        'tag_running': '実行中',
+        'tag_paused': '一時停止',
+        'tag_queued': '待機中',
+        'show_window': 'OK-WW を表示',
+        'check_permissions': '権限を確認…',
+        'exit': '終了',
+    },
+    'ko': {
+        'working': '실행 중: {name} ({dur})',
+        'working_no_dur': '실행 중: {name}',
+        'paused': '일시 정지: {name}',
+        'queued': '대기 중: {name}',
+        'idle': '현재 실행 중인 작업 없음',
+        'pause': '작업 일시 정지',
+        'resume': '작업 재개',
+        'stop': '작업 중지',
+        'cancel': '대기 작업 취소',
+        'start_on_demand': '수동 작업 시작',
+        'no_tasks': '사용 가능한 수동 작업 없음',
+        'tag_running': '실행 중',
+        'tag_paused': '일시 정지',
+        'tag_queued': '대기 중',
+        'show_window': 'OK-WW 표시',
+        'check_permissions': '권한 확인…',
+        'exit': '종료',
+    },
 }
 
 
@@ -163,9 +220,9 @@ def _task_qicon(task):
 
 
 def _format_tagged_label(base: str, tag: str, locale_name: str) -> str:
-    if _locale_bucket(locale_name) == 'en':
-        return f'{base} ({tag})'
-    return f'{base}（{tag}）'
+    if _locale_bucket(locale_name) in ('zh_TW', 'zh_CN', 'ja'):
+        return f'{base}（{tag}）'
+    return f'{base} ({tag})'
 
 
 _DOCK_MENU_BRIDGE_CLS = None

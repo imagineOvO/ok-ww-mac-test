@@ -2554,3 +2554,6 @@ msgid ""
 "external 16:9 monitors automatically; choose 16:10 for MacBook built-in "
 "screen or 16:9 when outputting to a 16:9 display."
 msgstr "螢幕比例設定：Auto 自動適配 MacBook 16:10 螢幕與外接 16:9 顯示器；也可手動指定 16:10 或 16:9。"
+
+msgid "Show notifications using macOS notifications"
+msgstr "使用 macOS 通知中心顯示通知"

@@ -447,7 +447,7 @@ def apply_macos_config(config: dict) -> dict:
                 config_type={
                     'Game Language': {
                         'type': 'drop_down',
-                        'options': ['Auto', 'zh_CN', 'zh_TW', 'en_US', 'ja_JP', 'ko_KR'],
+                        'options': ['Auto', 'zh_CN', 'zh_TW', 'en_US', 'es_ES', 'ja_JP', 'ko_KR'],
                     },
                     'Screen Aspect Ratio': {
                         'type': 'drop_down',
@@ -560,12 +560,36 @@ def _patch_window_and_capture():
     ok_device_manager.update_capture_method = update_macos_capture_method
 
     orig_label = ok_capture_labels.capture_method_label
-
-    def mac_capture_method_label(method_name):
-        extra = {
+    mac_capture_labels = {
+        'zh_TW': {
+            'SCK': 'SCK - ScreenCaptureKit（快速，隱藏游標）',
+            'CGWindow': 'CGWindow - Quartz 視窗擷取（備用）',
+        },
+        'zh_CN': {
+            'SCK': 'SCK - ScreenCaptureKit（快速，隐藏光标）',
+            'CGWindow': 'CGWindow - Quartz 窗口截取（备用）',
+        },
+        'en': {
             'SCK': 'SCK - ScreenCaptureKit (Fast, Hides Cursor)',
             'CGWindow': 'CGWindow - Quartz Window Capture (Fallback)',
-        }
+        },
+        'es': {
+            'SCK': 'SCK - ScreenCaptureKit (rápido, oculta el cursor)',
+            'CGWindow': 'CGWindow - Captura de ventana Quartz (alternativa)',
+        },
+        'ja': {
+            'SCK': 'SCK - ScreenCaptureKit（高速・カーソル非表示）',
+            'CGWindow': 'CGWindow - Quartz ウィンドウキャプチャ（予備）',
+        },
+        'ko': {
+            'SCK': 'SCK - ScreenCaptureKit (빠름, 커서 숨김)',
+            'CGWindow': 'CGWindow - Quartz 창 캡처 (대체)',
+        },
+    }
+
+    def mac_capture_method_label(method_name):
+        from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
+        extra = mac_capture_labels[_locale_bucket(get_ui_locale_name())]
         return extra.get(method_name, orig_label(method_name))
 
     ok_capture_labels.capture_method_label = mac_capture_method_label
@@ -924,7 +948,7 @@ def _patch_screenshot_fonts():
             return found
         mac_fonts = [
             'PingFang.ttc', 'STHeiti Medium.ttc', 'Hiragino Sans GB.ttc',
-            'Arial Unicode.ttf', 'Arial.ttf', 'Helvetica.ttc',
+            'AppleSDGothicNeo.ttc', 'Arial Unicode.ttf', 'Arial.ttf', 'Helvetica.ttc',
         ]
         for folder in ('/System/Library/Fonts', '/System/Library/Fonts/Supplemental'):
             if os.path.isdir(folder):
@@ -933,6 +957,69 @@ def _patch_screenshot_fonts():
         return ''
 
     ok_screenshot.find_first_existing_file = mac_find_font
+
+
+def _build_macos_language_fallbacks(locale_name: str, orig_fn=None) -> list[str]:
+    """Return gettext fallback codes including the canonical catalog for regional/short variants."""
+    from src.macos_support.notifications import canonical_locale_name
+
+    base_list = list(orig_fn(locale_name)) if callable(orig_fn) else []
+    raw = str(locale_name or 'en_US').strip().replace('-', '_')
+    canonical = canonical_locale_name(raw)
+    result = []
+    for item in (raw, canonical, *base_list, canonical.split('_', 1)[0]):
+        if item and item not in result:
+            result.append(item)
+    return result
+
+
+def _patch_i18n_fallbacks():
+    """Ensure regional/short macOS locale codes map to OK-WW's 6 supported catalogs."""
+    try:
+        import ok.util.i18n as ok_i18n
+        orig_fallbacks = ok_i18n.get_language_fallbacks
+
+        def mac_get_language_fallbacks(locale_name: str) -> list[str]:
+            return _build_macos_language_fallbacks(locale_name, orig_fallbacks)
+
+        ok_i18n.get_language_fallbacks = mac_get_language_fallbacks
+        try:
+            import ok.core.translation as ok_trans
+            ok_trans.get_language_fallbacks = mac_get_language_fallbacks
+        except Exception as error:
+            logger.debug(f'Skipped ok.core.translation fallback patch: {error}')
+    except Exception as error:
+        logger.debug(f'Skipped ok.util.i18n fallback patch: {error}')
+
+    try:
+        import ok.ui.qt.util.app as ok_app
+        from src.macos_support.notifications import canonical_locale_name
+
+        orig_install_translator = ok_app.install_translator
+
+        def mac_install_translator(app):
+            locale = orig_install_translator(app)
+            if getattr(ok_app, '_translator', None) is not None:
+                return locale
+            canon = canonical_locale_name(locale.name() if hasattr(locale, 'name') else str(locale))
+            if canon == 'en_US' or (hasattr(locale, 'name') and locale.name() == canon):
+                return locale
+            try:
+                from PySide6.QtCore import QTranslator
+                translator = QTranslator(app)
+                if translator.load(canon, ':/i18n'):
+                    app.installTranslator(translator)
+                    ok_app._translator = translator
+                    logger.info(f'translator fallback install success {canon} (from {locale.name()})')
+                else:
+                    translator.deleteLater()
+            except Exception as error:
+                logger.debug(f'Skipped Qt translator fallback for {canon}: {error}')
+            return locale
+
+        ok_app.install_translator = mac_install_translator
+    except Exception as error:
+        logger.debug(f'Skipped ok.ui.qt.util.app translator patch: {error}')
 
 
 def _patch_windows_schedule():
@@ -961,6 +1048,7 @@ def install_macos_support(config=None):
 
     os.environ.setdefault('OK_DISABLE_PYAPPIFY', '1')
     _install_windll_shim()
+    _patch_i18n_fallbacks()
     _patch_screenshot_fonts()
     _patch_windows_schedule()
     _patch_process_helpers()
@@ -971,4 +1059,4 @@ def install_macos_support(config=None):
     _patch_notifications_and_task_completion()
     from src.macos_support.qt_ui import install_macos_qt_ui_patches
     install_macos_qt_ui_patches()
-    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Liquid Glass + Trigger Shortcuts)')
+    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Trigger Shortcuts)')

@@ -87,6 +87,66 @@ _STRINGS = {
         'done': 'Done',
         'restart_note': 'Note: After enabling Screen Recording or Accessibility in System Settings, restart OK-WW to apply changes.',
     },
+    'es': {
+        'title': 'Permisos de OK-WW en macOS',
+        'subtitle': 'OK-WW comprueba los permisos necesarios en cada inicio. Concede los siguientes permisos de macOS para capturar el juego, enviar entradas y mostrar alertas en el Centro de notificaciones.',
+        'screen_recording': 'Grabación de pantalla y audio del sistema',
+        'screen_recording_desc': 'Necesario para capturar la ventana de Wuthering Waves.',
+        'accessibility': 'Accesibilidad',
+        'accessibility_desc': 'Necesario para enviar acciones de teclado y ratón.',
+        'notifications': 'Notificaciones',
+        'notifications_desc': 'Necesario para mostrar alertas externas en el Centro de notificaciones de macOS.',
+        'status_granted': 'Concedido',
+        'status_missing': 'Falta',
+        'status_denied': 'Denegado',
+        'status_not_determined': 'Sin solicitar',
+        'status_unavailable': 'Requiere OK-WW.app',
+        'open_settings': 'Abrir Ajustes',
+        'request_all': 'Solicitar todos los permisos',
+        'recheck': 'Volver a comprobar',
+        'done': 'Listo',
+        'restart_note': 'Nota: Después de activar Grabación de pantalla o Accesibilidad en Ajustes del Sistema, reinicia OK-WW para aplicar los cambios.',
+    },
+    'ja': {
+        'title': 'OK-WW macOS 権限設定',
+        'subtitle': 'OK-WW は起動時に毎回必要な権限を確認します。ゲーム画面のキャプチャ、操作入力、通知センターへのアラート表示のため、以下の macOS 権限を許可してください。',
+        'screen_recording': '画面とシステムオーディオ録音',
+        'screen_recording_desc': '鳴潮のウィンドウ画面をキャプチャして認識するために必要です。',
+        'accessibility': 'アクセシビリティ',
+        'accessibility_desc': 'キーボード・マウス操作を自動化するために必要です。',
+        'notifications': '通知センター',
+        'notifications_desc': 'タスク完了や異常を macOS 通知センターに表示するために必要です。',
+        'status_granted': '許可済み',
+        'status_missing': '未許可',
+        'status_denied': '拒否',
+        'status_not_determined': '未確認',
+        'status_unavailable': 'OK-WW.app が必要',
+        'open_settings': '設定を開く',
+        'request_all': 'すべての権限を要求',
+        'recheck': '再確認',
+        'done': '完了',
+        'restart_note': 'ヒント：「システム設定」で画面収録またはアクセシビリティを有効にした後、変更を適用するには OK-WW を再起動してください。',
+    },
+    'ko': {
+        'title': 'OK-WW macOS 권한 설정',
+        'subtitle': 'OK-WW는 시작할 때마다 필수 권한을 확인합니다. 게임 화면 캡처, 입력 전송 및 알림 센터 알림 표시를 위해 다음 macOS 권한을 허용하세요.',
+        'screen_recording': '화면 및 시스템 오디오 기록',
+        'screen_recording_desc': '명조 창 화면을 캡처하여 인식하는 데 필요합니다.',
+        'accessibility': '손쉬운 사용',
+        'accessibility_desc': '키보드 및 마우스 입력을 자동화하는 데 필요합니다.',
+        'notifications': '알림 센터',
+        'notifications_desc': 'macOS 알림 센터에 작업 완료 및 이상 알림을 표시하는 데 필요합니다.',
+        'status_granted': '허용됨',
+        'status_missing': '미허용',
+        'status_denied': '거부됨',
+        'status_not_determined': '요청 전',
+        'status_unavailable': 'OK-WW.app 필요',
+        'open_settings': '설정 열기',
+        'request_all': '모든 권한 요청',
+        'recheck': '다시 확인',
+        'done': '완료',
+        'restart_note': '참고: 시스템 설정에서 화면 기록 또는 손쉬운 사용을 켠 후 변경 사항을 적용하려면 OK-WW를 다시 시작하세요.',
+    },
 }
 
 
@@ -96,7 +156,7 @@ def _perm_strings(locale_name: str | None = None) -> dict[str, str]:
 
 
 class MacOSPermissionsDialog(QDialog):
-    """Non-blocking Liquid Glass dialog showing live macOS TCC permissions with quick actions."""
+    """Non-blocking macOS permissions dialog showing live TCC permissions with quick actions."""
 
     _refresh_requested = Signal()
 
@@ -109,7 +169,6 @@ class MacOSPermissionsDialog(QDialog):
         self.setWindowTitle(self._strings['title'])
         self.setMinimumWidth(420)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self._refresh_requested.connect(self.refresh_status)
         self._build_ui()
 
@@ -203,7 +262,7 @@ class MacOSPermissionsDialog(QDialog):
             return
         apply_macos_liquid_glass(
             self,
-            backdrop=self._kit_theme.backdrop().value,
+            backdrop='none',
             dark=self._kit_theme.is_dark(),
             unified_titlebar=False,
             corner_radius=16.0,

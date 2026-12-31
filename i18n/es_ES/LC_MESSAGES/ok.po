@@ -2333,3 +2333,21 @@ msgid ""
 msgstr ""
 "Rodea el obstáculo y acércate al objetivo. El control automático se "
 "reanudará."
+
+msgid "macOS Config"
+msgstr "Configuración de macOS"
+
+msgid "Game Language"
+msgstr "Idioma del juego"
+
+msgid "Screen Aspect Ratio"
+msgstr "Relación de aspecto"
+
+msgid "Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese)."
+msgstr "Anula el idioma de interfaz detectado en el juego al usar el cliente de la Mac App Store (por ejemplo, es_ES para español o zh_CN para chino simplificado)."
+
+msgid "Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display."
+msgstr "Perfil de relación de aspecto: Auto se adapta automáticamente a pantallas MacBook 16:10 y monitores externos 16:9; elige 16:10 para la pantalla integrada del MacBook o 16:9 para monitores 16:9."
+
+msgid "Show notifications using macOS notifications"
+msgstr "Mostrar notificaciones mediante el Centro de notificaciones de macOS"
