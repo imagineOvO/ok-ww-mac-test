@@ -532,6 +532,17 @@ class TestSwitchToLogin(unittest.TestCase):
             time_out=1,
         )
 
+    def test_click_center_offset_uses_direct_pixel_coordinates(self):
+        task = object.__new__(MultiAccountDailyTask)
+        task._executor = SimpleNamespace(method=SimpleNamespace(width=2560, height=1607))
+        task.click = Mock()
+        task.click_relative = Mock()
+
+        task._click_center_offset(40, -120, after_sleep=0.25)
+
+        task.click.assert_called_once_with(1320, 684, after_sleep=0.25)
+        task.click_relative.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

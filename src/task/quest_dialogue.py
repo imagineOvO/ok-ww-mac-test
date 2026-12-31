@@ -1,6 +1,7 @@
 """Verify letterboxed dialogue when the only text is a right-hand reply."""
 
 import numpy as np
+from ok import Box
 
 
 def has_dialogue_toolbar(frame, y):
@@ -44,7 +45,13 @@ def letterbox_choice_skip(task):
     px, py = prompt.center()
     if px + .09 * h >= .98 * w:
         return None
-    reply = task.box_of_screen((px + .035 * h) / w, py / h - .027, .98, py / h + .027)
+    scale_h = min(h, round(w * 9 / 16))
+    if h > scale_h:
+        rx = round(px + .035 * scale_h)
+        ry = max(0, round(py - .027 * scale_h))
+        reply = Box(rx, ry, max(1, round(.98 * w) - rx), max(1, round(.054 * scale_h)))
+    else:
+        reply = task.box_of_screen((px + .035 * h) / w, py / h - .027, .98, py / h + .027)
     bubble = task.find_one('dialog_3_dots', box=reply, threshold=.60)
     if not bubble or not .04 * h < bubble.center()[0] - px < .09 * h:
         return None

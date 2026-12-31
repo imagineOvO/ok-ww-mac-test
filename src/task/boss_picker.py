@@ -4,9 +4,10 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from ok import Config
+from ok import Box, Config
 from ok.feature.FeatureSet import read_feature_crops
 from src.Labels import Labels
+from src.task.guide_targets import is_supported_guide_ratio
 
 TEMPLATES = Path(__file__).resolve().parents[2] / 'assets' / 'templates'
 CUSTOM = Path(Config.config_folder) / 'boss_picker'
@@ -78,10 +79,26 @@ def profile(config):
         return PROFILES.get(name, 'Other') if mode == FIELD else 'Other'
 
 
+def _scale_h(frame):
+    fh, fw = frame.shape[:2]
+    if (fw / fh) < (16 / 9 - .02):
+        return min(fh, round(fw * 9 / 16))
+    return fh
+
+
+def _track_bounds(frame):
+    fh, fw = frame.shape[:2]
+    scale_h = _scale_h(frame)
+    if fh <= scale_h:
+        return None
+    return round(214 / 1080 * scale_h), fh - round((1080 - 951) / 1080 * scale_h)
+
+
 def normal(frame):
-    if frame is None or abs(frame.shape[1]/frame.shape[0] - 16/9) > .02:
+    if frame is None or not is_supported_guide_ratio(frame.shape[1], frame.shape[0]):
         raise RuntimeError('需要 16:9 游戏画面，未执行点击')
-    return cv2.resize(frame[:, :, :3], (1920,1080))
+    scale_h = _scale_h(frame)
+    return cv2.resize(frame[:scale_h, :, :3], (1920, 1080))
 
 
 def score(zone, template):
@@ -102,7 +119,7 @@ def matches(image, y, sample):
 
 
 def center(button, frame):
-    return round((button.y + button.height/2) * 1080 / frame.shape[0])
+    return round((button.y + button.height/2) * 1080 / _scale_h(frame))
 
 
 class BossRows:
@@ -112,7 +129,20 @@ class BossRows:
         if mode == FIELD:
             # At the bottom the last button can extend past the normal
             # book search area. Include it without relaxing the score.
-            box = task.box_of_screen(.9113, .217, .9613, .881)
+            fh, fw = frame.shape[:2]
+            scale_h = _scale_h(frame)
+            if fh > scale_h:
+                top_y = round(0.217 * scale_h)
+                bottom_y = fh - round((1.0 - 0.881) * scale_h)
+                box = Box(
+                    round(0.9113 * fw),
+                    top_y,
+                    max(1, round((0.9613 - 0.9113) * fw)),
+                    max(1, bottom_y - top_y),
+                    name='boss_proceed',
+                )
+            else:
+                box = task.box_of_screen(.9113, .217, .9613, .881)
             rows = task.find_feature('boss_proceed', box=box, threshold=.8, frame=frame)
         else:
             rows = task._book_proceed_buttons(frame)
@@ -132,8 +162,20 @@ class BossRows:
         yield from np.linspace(start, end, 1 + int(np.ceil((end-start) / (size * .60))))
 
     @staticmethod
-    def field_thumb(image):
-        track = image[214:951, 1867:1871].min(axis=2).mean(axis=1)
+    def field_thumb(frame):
+        bounds = _track_bounds(frame)
+        if bounds is not None:
+            track_top, track_bottom = bounds
+            fw = frame.shape[1]
+            x0 = round(1867 / 1920 * fw)
+            x1 = max(x0 + 1, round(1871 / 1920 * fw))
+            strip = frame[track_top:track_bottom, x0:x1, :3]
+            if not strip.size:
+                return None
+            track = cv2.resize(strip, (4, 737)).min(axis=2).mean(axis=1)
+        else:
+            image = frame if frame.shape[:2] == (1080, 1920) else cv2.resize(frame[:, :, :3], (1920, 1080))
+            track = image[214:951, 1867:1871].min(axis=2).mean(axis=1)
         bright = np.flatnonzero(track > 165)
         if 70 <= len(bright) <= 190 and bright[-1] - bright[0] < len(bright) + 5:
             return int(bright[0]) + 214, int(bright[-1]) + 214
@@ -164,7 +206,7 @@ class BossRows:
                     continue
                 raise RuntimeError('没有识别到 F2 挑战按钮，已停止')
             if mode == FIELD:
-                thumb = cls.field_thumb(image)
+                thumb = cls.field_thumb(frame)
                 if thumb:
                     stalled = 0
                     start, end = thumb
@@ -178,7 +220,14 @@ class BossRows:
                     # click, not its center. Offset in the direction of travel.
                     edge = end if goal > mid else start
                     y = np.clip(round(edge + goal - mid) + (2 if goal > mid else -2), 216, 950)
-                    task.click_relative(.973, float(y) / 1080, move=True, after_sleep=.35)
+                    bounds = _track_bounds(frame)
+                    if bounds is None:
+                        task.click_relative(.973, float(y) / 1080, move=True, after_sleep=.35)
+                    else:
+                        t = (float(y) - 214) / (951 - 214)
+                        ty = round(bounds[0] + t * (bounds[1] - bounds[0]))
+                        ty = max(bounds[0], min(bounds[1], ty))
+                        task.click(round(.973 * frame.shape[1]), ty, move=True, after_sleep=.35)
                     continue
             top = 272 if mode == WEEKLY else 214
             bar = image[top+4:top+15,1866:1871].min(axis=2)
@@ -217,6 +266,8 @@ def import_rows(path):
         frame = frame[44:1340,2:2306]
     elif 0 <= h-round(w*9/16) <= 80:
         frame = frame[h-round(w*9/16):]
+    elif is_supported_guide_ratio(w, h):
+        frame = frame[:round(w*9/16)]
     else:
         raise ValueError('请选择 16:9 游戏窗口完整截图')
     image = normal(frame)

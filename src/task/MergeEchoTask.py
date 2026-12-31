@@ -85,8 +85,8 @@ class MergeEchoTask(BaseWWTask):
         self.click_relative(0.602, 0.124, after_sleep=0.5, hcenter=True)
         self.click_relative(0.520, 0.904, after_sleep=2, hcenter=True)
         self.click_relative(0.041, 0.918, after_sleep=1)
-        self.click_relative(0.826, 0.840, after_sleep=0.5)
-        self.click_relative(0.717, 0.204, after_sleep=0.5)
+        self.click_relative(0.826, 0.840, after_sleep=0.5, vcenter=True)
+        self.click_relative(0.717, 0.204, after_sleep=0.5, vcenter=True)
         self.click_relative(0.041, 0.918, after_sleep=0.5)
 
     def merge_full_batch(self):

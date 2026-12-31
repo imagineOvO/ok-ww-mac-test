@@ -9,13 +9,16 @@ _HOLD = re.compile(r'请长按|請長按|(?:please )?(?:press and )?hold|长按|
 
 def diary_hold(task, frame):
     h, w = frame.shape[:2]
+    scale_h = min(h, round(w * 9 / 16))
+    y_top = round(h * 0.5 + (.806 - 0.5) * scale_h) if h > scale_h else round(.806 * h)
+    y_bot = round(h * 0.5 + (.819 - 0.5) * scale_h) if h > scale_h else round(.819 * h)
     # Left mouse button is yellow. Right button and palm must both be white.
-    b, g, r = frame[round(.806*h), round(.375*w), :3]
+    b, g, r = frame[y_top, round(.375*w), :3]
     if not (b < 125 and g > 170 and r > 215
-            and frame[round(.806*h), round(.38*w), :3].min() > 200
-            and frame[round(.819*h), round(.378*w), :3].min() > 200):
+            and frame[y_top, round(.38*w), :3].min() > 200
+            and frame[y_bot, round(.378*w), :3].min() > 200):
         return False
-    label = task.box_of_screen(.38, .778, .55, .849)
+    label = task.box_of_screen(.38, .778, .55, .849, vcenter=True)
     return any(_HOLD.fullmatch((line.name or '').strip()) for line in task.ocr(box=label, log=False) or [])
 
 
@@ -28,10 +31,10 @@ def close_story_diary(task):
     h, w = frame.shape[:2]
     if frame[:h//14].mean() > 12 or frame[-h//14:, :w//2].mean() > 12:
         return False
-    area = task.box_of_screen(.925, .13, .985, .21)
+    area = task.box_of_screen(.925, .13, .985, .21, vcenter=True)
     close = task.find_one('team_close', box=area, threshold=.71)
     if close:
-        title = task.box_of_screen(.395, .17, .605, .233)
+        title = task.box_of_screen(.395, .17, .605, .233, vcenter=True)
         if not any(_DIARY.fullmatch((line.name or '').strip()) and abs(line.center()[0] - w/2) < .035*w
                    for line in task.ocr(box=title, log=False) or []):
             return False

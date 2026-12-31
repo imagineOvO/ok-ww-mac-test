@@ -157,10 +157,11 @@ class MultiAccountDailyTask(WWOneTimeTask, BaseCombatTask):
             dialog.deleteLater()
 
     def _click_center_offset(self, offset_x, offset_y, after_sleep=0.5):
-        h, w = self.frame.shape[:2]
-        rel_x = 0.5 + offset_x / w
-        rel_y = 0.5 + offset_y / h
-        self.click_relative(rel_x, rel_y, after_sleep=after_sleep)
+        self.click(
+            round(self.width * 0.5 + offset_x),
+            round(self.height * 0.5 + offset_y),
+            after_sleep=after_sleep,
+        )
 
     def _dismiss_continue_prompt(self):
         prompt_box = self.box_of_screen(0.22, 0.82, 0.78, 0.96, hcenter=True, vcenter=True, name='continue_prompt')

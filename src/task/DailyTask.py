@@ -349,7 +349,7 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
                 return False
             # The level badge sits to the left of the XP fraction.
             return len(self.ocr(0.12, 0.17, 0.20, 0.26, match=re.compile(r'^(?:Lv\.?\s*)?\d{1,3}$', re.I))) == 1
-        return bool(self.ocr(0.2, 0.13, 0.32, 0.22, match=re.compile(r'\d+')))
+        return bool(self.ocr(box=self.box_of_screen(0.2, 0.13, 0.32, 0.22), match=re.compile(r'\d+')))
 
     def _terminal_battle_pass(self):
         if not self.find_one(Labels.esc_setting):
@@ -380,7 +380,8 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         # With the paid channel unlocked the game skips that prompt and leaves
         # a reward summary that expects a click on its continue text.
         texts = self.ocr(0.16, 0.18, 0.84, 0.96, threshold=0.8)
-        if not self.find_boxes(texts, REWARD_POPUP, self.box_of_screen(0.35, 0.19, 0.65, 0.34)):
+        if not self.find_boxes(texts, REWARD_POPUP,
+                               self.box_of_screen(0.35, 0.19, 0.65, 0.34, hcenter=True, vcenter=True)):
             return None
         if self.find_boxes(texts, GIFT_RESTRICTIONS):
             return None
@@ -389,13 +390,15 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
         if unlock or confirm:
             if len(unlock) != 1 or len(confirm) != 1:
                 return None
-            if not self.find_boxes(unlock, boundary=self.box_of_screen(0.21, 0.85, 0.46, 0.96)):
+            if not self.find_boxes(unlock, boundary=self.box_of_screen(0.21, 0.85, 0.46, 0.96,
+                                                                       hcenter=True, vcenter=True)):
                 return None
-            if self.find_boxes(confirm, boundary=self.box_of_screen(0.54, 0.85, 0.79, 0.96)):
+            if self.find_boxes(confirm, boundary=self.box_of_screen(0.54, 0.85, 0.79, 0.96,
+                                                                   hcenter=True, vcenter=True)):
                 return confirm[0]
             return None
         prompts = self.find_boxes(texts, CONTINUE_PROMPT_PATTERN,
-                                  self.box_of_screen(0.22, 0.82, 0.78, 0.96))
+                                  self.box_of_screen(0.22, 0.82, 0.78, 0.96, hcenter=True, vcenter=True))
         return prompts[0] if len(prompts) == 1 else None
 
     def _wait_for_battle_pass_rewards(self):
@@ -454,8 +457,13 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
 
     def _read_daily_points(self):
         """只读取活跃度数字，不包含下方标题与里程碑；识别失败返回 None。"""
-        boxes = self.ocr(0.175, 0.82, 0.285, 0.885,
-                         match=re.compile(r'^\s*[0-9]{1,3}\s*$'), threshold=0.8)
+        executor = getattr(self, '_executor', None)
+        if executor is not None and getattr(executor, 'method', None) is not None:
+            boxes = self.ocr(box=self.box_of_screen(0.175, 0.82, 0.285, 0.885),
+                             match=re.compile(r'^\s*[0-9]{1,3}\s*$'), threshold=0.8)
+        else:
+            boxes = self.ocr(0.175, 0.82, 0.285, 0.885,
+                             match=re.compile(r'^\s*[0-9]{1,3}\s*$'), threshold=0.8)
         if len(boxes) == 1 and re.fullmatch(r'\s*[0-9]{1,3}\s*', boxes[0].name):
             return int(boxes[0].name.strip())
         return None

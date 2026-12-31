@@ -391,14 +391,18 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
         logger.info('Fenrico: no Echo collected within the search window')
         return False
 
+    def _centered_ocr(self, x, y, to_x, to_y, **kwargs):
+        if getattr(self, '_executor', None) is not None:
+            return self.ocr(box=self.box_of_screen(x, y, to_x, to_y, hcenter=True, vcenter=True), **kwargs)
+        return self.ocr(x, y, to_x, to_y, **kwargs)
+
     def realm_restart_state(self, *, allow_realm=True):
         if self.ocr(0.25, 0.48, 0.75, 0.63, match=re.compile(
                 r'重新[连連]接|reconnecting|network error', re.IGNORECASE)):
             return None
         if self.find_one('claim_cancel_button_hcenter_vcenter'):
             # The same button edge also appears in unrelated two-button dialogs.
-            buttons = self.ocr(box=self.box_of_screen(0.22, 0.56, 0.45, 0.70, hcenter=True, vcenter=True),
-                               match=RECHALLENGE_TEXT)
+            buttons = self._centered_ocr(0.22, 0.56, 0.45, 0.70, match=RECHALLENGE_TEXT)
             return buttons[0] if len(buttons) == 1 else None
         if self.in_world():
             return 'world'
@@ -471,8 +475,8 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
         message = ''.join(b.name for b in self.ocr(0.286, 0.438, 0.714, 0.527))
         if re.sub(r'[\s,，?？]', '', message) != '提前到达目标位置可能影响剧情体验是否确认前往':
             return None
-        left = self.ocr(box=self.box_of_screen(0.23, 0.59, 0.45, 0.67, hcenter=True, vcenter=True))
-        right = self.ocr(box=self.box_of_screen(0.55, 0.59, 0.77, 0.67, hcenter=True, vcenter=True))
+        left = self._centered_ocr(0.23, 0.59, 0.45, 0.67)
+        right = self._centered_ocr(0.55, 0.59, 0.77, 0.67)
         if len(left) == len(right) == 1 and left[0].name.strip() == '取消' and right[0].name.strip() == '确认':
             return right[0]
 
@@ -725,8 +729,11 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
         if not self.in_team()[0]:
             return None
         # The reward objective can remain visible after the F prompt disappears.
-        if self.find_treasure_icon() or self.ocr(
-                0, 0.22, 0.30, 0.32, match=re.compile(r'领取奖励|領取獎勵|Claim Rewards?', re.I)):
+        reward_match = re.compile(r'领取奖励|領取獎勵|Claim Rewards?', re.I)
+        if self.find_treasure_icon() or (
+                self.ocr(box=self.box_of_screen(0, 0.22, 0.30, 0.32), match=reward_match)
+                if getattr(self, '_executor', None) is not None
+                else self.ocr(0, 0.22, 0.30, 0.32, match=reward_match)):
             return None if after_restart else 'reward'
         if self.is_boss() or self.ocr(
                 0.28, 0, 0.72, 0.085,
@@ -845,7 +852,7 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
 
         boss = self._boss_profile()
         if boss == 'Nameless Explorer':
-            self.click(0.06, 0.50, after_sleep=0.5)  # 无铭探索者图标在上层地图，切换到上层
+            self.click_relative(0.06, 0.50, vcenter=True, after_sleep=0.5)  # 无铭探索者图标在上层地图，切换到上层
 
         box = self.find_boss_check_mark()
 
@@ -857,7 +864,8 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
 
     def click_boss_octagon(self):
         # === 1. 读取图像 ===
-        img = self.box_of_screen(0.3, 0.3, 0.7, 0.7).crop_frame(self.frame)
+        crop_box = self.box_of_screen(0.3, 0.3, 0.7, 0.7)
+        img = crop_box.crop_frame(self.frame)
 
         # === 2. 提取白色部分（白边）===
         lower_white, upper_white = color_range_to_bound(white_color)
@@ -872,7 +880,7 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
 
         # 缩放比例
         scale_x = w / 2560
-        scale_y = h / 1440
+        scale_y = scale_x
 
         # 原梯形轮廓
         trapezoid = np.array([
@@ -920,7 +928,7 @@ class FarmEchoTask(WWOneTimeTask, BaseCombatTask):
         if best_match is None:
             raise RuntimeError(self.tr('Can not find the boss octagon on map'))
 
-        x0, y0 = self.width_of_screen(0.3), self.height_of_screen(0.3)
+        x0, y0 = crop_box.x, crop_box.y
         x, y, w, h = cv2.boundingRect(best_match)
         cx = x0 + x + w // 2
         cy = y0 + y + h // 2

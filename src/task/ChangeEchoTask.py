@@ -1,10 +1,12 @@
 # ChangeEchoTask.py
-import re
-import time
 import os
+import re
+import subprocess
+import sys
+import time
 
 
-from ok import FindFeature, Logger
+from ok import Box, FindFeature, Logger
 from src.task.BaseWWTask import BaseWWTask
 from src.task.task_icons import task_icon
 
@@ -41,7 +43,14 @@ class ChangeEchoTask(BaseWWTask, FindFeature):
         return self.ocr(0.82, 0.86, 0.97, 0.96, match='培养')
 
     def is_0_level(self):
-        return self.ocr(0.66, 0.48, 0.77, 0.56, match=re.compile('声骸技能'))
+        scale_h = min(self.height, round(self.width * 9 / 16))
+        box = Box(
+            round(0.66 * self.width),
+            round(0.48 * scale_h),
+            round((0.77 - 0.66) * self.width),
+            round((0.56 - 0.48) * scale_h),
+        )
+        return self.ocr(box=box, match=re.compile('声骸技能'))
 
     def run(self):
         self.info_set('成功声骸数量', 0)
@@ -58,7 +67,11 @@ class ChangeEchoTask(BaseWWTask, FindFeature):
                               notify=True)
                 if self.info_get('成功声骸数量') >= 1:
                     try:
-                        os.startfile(os.path.abspath("screenshots"))
+                        folder = os.path.abspath("screenshots")
+                        if hasattr(os, 'startfile'):
+                            os.startfile(folder)
+                        elif sys.platform == 'darwin':
+                            subprocess.Popen(['open', folder])
                     except Exception as e:
                         self.log_error(self.tr('Cannot open screenshot folder: {e}').format(e=e))
                 return
@@ -77,13 +90,20 @@ class ChangeEchoTask(BaseWWTask, FindFeature):
             self.click(0.04, 0.41)
             self.wait_ocr(match='主音属性', raise_if_not_found=True)
             self.sleep(0.8)
-            self.click(0.52, 0.71)
+            self.click(0.52, 0.71, vcenter=True)
             self._reconstruct(target_main)
             self.esc()
             self.info_incr('成功声骸数量')
 
     def _check_current_stat(self, target):
-        boxes = self.wait_ocr(0.09, 0.20, 0.21, 0.26, settle_time=0.3)
+        scale_h = min(self.height, round(self.width * 9 / 16))
+        box = Box(
+            round(0.09 * self.width),
+            round(0.20 * scale_h),
+            round((0.21 - 0.09) * self.width),
+            round((0.26 - 0.20) * scale_h),
+        )
+        boxes = self.wait_ocr(box=box, settle_time=0.3)
         names = [box.name.strip().removeprefix('主属性') for box in boxes or []
                  if not number_pattern.fullmatch(box.name.strip())]
         options = self.config_type['目标属性']['options']
@@ -108,8 +128,13 @@ class ChangeEchoTask(BaseWWTask, FindFeature):
         column = next((x for x in (0.341, 0.588, 0.835) if 0.15 < x - left < 0.22), None)
         if column is None:
             return None
-        row = y / self.height
-        radio = self.box_of_screen(column - 0.004, row - 0.007, column + 0.004, row + 0.007)
+        scale_h = min(self.height, round(self.width * 9 / 16))
+        radio = Box(
+            round((column - 0.004) * self.width),
+            max(0, round(y - 0.007 * scale_h)),
+            max(1, round(0.008 * self.width)),
+            max(1, round(0.014 * scale_h)),
+        )
         pixels = radio.crop_frame(self.frame)[:, :, :3]
         color = pixels.mean(axis=(0, 1))
         if not selected:
@@ -129,8 +154,13 @@ class ChangeEchoTask(BaseWWTask, FindFeature):
         # Sample the button fill to the left of its text. Disabled buttons
         # remain readable by OCR but have a mid-grey fill.
         x, y = button.center()
-        x, y = x / self.width, y / self.height
-        fill = self.box_of_screen(x - 0.057, y - 0.008, x - 0.042, y + 0.008)
+        scale_h = min(self.height, round(self.width * 9 / 16))
+        fill = Box(
+            max(0, round(x - 0.057 * self.width)),
+            max(0, round(y - 0.008 * scale_h)),
+            max(1, round((0.057 - 0.042) * self.width)),
+            max(1, round(0.016 * scale_h)),
+        )
         brightness = fill.crop_frame(self.frame).mean()
         enabled = brightness < 120 if dark else brightness > 210
         return button if enabled else None

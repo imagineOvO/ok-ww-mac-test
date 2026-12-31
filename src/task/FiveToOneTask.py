@@ -57,7 +57,11 @@ class FiveToOneTask(BaseCombatTask):
         self.open_esc_menu()
         self.wait_click_ocr(match="数据坞", box="right", raise_if_not_found=True, settle_time=0.2)
         self.wait_ocr(match="数据坞", box="top_left", raise_if_not_found=True, settle_time=0.2)
-        self.click_relative(0.04, 0.56, after_sleep=0.5)
+        scale_h = min(self.height, round(self.width * 9 / 16))
+        if self.height > scale_h:
+            self.click(round(0.04 * self.width), round(0.56 * scale_h), after_sleep=0.5)
+        else:
+            self.click_relative(0.04, 0.56, after_sleep=0.5)
         self.wait_click_ocr(match="批量融合", box="bottom_right", raise_if_not_found=True, settle_time=0.2,
                             after_sleep=1)
         self.loop_merge()
@@ -84,7 +88,7 @@ class FiveToOneTask(BaseCombatTask):
             return
         self.click_relative(0.04, 0.91, after_sleep=0.3)
         if step == 1:
-            self.click_relative(0.62, 0.82, after_sleep=0.01)  # 重置
+            self.click_relative(0.62, 0.82, vcenter=True, after_sleep=0.01)  # 重置
 
         self.click_relative(0.20, 0.71, vcenter=True, after_sleep=0.01)  # 1c
         self.click_relative(0.47, 0.71, vcenter=True, after_sleep=0.01)  # 3c
@@ -124,7 +128,7 @@ class FiveToOneTask(BaseCombatTask):
                 if "攻击力百分比" in choice.name:
                     self.click_box(choice, after_sleep=0.01)
                     break
-        self.click_relative(0.81, 0.84, after_sleep=0.5)
+        self.click_relative(0.81, 0.84, vcenter=True, after_sleep=0.5)
         while True:
             self.click_relative(0.26, 0.91, after_sleep=0.5)  # 全选
             self.click_relative(0.78, 0.9, after_sleep=1)

@@ -11,6 +11,7 @@ from src.task.BaseCombatTask import NotInCombatException
 from src.task.DomainTask import DomainTask
 from src.task.NightmareNestTask import NestTarget, NightmareNestTask
 from src.task.TacetTask import TacetTask
+from src.task.guide_targets import is_supported_guide_ratio
 from src.task.task_icons import task_icon
 
 
@@ -457,12 +458,20 @@ class CultivationTask(DomainTask):
                 self.tr('Claim result not confirmed. Stopped. Check the rewards before running again.'))
         return before
 
+    def _reward_slot_ocr(self, region):
+        executor = getattr(self, '_executor', None)
+        dm = getattr(executor, 'device_manager', None) if executor is not None else None
+        supported_ratio = getattr(dm, 'supported_ratio', None)
+        if isinstance(supported_ratio, (int, float)) and supported_ratio > 0 and self.out_of_ratio():
+            return self.ocr(box=self.box_of_screen(*region, vcenter=True))
+        return self.ocr(*region)
+
     def read_reward_slot(self):
         # Small multipliers can disappear in a full-screen OCR pass. Require
         # an evenly spaced row before using its count to locate slot 5.
         for region in ((0.12, 0.40, 0.89, 0.68), (0.15, 0.54, 0.85, 0.60), (0.18, 0.55, 0.82, 0.595)):
             slots = []
-            for box in self.ocr(*region):
+            for box in self._reward_slot_ocr(region):
                 if match := re.fullmatch(r'[xX×]([1-9]\d{0,6})', compact_text(box.name)):
                     slots.append((box.center()[0] / self.width, int(match[1]), (box.x + box.width) / self.width))
             if not self.REWARD_SLOT_INDEX < len(slots) <= 12:
@@ -489,7 +498,7 @@ class CultivationTask(DomainTask):
             raise CultivationError(
                 self.tr('Unexpected cultivation material count. Stopped. Check the cultivation target.'))
         slot_x, amount = self.read_stable(self.read_reward_slot, self.tr('Reward material inventory'))
-        self.click(slot_x, self.REWARD_SLOT_Y, name='奖励槽5', after_sleep=0.4)
+        self.click(slot_x, self.REWARD_SLOT_Y, vcenter=True, name='奖励槽5', after_sleep=0.4)
         try:
             name, owned = self.read_stable(
                 lambda: self.read_item_detail((material_type,)), self.tr('Reward material inventory'))
@@ -789,7 +798,7 @@ class CultivationTask(DomainTask):
         self._combat_deadline = 0
         self.goals = []
         try:
-            if self.game_lang != 'zh_CN' or abs(self.width / self.height - 16 / 9) > 0.01:
+            if self.game_lang != 'zh_CN' or not is_supported_guide_ratio(self.width, self.height):
                 raise CultivationError(
                     self.tr('This task supports Simplified Chinese and 16:9 only. Adjust and retry.'))
             self.make_sure_in_world()

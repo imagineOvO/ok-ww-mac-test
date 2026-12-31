@@ -142,7 +142,7 @@ class BaseWWTask(BaseTask):
             self.log_info(self.tr('zoom map to max'))
             self.map_zoomed = True
             self.send_key('m', after_sleep=1)
-            self.click_relative(0.94, 0.33, after_sleep=0.5)
+            self.click_relative(0.94, 0.33, vcenter=True, after_sleep=0.5)
             if esc:
                 self.send_key('esc', after_sleep=1)
 
@@ -427,7 +427,7 @@ class BaseWWTask(BaseTask):
                 or self.find_one('treasure_icon', box=box, threshold=0.8))
 
     def click(self, x=-1, y=-1, move_back=False, name=None, interval=-1, move=False, down_time=0.01, after_sleep=0,
-              key="left"):
+              key="left", hcenter=False, vcenter=False):
         if x == -1 and y == -1:
             x = self.width_of_screen(0.5)
             y = self.height_of_screen(0.5)
@@ -436,7 +436,7 @@ class BaseWWTask(BaseTask):
         else:
             down_time = 0.2
         return super().click(x, y, move_back, name, interval, move=move, down_time=down_time, after_sleep=after_sleep,
-                             key=key)
+                             key=key, hcenter=hcenter, vcenter=vcenter)
 
     def check_for_monthly_card(self):
         if not getattr(self, 'in_sleep_check', False) and self.should_check_monthly_card():
@@ -467,7 +467,20 @@ class BaseWWTask(BaseTask):
                                                                                                   frame_processor=convert_bw)
 
     def in_illusive_realm(self):
-        return self.find_one('new_realm_4') and self.in_realm() and self.find_one('illusive_realm_menu', threshold=0.6)
+        box = None
+        w, h = self._book_frame_size()
+        if w and h:
+            scale_h = round(w * 9 / 16)
+            if h > scale_h + 10:
+                box = Box(
+                    round(0.89 * w),
+                    round(0.55 * scale_h),
+                    round(0.04 * w),
+                    round(0.045 * scale_h),
+                    name='new_realm_4',
+                )
+        new_realm_4 = self.find_one('new_realm_4', box=box) if box is not None else self.find_one('new_realm_4')
+        return new_realm_4 and self.in_realm() and self.find_one('illusive_realm_menu', threshold=0.6)
 
     def walk_until_f(self, direction='w', time_out=1, raise_if_not_found=True, backward_time=0, target_text=None,
                      check_combat=False, running=False):
@@ -1423,6 +1436,50 @@ class BaseWWTask(BaseTask):
                 raise Exception(self.tr('must be in game world and in teams'))
         return True
 
+    def _book_frame_size(self, frame=None):
+        if frame is not None:
+            return frame.shape[1], frame.shape[0]
+        try:
+            w, h = self.width, self.height
+            if w and h:
+                return w, h
+        except AttributeError:
+            pass
+        try:
+            cur_frame = self.frame
+            if cur_frame is not None and hasattr(cur_frame, 'shape'):
+                return cur_frame.shape[1], cur_frame.shape[0]
+        except AttributeError:
+            pass
+        return 0, 0
+
+    def _is_tall_book_viewport(self, frame=None):
+        fw, fh = self._book_frame_size(frame)
+        if not fw or not fh:
+            return False
+        from src.task.guide_targets import is_supported_guide_ratio
+        return is_supported_guide_ratio(fw, fh) and (fw / fh) < (16 / 9 - 0.02)
+
+    def _book_scale_h(self, frame=None):
+        fw, fh = self._book_frame_size(frame)
+        if self._is_tall_book_viewport(frame):
+            return min(fh, round(fw * 9 / 16))
+        return fh
+
+    def _book_scroll_click_coords(self, rel_y, rel_x=BOOK_SCROLL_X, frame=None):
+        if not self._is_tall_book_viewport(frame):
+            return rel_x, rel_y
+        fw, fh = self._book_frame_size(frame)
+        scale_h = min(fh, round(fw * 9 / 16))
+        ref_top = 212 / 1080
+        ref_bottom = BOOK_SCROLL_BOTTOM
+        track_top = round(ref_top * scale_h)
+        track_bottom = fh - round((1.0 - ref_bottom) * scale_h)
+        t = (float(rel_y) - ref_top) / (ref_bottom - ref_top)
+        ty = round(track_top + t * (track_bottom - track_top))
+        ty = max(track_top, min(track_bottom, ty))
+        return round(rel_x * fw), ty
+
     def _find_book_scroll_top(self):
         box = self.box_of_screen(0.969, 0.191, 0.978, 0.271, name="bar")
         self.draw_boxes(boxes=box, color="blue")
@@ -1433,7 +1490,8 @@ class BaseWWTask(BaseTask):
             return 424 / 2160
         bar = boxes[0]
         self.draw_boxes(boxes=bar, color="red")
-        return bar.y / self.height
+        scale_h = self._book_scale_h()
+        return bar.y / scale_h
 
     def _field_boss_target(self, serial_number):
         # F2 4.0.1, normalized to 1080p. Section breaks add ~68px to the
@@ -1447,24 +1505,52 @@ class BaseWWTask(BaseTask):
             if frame is None:
                 return None
             height, width = frame.shape[:2]
-            if abs(width / height - 16 / 9) > .02:
+            from src.task.guide_targets import is_supported_guide_ratio
+            if not is_supported_guide_ratio(width, height):
                 return None
-            track = cv2.resize(frame[:, :, :3], (1920, 1080))[214:951, 1867:1871]
-            bright = np.flatnonzero(track.min(axis=2).mean(axis=1) > 165)
-            if not 120 <= len(bright) <= 129 or bright[-1] - bright[0] > len(bright) + 3:
-                return None
+            is_tall = (width / height) < (16 / 9 - .02)
+            if is_tall:
+                scale_h = min(height, round(width * 9 / 16))
+                track_top = round(214 / 1080 * scale_h)
+                track_bottom = height - round((1080 - 951) / 1080 * scale_h)
+                x0 = round(1867 / 1920 * width)
+                x1 = max(x0 + 1, round(1871 / 1920 * width))
+                strip = frame[track_top:track_bottom, x0:x1, :3]
+                if not strip.size:
+                    return None
+                track = cv2.resize(strip, (4, 737))
+                bright = np.flatnonzero(track.min(axis=2).mean(axis=1) > 165)
+                if not 105 <= len(bright) <= 175 or bright[-1] - bright[0] > len(bright) + 5:
+                    return None
+                top_y = round(0.217 * scale_h)
+                bottom_y = height - round((1.0 - 0.881) * scale_h)
+                box = Box(
+                    round(0.9113 * width),
+                    top_y,
+                    max(1, round((0.9613 - 0.9113) * width)),
+                    max(1, bottom_y - top_y),
+                    name='boss_proceed',
+                )
+            else:
+                scale_h = height
+                track = cv2.resize(frame[:, :, :3], (1920, 1080))[214:951, 1867:1871]
+                bright = np.flatnonzero(track.min(axis=2).mean(axis=1) > 165)
+                if not 120 <= len(bright) <= 129 or bright[-1] - bright[0] > len(bright) + 3:
+                    return None
+                box = self.box_of_screen(.9113, .217, .9613, .881)
+            extra_1080 = (height - scale_h) * 1080 / scale_h
             # Moving the thumb ~612px scrolls the list ~3555px.
             expected = row_y - bright[0] * 5.81
-            if 240 <= expected <= 950:
-                buttons = self.find_feature('boss_proceed', box=self.box_of_screen(.9113, .217, .9613, .881),
-                                            threshold=.8, frame=frame)
-                matches = [b for b in buttons if abs((b.y + b.height / 2) * 1080 / height - expected) < 53]
+            if 240 <= expected <= 950 + extra_1080:
+                buttons = self.find_feature('boss_proceed', box=box, threshold=.8, frame=frame)
+                matches = [b for b in buttons if abs((b.y + b.height / 2) * 1080 / scale_h - expected) < 53]
                 if len(matches) == 1:
                     return matches[0], None
                 if len(matches) > 1:
                     return None, None
-            edge = bright[-1] if expected > 590 else bright[0]
-            return None, float(np.clip(214 + edge + (expected - 590) / 5.81, 216, 950))
+            center_1080 = 590 + extra_1080 / 2
+            edge = bright[-1] if expected > center_1080 else bright[0]
+            return None, float(np.clip(214 + edge + (expected - center_1080) / 5.81, 216, 950))
 
         frame = self.frame
         initial = locate(frame)
@@ -1473,7 +1559,8 @@ class BaseWWTask(BaseTask):
             return None
         button, destination = initial
         if destination is not None:
-            self.click(BOOK_SCROLL_X, destination / 1080, move=True, after_sleep=.5)
+            scroll_x, scroll_y = self._book_scroll_click_coords(destination / 1080, frame=frame)
+            self.click(scroll_x, scroll_y, move=True, after_sleep=.5)
             frame = self.frame
             button, _ = locate(frame) or (None, None)
         if button is not None:
@@ -1484,8 +1571,21 @@ class BaseWWTask(BaseTask):
         raise Exception(self.tr("can't find boss_proceed after scroll"))
 
     def _book_proceed_buttons(self, frame=None):
-        buttons = self.find_feature('boss_proceed', box=self.box_of_screen(0.9113, 0.229, 0.9613, 0.861),
-                                    threshold=0.8, frame=frame)
+        if self._is_tall_book_viewport(frame):
+            fw, fh = self._book_frame_size(frame)
+            scale_h = min(fh, round(fw * 9 / 16))
+            top_y = round(0.229 * scale_h)
+            bottom_y = fh - round((1.0 - 0.861) * scale_h)
+            box = Box(
+                round(0.9113 * fw),
+                top_y,
+                max(1, round((0.9613 - 0.9113) * fw)),
+                max(1, bottom_y - top_y),
+                name='boss_proceed',
+            )
+        else:
+            box = self.box_of_screen(0.9113, 0.229, 0.9613, 0.861)
+        buttons = self.find_feature('boss_proceed', box=box, threshold=0.8, frame=frame)
         return sorted(buttons, key=lambda button: button.y)
 
     def _first_scroll_target(self, serial_number, scroll_y, item_h):
@@ -1497,19 +1597,19 @@ class BaseWWTask(BaseTask):
         buttons = self._book_proceed_buttons(frame)
         centers = [b.y + b.height // 2 for b in buttons]
         gaps = np.diff(centers)
+        scale_h = self._book_scale_h(frame)
         if serial_number == BOOK_VISIBLE_ROWS and len(buttons) == BOOK_VISIBLE_ROWS - 1:
             # F2 can show three rows separated by section headers. At 1080p
             # adjacent centers are ~153 or ~220 px apart. Reject missed rows.
-            height = frame.shape[0]
-            if not (0.31 <= centers[0] / height <= 0.40 and
-                    np.all((gaps >= height * 0.13) & (gaps <= height * 0.215))):
+            if not (0.31 <= centers[0] / scale_h <= 0.40 and
+                    np.all((gaps >= scale_h * 0.13) & (gaps <= scale_h * 0.215))):
                 return None
-            pitch = height * 0.17
+            pitch = scale_h * 0.17
         else:
             if len(buttons) < BOOK_VISIBLE_ROWS:
                 return None
             pitch = float(np.median(gaps))
-            if pitch < frame.shape[0] * 0.08 or np.any(abs(gaps - pitch) > pitch * 0.2):
+            if pitch < scale_h * 0.08 or np.any(abs(gaps - pitch) > pitch * 0.2):
                 return None
         if serial_number <= len(buttons):
             return buttons[serial_number - 1]
@@ -1520,11 +1620,13 @@ class BaseWWTask(BaseTask):
         anchor = centers[-1]
         title = frame[anchor - radius:anchor + radius, left:right].copy()
         for adjustment in (0, 0.55, 1.1):
-            self.click(BOOK_SCROLL_X, min(scroll_y + adjustment * item_h, BOOK_SCROLL_BOTTOM), after_sleep=1)
+            click_x, click_y = self._book_scroll_click_coords(
+                min(scroll_y + adjustment * item_h, BOOK_SCROLL_BOTTOM), frame=frame)
+            self.click(click_x, click_y, after_sleep=1)
             frame = self.frame
             if frame is None or frame.shape[:2] != (height, width):
                 return None
-            top = int(height * 0.19)
+            top = int(scale_h * 0.19)
             strip = frame[top:anchor + radius, left:right]
             scores = cv2.matchTemplate(strip, title, cv2.TM_CCOEFF_NORMED)[:, 0]
             peak = int(scores.argmax())
@@ -1574,11 +1676,13 @@ class BaseWWTask(BaseTask):
             if target is None:
                 raise Exception(self.tr("can't find boss_proceed after scroll"))
         if target is None:
-            self.click(BOOK_SCROLL_X, scroll_y, after_sleep=1)
+            click_x, click_y = self._book_scroll_click_coords(scroll_y)
+            self.click(click_x, click_y, after_sleep=1)
             buttons = self._book_proceed_buttons()
             if (serial_number > BOOK_VISIBLE_ROWS and structure and len(buttons) in (3, 4)
                     and buttons[-1].y / self.height < 0.73):
-                self.click(BOOK_SCROLL_X, min(scroll_y + item_h * 0.55, BOOK_SCROLL_BOTTOM), after_sleep=1)
+                next_x, next_y = self._book_scroll_click_coords(min(scroll_y + item_h * 0.55, BOOK_SCROLL_BOTTOM))
+                self.click(next_x, next_y, after_sleep=1)
                 buttons = self._book_proceed_buttons()
             if not buttons:
                 raise Exception(self.tr("can't find boss_proceed"))

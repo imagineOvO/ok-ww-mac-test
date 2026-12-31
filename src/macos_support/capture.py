@@ -138,15 +138,21 @@ def _should_accept_detected_title_bar(frame_w: int, frame_h: int, crop_px: int, 
 def _crop_frame_for_window(frame: np.ndarray, hwnd_window) -> np.ndarray:
     if frame is None:
         return None
-    if hwnd_window is not None and getattr(hwnd_window, 'is_fullscreen', False):
-        return frame
-    ratio = _title_bar_ratio(hwnd_window)
-    if ratio > 0.0:
-        return _crop_title_bar(frame, ratio)
     if hwnd_window is not None:
-        scaling = float(getattr(hwnd_window, 'scaling', 1.0) or 1.0)
-        win_w = float(getattr(hwnd_window, 'window_width', 0.0) or 0.0)
-        win_h = float(getattr(hwnd_window, 'window_height', 0.0) or 0.0)
+        get_geom = getattr(hwnd_window, 'get_capture_geometry', None)
+        if callable(get_geom):
+            is_fs, win_w, win_h, title_pt, scaling = get_geom()
+        else:
+            is_fs = bool(getattr(hwnd_window, 'is_fullscreen', False))
+            win_w = float(getattr(hwnd_window, 'window_width', 0.0) or 0.0)
+            win_h = float(getattr(hwnd_window, 'window_height', 0.0) or 0.0)
+            title_pt = float(getattr(hwnd_window, 'title_bar_pt', 0.0) or 0.0)
+            scaling = float(getattr(hwnd_window, 'scaling', 1.0) or 1.0)
+        if is_fs:
+            return frame
+        if win_h > 0.0 and title_pt > 0.0:
+            ratio = max(0.0, min(0.25, float(title_pt) / float(win_h)))
+            return _crop_title_bar(frame, ratio)
         if win_w > 0.0 and frame.shape[1] > 0:
             effective_scale = float(frame.shape[1]) / win_w
         else:

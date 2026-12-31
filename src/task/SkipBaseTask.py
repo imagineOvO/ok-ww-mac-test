@@ -37,8 +37,9 @@ class SkipBaseTask(BaseWWTask):
     def find_skip(self):
         return self.find_one('skip_dialog', horizontal_variance=0.02, threshold=0.85,
                              use_gray_scale=True) or self.find_one('skip_dialog_new',
-                                                                                   threshold=0.75,
-                                                                                   frame_processor=convert_dialog_icon)
+                                                                   vertical_variance=0.08,
+                                                                   threshold=0.75,
+                                                                   frame_processor=convert_dialog_icon)
 
     def try_click_skip(self):
         skipped = False

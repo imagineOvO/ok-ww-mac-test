@@ -2168,14 +2168,16 @@ class Test2560x1607MacOSWindowAndInput(unittest.TestCase):
             qi = inter_mod.QuartzInteraction(cap, hwnd_win)
             qi._held_flags = fq.kCGEventFlagMaskCommand
             qi._held_keys.add('cmd')
+            qi._held_buttons.add('right')
 
             with patch.object(inter_mod.time, 'sleep', side_effect=sleeps.append):
                 qi.on_run()
                 self.assertEqual(qi._held_flags, 0)
                 self.assertEqual(qi._held_keys, set())
+                self.assertEqual(qi._held_buttons, set())
 
-                qi.click(1000, 800, down_time=0.02, key='left')
-                # Warped twice (initial move + drift retry), posted move + down + up
+                # Positioned UI click (move=True) warps, retries arrival drift, and holds >= 0.05s
+                qi.click(1000, 800, down_time=0.02, move=True, key='left')
                 self.assertEqual(fq.CGWarpMouseCursorPosition.call_count, 2)
                 self.assertTrue(any(s >= 0.05 for s in sleeps), sleeps)
                 event_types = [c.args[1] for c in fq.CGEventCreateMouseEvent.call_args_list]
@@ -2183,16 +2185,155 @@ class Test2560x1607MacOSWindowAndInput(unittest.TestCase):
                 self.assertIn(fq.kCGEventLeftMouseDown, event_types)
                 self.assertIn(fq.kCGEventLeftMouseUp, event_types)
 
-                # In-place click (-1, -1) skips warp and uses fast 0.03s hold
+                # Fast combat click from BaseWWTask.click() (move=False, down_time=0.01) skips hover/retry and holds 0.01s
+                fq.CGWarpMouseCursorPosition.reset_mock()
+                fq.CGEventGetLocation.side_effect = None
+                fq.CGEventGetLocation.return_value = types.SimpleNamespace(x=500.0, y=400.0)
+                sleeps.clear()
+                qi.click(500, 400, down_time=0.01, move=False, key='left')
+                fq.CGWarpMouseCursorPosition.assert_not_called()
+                self.assertEqual(sleeps, [0.01])
+
+                # In-place click (-1, -1) skips warp when inside window and respects caller down_time
                 fq.CGWarpMouseCursorPosition.reset_mock()
                 sleeps.clear()
                 qi.click(-1, -1, down_time=0.02, key='left')
                 fq.CGWarpMouseCursorPosition.assert_not_called()
-                self.assertEqual(sleeps, [0.03])
+                self.assertEqual(sleeps, [0.02])
+
+    def test_quartz_interaction_windowed_focus_guard_input_text_scroll_and_swipe(self):
+        mods = self._fake_objc_modules(active=True)
+        fq = mods['Quartz']
+        # Cursor starts outside windowed client rect (x=200, y=100, w=1280, h=800)
+        fq.CGEventGetLocation.side_effect = None
+        fq.CGEventGetLocation.return_value = types.SimpleNamespace(x=10.0, y=10.0)
+        sleeps = []
+        with patch.dict(sys.modules, mods):
+            sys.modules.pop('src.macos_support.interaction', None)
+            import src.macos_support.interaction as inter_mod
+
+            cap = MagicMock()
+            cap.get_abs_cords.side_effect = lambda px, py: (200 + int(px // 2), 100 + int(py // 2))
+            hwnd_win = types.SimpleNamespace(
+                exists=True, x=200, y=100, client_width=1280, client_height=800,
+                is_foreground=lambda: True,
+            )
+            qi = inter_mod.QuartzInteraction(cap, hwnd_win)
+            qi._held_flags = fq.kCGEventFlagMaskCommand
+
+            with patch.object(inter_mod.time, 'sleep', side_effect=sleeps.append):
+                # 1) Unpositioned click(-1, -1) warps outside cursor to client center (840, 500)
+                qi.click(-1, -1, down_time=0.01, key='left')
+                fq.CGWarpMouseCursorPosition.assert_called_with((840.0, 500.0))
+
+                # 2) mouse_down(-1, -1) and mouse4 key-down also warp outside cursor into window
+                fq.CGWarpMouseCursorPosition.reset_mock()
+                qi.mouse_down(-1, -1, key='right')
+                fq.CGWarpMouseCursorPosition.assert_called_with((840.0, 500.0))
+
+                fq.CGWarpMouseCursorPosition.reset_mock()
+                qi.send_key_down('mouse4')
+                fq.CGWarpMouseCursorPosition.assert_called_with((840.0, 500.0))
+
+                # 3) input_text zeroes modifier flags and delays 0.005s down->up + 0.01s inter-char
+                fq.CGEventSetFlags.reset_mock()
+                sleeps.clear()
+                qi.input_text('AB')
+                flag_calls = [c.args[1] for c in fq.CGEventSetFlags.call_args_list]
+                self.assertEqual(flag_calls, [0, 0, 0, 0])
+                self.assertEqual(sleeps, [0.005, 0.01, 0.005, 0.01])
+
+                # 4) scroll settles 0.04s after move and uses Windows-equivalent 3 lines/notch
+                fq.CGEventCreateScrollWheelEvent.reset_mock()
+                sleeps.clear()
+                qi.scroll(100, 100, -2)
+                self.assertEqual(sleeps[0], 0.04)
+                scroll_deltas = [c.args[3] for c in fq.CGEventCreateScrollWheelEvent.call_args_list]
+                self.assertEqual(scroll_deltas, [-3, -3])
+
+                # 5) swipe pairs event_number across down/dragged/up and moves cursor via CGWarp
+                fq.CGWarpMouseCursorPosition.reset_mock()
+                fq.CGEventSetIntegerValueField.reset_mock()
+                qi.swipe(100, 100, 300, 200, 50, settle_time=0)
+                self.assertGreaterEqual(fq.CGWarpMouseCursorPosition.call_count, 1)
+                ev_nums = {
+                    c.args[2]
+                    for c in fq.CGEventSetIntegerValueField.call_args_list
+                    if c.args[1] == fq.kCGMouseEventNumber
+                }
+                self.assertEqual(len(ev_nums), 1)
+
+    def test_maximized_windowed_ax_fullscreen_resize_scaling_and_capture_lock(self):
+        mods = self._fake_objc_modules(active=True)
+        fq = mods['Quartz']
+        fas = mods['ApplicationServices']
+        fas.kAXFullScreenAttribute = 'AXFullScreen'
+        fas.kAXWindowsAttribute = 'AXWindows'
+        fas.kAXSizeAttribute = 'AXSize'
+        fas.kAXPositionAttribute = 'AXPosition'
+        fas.kAXValueCGSizeType = 1
+        fas.kAXValueCGPointType = 2
+        fas.AXUIElementCreateApplication = MagicMock(return_value='app')
+        ax_win = object()
+        fas.AXUIElementCopyAttributeValue = MagicMock(side_effect=lambda obj, attr, _out: (
+            (0, [ax_win]) if attr == 'AXWindows' else (0, False)
+        ))
+        fas.AXValueCreate = MagicMock(side_effect=lambda _t, v: v)
+        fas.AXUIElementSetAttributeValue = MagicMock(return_value=0)
+        fq.CGSizeMake = MagicMock(side_effect=lambda w, h: (w, h))
+        fq.CGPointMake = MagicMock(side_effect=lambda x, y: (x, y))
+
+        with patch.dict(sys.modules, mods):
+            sys.modules.pop('src.macos_support.macos_window', None)
+            sys.modules.pop('src.macos_support.capture', None)
+            import src.macos_support.macos_window as mw_mod
+            import src.macos_support.capture as cap_mod
+
+            # Zoomed/maximized window below menu bar with AXFullScreen=False is NOT fullscreen
+            self.assertFalse(
+                mw_mod._is_fullscreen_for_screens(
+                    0, 33, 1470, 923, [(1470, 956, 33.0)], ax_fullscreen=False
+                )
+            )
+            # True native fullscreen with AXFullScreen=True IS fullscreen
+            self.assertTrue(
+                mw_mod._is_fullscreen_for_screens(
+                    0, 33, 1470, 923, [(1470, 956, 33.0)], ax_fullscreen=True
+                )
+            )
+            self.assertFalse(mw_mod._ax_window_is_fullscreen(4242))
+
+            # try_resize_to scales physical pixels by self.scaling and respects Screen Aspect Ratio == '16:9'
+            win = mw_mod.MacHwndWindow.__new__(mw_mod.MacHwndWindow)
+            win._geom_lock = __import__('threading').RLock()
+            win.hwnd = 101
+            win.window_width = 1280
+            win.window_height = 832
+            win.client_height = 800
+            win.scaling = 2.0
+            win.is_fullscreen = False
+            win.title_bar_pt = 32
+            win.global_config = types.SimpleNamespace(
+                get_config=lambda name: {'Screen Aspect Ratio': '16:9'} if name == 'macOS Config' else {'Auto Resize Game Window': True}
+            )
+            win.do_update_window_size = MagicMock()
+            with patch.object(mw_mod, '_visible_screen_size', return_value=(1470, 923)), \
+                    patch.object(mw_mod, 'resize_window', return_value=True) as mock_resize:
+                ok = win.try_resize_to([(2560, 1600), (1920, 1200), (2560, 1440), (1920, 1080)])
+                self.assertTrue(ok)
+                # (2560, 1440) / 2.0 = (1280, 720) + 32 title bar = (1280, 752)
+                mock_resize.assert_called_once_with(101, 1280, 752)
+
+            # get_capture_geometry feeds atomic snapshot into _crop_frame_for_window
+            np = __import__('numpy')
+            win_frame = np.full((832, 1280, 3), 200, dtype=np.uint8)
+            cropped = cap_mod._crop_frame_for_window(win_frame, win)
+            self.assertEqual(cropped.shape, (800, 1280, 3))
 
 
 class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
     def test_click_guard_settles_and_retries_once_on_unchanged_frame(self):
+        import time as _time
         import numpy as np
         from src.macos_support import click_guard
 
@@ -2200,7 +2341,18 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
         anim_b = np.full((200, 300, 3), 90, dtype=np.uint8)
         changed = np.full((200, 300, 3), 180, dtype=np.uint8)
 
+        # Hover-changed frame: button at (120, 80) lights up on hover
+        hover_a = static_a.copy()
+        hover_a[65:95, 100:140] = 170
+
+        # Small 16x16 checkbox toggle inside 120x120 patch (full_diff < 1.2 & local_diff < 2.5, inner_diff >= 2.5)
+        checkbox_after = static_a.copy()
+        checkbox_after[74:86, 114:126] = 230
+
         self.assertTrue(click_guard.should_guard_click(100, 200, 'left', 0.5))
+        self.assertTrue(click_guard.should_guard_click(100, 200, 'left', 0.2))
+        self.assertFalse(click_guard.should_guard_click(100, 200, 'left', 0.2, move=False, down_time=0.01))
+        self.assertTrue(click_guard.should_guard_click(100, 200, 'left', 0.2, move=False, down_time=0.2))
         self.assertFalse(click_guard.should_guard_click(-1, -1, 'left', 0.5))
         self.assertFalse(click_guard.should_guard_click(100, 200, 'left', 0.1))
         self.assertFalse(click_guard.should_guard_click(100, 200, 'right', 0.5))
@@ -2227,7 +2379,7 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
 
         def fake_orig(self, x=-1, y=-1, move_back=False, name=None, interval=-1, move=True,
                       down_time=0.02, after_sleep=0, key='left', hcenter=False, vcenter=False):
-            calls.append((x, y, down_time, key))
+            calls.append((x, y, down_time, key, move))
             return True
 
         try:
@@ -2236,30 +2388,53 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
             click_guard.install_macos_click_guard()
 
             task = MagicMock()
+            task.last_click_time = 0.0
             task.sleep = Mock()
             task.executor.interaction.clickable = Mock(return_value=True)
+            task.executor.interaction.move = Mock()
             task.executor.reset_scene = Mock()
 
             # Case 1: Frame unchanged after click -> retries once
-            task.executor.method.get_frame.side_effect = [static_a, static_a, static_a]
+            task.executor.method.get_frame.side_effect = [static_a, static_a, static_a, static_a]
             ok_task.BaseTask.click(task, 120, 80, after_sleep=1.0, name='btn')
             self.assertEqual(len(calls), 2)
             self.assertGreaterEqual(calls[1][2], 0.07)
 
             # Case 2: Frame changed after click -> clicks once only
             calls.clear()
-            task.executor.method.get_frame.side_effect = [static_a, static_a, changed]
+            task.executor.method.get_frame.side_effect = [static_a, static_a, static_a, changed]
             ok_task.BaseTask.click(task, 120, 80, after_sleep=1.0, name='btn')
             self.assertEqual(len(calls), 1)
 
-            # Case 3: Combat click (after_sleep=0) bypasses get_frame completely
+            # Case 3: Hover changed UI, then click dropped (after == hover) -> retries once!
+            calls.clear()
+            task.executor.method.get_frame.side_effect = [static_a, static_a, hover_a, hover_a]
+            ok_task.BaseTask.click(task, 120, 80, after_sleep=0.5, name='hover_btn')
+            self.assertEqual(len(calls), 2)
+
+            # Case 4: Small 12x12 checkbox toggled -> inner_diff prevents retry/untoggle!
+            calls.clear()
+            task.executor.method.get_frame.side_effect = [static_a, static_a, static_a, checkbox_after]
+            ok_task.BaseTask.click(task, 120, 80, after_sleep=0.5, name='checkbox')
+            self.assertEqual(len(calls), 1)
+
+            # Case 5: Combat click (after_sleep=0 or move=False, down_time=0.01) bypasses get_frame completely
             calls.clear()
             task.executor.method.get_frame.reset_mock()
             ok_task.BaseTask.click(task, 120, 80, after_sleep=0, key='left')
-            self.assertEqual(len(calls), 1)
+            ok_task.BaseTask.click(task, 120, 80, after_sleep=0.2, move=False, down_time=0.01, key='left')
+            self.assertEqual(len(calls), 2)
             task.executor.method.get_frame.assert_not_called()
 
-            # Case 4: Non-ndarray mocked frame delegates directly
+            # Case 6: Active interval skips wait_page_settled completely
+            calls.clear()
+            task.last_click_time = _time.time()
+            ok_task.BaseTask.click(task, 120, 80, interval=10.0, after_sleep=1.0)
+            self.assertEqual(len(calls), 1)
+            task.executor.method.get_frame.assert_not_called()
+            task.last_click_time = 0.0
+
+            # Case 7: Non-ndarray mocked frame delegates directly
             calls.clear()
             task.executor.method.get_frame.side_effect = [None]
             ok_task.BaseTask.click(task, 120, 80, after_sleep=1.0)
@@ -2279,6 +2454,11 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
         fixed = tall_viewport.adjust_tall_span_box(clipped, 0.229, 0.861, 0.0, False, 2560, 1607, 16 / 9)
         self.assertEqual((fixed.x, fixed.y, fixed.y + fixed.height), (2333, 330, 1407))
 
+        # y1 == 0.5 boundary (e.g. SCREEN_REGIONS bottom/bottom_right/bottom_left) also extends on 2560x1607
+        half_clipped = Box(1280, 720, 1280, 720, name='bottom_right')
+        half_fixed = tall_viewport.adjust_tall_span_box(half_clipped, 0.5, 1.0, 0.0, False, 2560, 1607, 16 / 9)
+        self.assertEqual((half_fixed.y, half_fixed.y + half_fixed.height), (720, 1607))
+
         # vcenter=True left untouched
         self.assertIs(
             tall_viewport.adjust_tall_span_box(clipped, 0.229, 0.861, 0.0, True, 2560, 1607, 16 / 9),
@@ -2289,7 +2469,7 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
         self.assertIs(tall_viewport.adjust_tall_span_box(b169, 0.229, 0.861, 0.0, False, 1920, 1080, 16 / 9), b169)
         self.assertIs(tall_viewport.adjust_tall_span_box(b169, 0.229, 0.861, 0.0, False, 2560, 1080, 16 / 9), b169)
 
-        # End-to-end BaseTask.box_of_screen patch test
+        # End-to-end BaseTask.box_of_screen patch test (both y1 < 0.5 and y1 == 0.5)
         import ok.task.task as ok_task
         orig_bos = ok_task.BaseTask.box_of_screen
         try:
@@ -2302,6 +2482,8 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
             task = BaseWWTask(ex, Mock())
             b = task.box_of_screen(0.9113, 0.229, 0.9613, 0.861)
             self.assertEqual((b.y, b.y + b.height), (330, 1407))
+            br = task.box_of_screen(0.5, 0.5, 1.0, 1.0)
+            self.assertEqual((br.y, br.y + br.height), (720, 1607))
         finally:
             ok_task.BaseTask.box_of_screen = orig_bos
             tall_viewport._INSTALLED = False
@@ -2341,19 +2523,20 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
         self.assertEqual(exit_btn.y, 941)
 
         # Confirm default-variance matching succeeds with macOS vcenter overrides and fails without.
-        canvas[claim.y:claim.y + claim.height, claim.x:claim.x + claim.width] = claim.mat
-        self.assertTrue(mac_fs.find_feature(canvas, 'claim_stamina_sign'))
-        self.assertEqual(upstream_fs.find_feature(canvas, 'claim_stamina_sign'), [])
+        for name in (
+            'claim_stamina_sign',
+            'echo_enhance_confirm',
+            'garden_confirm',
+            'a_garden_restart',
+        ):
+            canvas.fill(0)
+            feat = mac_fs.get_feature_by_name(canvas, name)
+            canvas[feat.y:feat.y + feat.height, feat.x:feat.x + feat.width] = feat.mat
+            self.assertTrue(mac_fs.find_feature(canvas, name), f'{name} failed on 2560x1607 with mac_fs')
+            self.assertEqual(upstream_fs.find_feature(canvas, name), [], f'{name} unexpectedly matched upstream_fs')
 
         # 16:9 (1920x1080) and 21:9 (2560x1080): exact 0-px parity with upstream config.
-        checked = (
-            'claim_stamina_sign',
-            'gem_add_stamina',
-            'gray_confirm_exit_button',
-            'skip_quest_confirm',
-            'skip_quest_confirm_new',
-            'message_dialog',
-        )
+        checked = macos_support._MACOS_VCENTER_FEATURES
         for fw, fh in ((1920, 1080), (2560, 1080)):
             frame = np.zeros((fh, fw, 3), dtype=np.uint8)
             mac_fs.check_size(frame)
@@ -2369,7 +2552,7 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
                     )
                 else:
                     self.assertEqual((mf.y, mf.width, mf.height), (uf.y, uf.width, uf.height))
-                    self.assertLess(mf.x, uf.x, f'{name} should be horizontally centered at {fw}x{fh}')
+                    self.assertLessEqual(mf.x, uf.x, f'{name} should be horizontally centered at {fw}x{fh}')
 
     def test_domain_rechallenge_checkbox_uses_vcenter(self):
         from src.task.DomainTask import DomainTask

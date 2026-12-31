@@ -98,8 +98,8 @@ class TestMergeEchoTask(unittest.TestCase):
                 call(0.602, 0.124, after_sleep=0.5, hcenter=True),
                 call(0.520, 0.904, after_sleep=2, hcenter=True),
                 call(0.041, 0.918, after_sleep=1),
-                call(0.826, 0.840, after_sleep=0.5),
-                call(0.717, 0.204, after_sleep=0.5),
+                call(0.826, 0.840, after_sleep=0.5, vcenter=True),
+                call(0.717, 0.204, after_sleep=0.5, vcenter=True),
                 call(0.041, 0.918, after_sleep=0.5),
                 call(0.310, 0.915, after_sleep=0.5),
             ],
@@ -584,6 +584,40 @@ class TestStandardFusion(unittest.TestCase):
         self.task.click.assert_not_called()
         self.task.click_relative.assert_called_once()
         self.task.send_key.assert_not_called()
+
+    def test_visible_discarded_supports_tall_16_10_frames(self):
+        names = (Labels.echo_fusion_minus.value, Labels.echo_fusion_discard.value)
+        features, *_ = fusion.read_feature_crops(fusion.TEMPLATES, adjust=False, target_category_name=names)
+        minus, badge = (features[name].mat for name in names)
+        base = np.zeros((1080, 1920, 3), dtype=np.uint8)
+        base[72:72 + minus.shape[0], 147:147 + minus.shape[1]] = minus
+        base[134:134 + badge.shape[0], 149:149 + badge.shape[1]] = badge
+
+        for w, h in ((2560, 1607), (2560, 1663)):
+            with self.subTest(size=(w, h)):
+                tall = np.zeros((h, w, 3), dtype=np.uint8)
+                scale_h = round(w * 9 / 16)
+                tall[:scale_h] = cv2.resize(base, (w, scale_h))
+                self.assertTrue(fusion.visible_discarded(tall))
+                tall[round(134 * scale_h / 1080):round(200 * scale_h / 1080)] = 0
+                self.assertFalse(fusion.visible_discarded(tall))
+
+    def test_navigate_clicks_data_bank_tab_top_anchored_on_16_10(self):
+        self.task.width = 2560
+        self.task.height = 1607
+        with patch.object(fusion, 'wait_text'):
+            self.task.wait_ocr = Mock(return_value=[object()])
+            fusion.navigate(self.task)
+        self.task.click.assert_called_once_with(round(0.04 * 2560), round(0.55 * 1440), after_sleep=1)
+        self.task.click_relative.assert_not_called()
+
+        self.task.click.reset_mock()
+        self.task.width = 1920
+        self.task.height = 1080
+        with patch.object(fusion, 'wait_text'):
+            self.task.wait_ocr = Mock(return_value=[object()])
+            fusion.navigate(self.task)
+        self.task.click_relative.assert_called_once_with(.04, .55, after_sleep=1)
 
 
 if __name__ == "__main__":

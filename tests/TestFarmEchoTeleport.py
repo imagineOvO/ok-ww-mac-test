@@ -234,6 +234,56 @@ class TestFarmEchoTeleport(unittest.TestCase):
         task.execute_treasure_hunt.assert_called_once_with()
         task.wait_until.assert_called_once_with(task.in_combat, raise_if_not_found=False, time_out=300)
 
+    def test_nameless_explorer_map_layer_click_uses_vcenter(self):
+        task = make_task({}, is_team=False)
+        task.aim_boss = None
+        task.send_key = Mock()
+        task._boss_profile = Mock(return_value='Nameless Explorer')
+        task.click_relative = Mock()
+        task.find_boss_check_mark = Mock(return_value=None)
+        task.log_info = Mock()
+
+        task.teleport_to_nearest_boss()
+
+        task.click_relative.assert_called_once_with(0.06, 0.50, vcenter=True, after_sleep=0.5)
+
+    def test_click_boss_octagon_uses_crop_box_origin_and_square_scale(self):
+        import cv2
+        import numpy as np
+
+        task = make_task({}, is_team=False)
+        frame = np.zeros((1607, 2560, 3), dtype=np.uint8)
+        # Draw white trapezoid inside crop_box(x=768, y=432, w=1024, h=743) at (1280, 720).
+        pts = np.array([[1280 - 11, 720 - 18], [1280 - 46, 720 + 17],
+                        [1280 + 46, 720 + 18], [1280 + 10, 720 - 18]], np.int32)
+        cv2.polylines(frame, [pts], isClosed=True, color=(255, 255, 255), thickness=4)
+        crop_box = Box(768, 432, 1024, 743)
+        task._executor = Mock()
+        task._executor.frame = frame
+        task.box_of_screen = Mock(return_value=crop_box)
+        task.width_of_screen = Mock(side_effect=AssertionError('must not call width_of_screen'))
+        task.height_of_screen = Mock(side_effect=AssertionError('must not call height_of_screen'))
+
+        task.click_boss_octagon()
+
+        cx, cy = task.click.call_args.args[:2]
+        self.assertAlmostEqual(cx, 1280, delta=6)
+        self.assertAlmostEqual(cy, 720, delta=6)
+
+    def test_explorer_state_uses_box_of_screen_for_reward_ocr(self):
+        task = make_task({}, is_team=False)
+        task._executor = Mock()
+        task.in_combat = Mock(return_value=False)
+        task.in_team = Mock(return_value=(True, 0, 3))
+        task.find_treasure_icon = Mock(return_value=None)
+        reward_box = Box(0, 317, 768, 144)
+        task.box_of_screen = Mock(return_value=reward_box)
+        task.ocr = Mock(return_value=[Box(10, 330, 50, 20, name='Claim Reward')])
+
+        self.assertEqual(task._explorer_state(), 'reward')
+        task.box_of_screen.assert_called_once_with(0, 0.22, 0.30, 0.32)
+        self.assertIs(task.ocr.call_args.kwargs['box'], reward_box)
+
 
 if __name__ == '__main__':
     unittest.main()

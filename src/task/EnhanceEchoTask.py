@@ -1,9 +1,11 @@
 # EnhanceEchoTask.py
-import re
-import time
 import os
+import re
+import subprocess
+import sys
+import time
 
-from ok import FindFeature, Logger
+from ok import Box, FindFeature, Logger
 from ok.feature.Box import get_bounding_box
 from src.scene.WWScene import WWScene
 from src.task.BaseWWTask import BaseWWTask
@@ -89,7 +91,11 @@ class EnhanceEchoTask(BaseWWTask, FindFeature):
                               notify=True)
                 if self.info_get('成功声骸数量') >= 1:
                     try:
-                        os.startfile(os.path.abspath("screenshots"))
+                        folder = os.path.abspath("screenshots")
+                        if hasattr(os, 'startfile'):
+                            os.startfile(folder)
+                        elif sys.platform == 'darwin':
+                            subprocess.Popen(['open', folder])
                     except Exception as e:
                         self.log_error(self.tr('Cannot open screenshot folder: {e}').format(e=e))
                 return
@@ -133,7 +139,15 @@ class EnhanceEchoTask(BaseWWTask, FindFeature):
                     else:
                         self.sleep(0.5)
                 self.sleep(0.1)
-                texts = self.ocr(0.09, 0.3, 0.40, 0.53)
+                scale_h = min(self.height, round(self.width * 9 / 16))
+                substats_box = Box(
+                    round(0.09 * self.width),
+                    round(0.30 * scale_h),
+                    round((0.40 - 0.09) * self.width),
+                    round((0.53 - 0.30) * scale_h),
+                    name='echo_substats',
+                )
+                texts = self.ocr(box=substats_box)
                 self.log_info(self.tr('ocr values: {texts}').format(texts=texts))
                 properties = [p for p in self.find_boxes(texts, match=property_pattern) if '辅音' not in p.name]
                 for p in properties:
@@ -153,7 +167,7 @@ class EnhanceEchoTask(BaseWWTask, FindFeature):
                     break
 
     def find_confirm(self):
-        button_box = self.box_of_screen(0.60, 0.65, 0.82, 0.82)
+        button_box = self.box_of_screen(0.60, 0.65, 0.82, 0.82, vcenter=True)
         if confirm := self.find_one('echo_enhance_confirm', box=button_box, threshold=0.7):
             return [confirm]
         return self.ocr(box=button_box, match='确认')

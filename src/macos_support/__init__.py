@@ -71,11 +71,30 @@ _MACOS_VCENTER_FEATURES = (
     'skip_dialog_confirm',
     'message_dialog',
     'login_close',
+    'echo_enhance_confirm',
+    'map_way_point_pop_up_box',
+    'garden_confirm',
+    'garden_continue_game',
+    'garden_new_stage',
+    'garden_unpause',
+    'garden_get_gold',
+    'garden_get_purple',
+    'garden_get_skip',
+    'garden_get_confirm_gray',
+    'garden_not_interested_confirm',
+    'garden_tip_close',
+    'garden_shop_buy',
+    'garden_shop_close',
+    'a_garden_back',
+    'a_garden_restart',
 )
 _MACOS_HCENTER_FEATURES = (
     'gem_add_stamina',
     'gray_confirm_exit_button',
     'skip_dialog_confirm',
+    'echo_enhance_confirm',
+    'garden_tip_close',
+    'garden_shop_buy',
 )
 
 

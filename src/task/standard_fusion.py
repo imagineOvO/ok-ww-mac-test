@@ -7,6 +7,7 @@ import numpy as np
 
 from ok.feature.FeatureSet import read_feature_crops
 from src.Labels import Labels
+from src.task.guide_targets import is_supported_guide_ratio
 
 TEMPLATES = Path(__file__).resolve().parents[2] / 'assets' / 'templates'
 PANEL = (.655, .778, .92, .983)
@@ -33,11 +34,16 @@ def state(task):
 
 def visible_discarded(frame):
     # Check the red discard badge next to each fully visible selected stack.
-    if frame is None or abs(frame.shape[1] / frame.shape[0] - 16 / 9) > .02:
+    if frame is None:
         return False
+    fh, fw = frame.shape[:2]
+    if not is_supported_guide_ratio(fw, fh):
+        return False
+    is_tall = (fw / fh) < (16 / 9 - .02)
+    source = frame[:min(fh, round(fw * 9 / 16)), :, :3] if is_tall else frame[:, :, :3]
     # Preserve the small red badge when scaling up a low-resolution frame.
-    interpolation = cv2.INTER_CUBIC if frame.shape[1] < 1920 else cv2.INTER_LINEAR
-    image = cv2.resize(frame[:, :, :3], (1920, 1080), interpolation=interpolation)[:963, :1125]
+    interpolation = cv2.INTER_CUBIC if fw < 1920 else cv2.INTER_LINEAR
+    image = cv2.resize(source, (1920, 1080), interpolation=interpolation)[:963, :1125]
     # Load by label so re-exporting from a different position still works.
     names = (Labels.echo_fusion_minus.value, Labels.echo_fusion_discard.value)
     features, *_ = read_feature_crops(TEMPLATES, adjust=False, target_category_name=names)
@@ -73,7 +79,11 @@ def navigate(task):
     if not task.wait_ocr(*title, match=re.compile(r'数据坞|数据融合|声骸图鉴|合鸣图鉴|余音结晶'),
                          time_out=6, settle_time=.3):
         raise RuntimeError('未确认数据坞页面，未执行融合')
-    task.click_relative(.04, .55, after_sleep=1)
+    scale_h = min(task.height, round(task.width * 9 / 16))
+    if task.height > scale_h:
+        task.click(round(0.04 * task.width), round(0.55 * scale_h), after_sleep=1)
+    else:
+        task.click_relative(.04, .55, after_sleep=1)
     wait_text(task, title, '数据融合')
     wait_text(task, (.38, .06, .74, .19), '标准融合', True)
     wait_text(task, (.39, .833, .67, .98), '标准融合', True)

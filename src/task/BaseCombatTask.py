@@ -169,7 +169,8 @@ class BaseCombatTask(CombatCheck):
         cds['liberation'] = 0
         cds['echo'] = 0
         cd_x = self._cd_ocr_relative_x
-        texts = self._cd_ocr_text(cd_x(0.82), 0.86, cd_x(0.97), 0.93)
+        box = self._cd_ocr_box(cd_x(0.82), 0.86, cd_x(0.97), 0.93, raw_x1=0.82, raw_x2=0.97)
+        texts = self._cd_ocr_text(cd_x(0.82), 0.86, cd_x(0.97), 0.93, box=box)
         resonance_boundary = self.width_of_screen(cd_x(0.86))
         liberation_boundary = self.width_of_screen(cd_x(0.91))
         crossed_slots = set()
@@ -196,34 +197,49 @@ class BaseCombatTask(CombatCheck):
         for slot_name, slot_x1, slot_x2 in self.CD_OCR_SLOTS:
             if slot_name not in crossed_slots:
                 continue
-            slot_texts = self.ocr(cd_x(slot_x1), 0.86, cd_x(slot_x2), 0.93,
-                                  frame_processor=slot_processor, match=cd_regex)
+            slot_box = self._cd_ocr_box(cd_x(slot_x1), 0.86, cd_x(slot_x2), 0.93, raw_x1=slot_x1, raw_x2=slot_x2)
+            if slot_box is not None:
+                slot_texts = self.ocr(box=slot_box, frame_processor=slot_processor, match=cd_regex)
+            else:
+                slot_texts = self.ocr(cd_x(slot_x1), 0.86, cd_x(slot_x2), 0.93,
+                                      frame_processor=slot_processor, match=cd_regex)
             if slot_texts:
                 cds[slot_name] = convert_cd(slot_texts[0])
         self.scene.cd_refreshed = True
         self.log_debug(f'cd refreshed: {cds} {time.time() - cds["time"]}')
 
-    def _cd_ocr_text(self, x1, y1, x2, y2):
+    def _cd_ocr_box(self, x1, y1, x2, y2, raw_x1=None, raw_x2=None):
+        executor = getattr(self, '_executor', None)
+        if executor is not None and getattr(executor, 'method', None) is not None:
+            # box_of_screen already anchors 16:9 x-coordinates to the right edge when out_of_ratio() is True.
+            use_x1 = raw_x1 if (raw_x1 is not None and self.out_of_ratio()) else x1
+            use_x2 = raw_x2 if (raw_x2 is not None and self.out_of_ratio()) else x2
+            return self.box_of_screen(use_x1, y1, use_x2, y2)
+        return None
+
+    def _cd_ocr_text(self, x1, y1, x2, y2, box=None):
         """读取 CD 数字: 先按近白阈值, 一个数字都没有时再按暗态阈值补读。
 
         技能图标冷却时会被整体压暗, CD 数字从纯白降到约 137 灰度(半透明白);
         近白阈值(240)会把它们和背景一起抹掉, 于是 CD 读成 0、技能被误判为可用
         而空按。命中暗态后记住状态, 稳态下每帧仍然只做一次 OCR。
         """
+        ocr_args = () if box is not None else (x1, y1, x2, y2)
+        ocr_kwargs = {'box': box} if box is not None else {}
         dim = getattr(self, '_cd_dim_text', False)
         if dim:
-            texts = self.ocr(x1, y1, x2, y2,
+            texts = self.ocr(*ocr_args, **ocr_kwargs,
                              frame_processor=isolate_dim_text_to_black, match=cd_regex)
             if texts:
                 return texts
             self._cd_dim_text = False
-            return self.ocr(x1, y1, x2, y2,
+            return self.ocr(*ocr_args, **ocr_kwargs,
                             frame_processor=isolate_white_text_to_black, match=cd_regex)
-        texts = self.ocr(x1, y1, x2, y2,
+        texts = self.ocr(*ocr_args, **ocr_kwargs,
                          frame_processor=isolate_white_text_to_black, match=cd_regex)
         if texts:
             return texts
-        dim_texts = self.ocr(x1, y1, x2, y2,
+        dim_texts = self.ocr(*ocr_args, **ocr_kwargs,
                              frame_processor=isolate_dim_text_to_black, match=cd_regex)
         if dim_texts:
             self._cd_dim_text = True

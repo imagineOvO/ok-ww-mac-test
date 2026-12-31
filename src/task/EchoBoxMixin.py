@@ -188,7 +188,10 @@ class EchoBoxMixin:
             nonlocal previous, repeats
             value = None
             if self.is_special_inventory():
-                titles = self.ocr(0.69, 0.10, 0.98, 0.17, threshold=0.8)
+                if getattr(self, '_executor', None) is not None:
+                    titles = self.ocr(box=self.box_of_screen(0.69, 0.10, 0.98, 0.17), threshold=0.8)
+                else:
+                    titles = self.ocr(0.69, 0.10, 0.98, 0.17, threshold=0.8)
                 title = ''.join(self.clean_text(b.name) for b in sorted(titles, key=lambda b: (b.y, b.x)))
                 if title and any(c.isalpha() for c in title):
                     if original_count == 1 and title != original_name:
@@ -217,11 +220,17 @@ class EchoBoxMixin:
         self.log_debug(f'Echo box inventory reading: {value}')
         return value
 
-    def click_text(self, key, region):
+    def click_text(self, key, region, vcenter=False):
         """等待唯一游戏按钮；匹配词按游戏语言选取，不按软件语言翻译。"""
-        boxes = self.wait_ocr(*region, match=self._echo_box_pattern(key),
-                              time_out=self.STEP_TIMEOUT, settle_time=0.2,
-                              raise_if_not_found=True)
+        if getattr(self, '_executor', None) is not None:
+            boxes = self.wait_ocr(box=self.box_of_screen(*region, vcenter=vcenter),
+                                  match=self._echo_box_pattern(key),
+                                  time_out=self.STEP_TIMEOUT, settle_time=0.2,
+                                  raise_if_not_found=True)
+        else:
+            boxes = self.wait_ocr(*region, match=self._echo_box_pattern(key),
+                                  time_out=self.STEP_TIMEOUT, settle_time=0.2,
+                                  raise_if_not_found=True)
         if len(boxes) != 1:
             raise RuntimeError(self.tr('Could not uniquely locate an Echo box button.'))
         self.click_box(boxes[0], down_time=0.15, after_sleep=0.3)
@@ -237,10 +246,10 @@ class EchoBoxMixin:
         self.wait_ocr(0.35, 0.53, 0.65, 0.59, match=quantity_pattern,
                       time_out=self.STEP_TIMEOUT, settle_time=0.2, raise_if_not_found=True)
         try:
-            self.click_text('confirm', (0.60, 0.69, 0.79, 0.76))
-            self.click_text('reward', (0.22, 0.85, 0.78, 0.93))
+            self.click_text('confirm', (0.60, 0.69, 0.79, 0.76), vcenter=True)
+            self.click_text('reward', (0.22, 0.80, 0.78, 0.95))
             if original_count > 1:
-                self.click_text('cancel', (0.20, 0.69, 0.40, 0.76))
+                self.click_text('cancel', (0.20, 0.69, 0.40, 0.76), vcenter=True)
         except TaskDisabledException:
             raise
         except Exception as error:

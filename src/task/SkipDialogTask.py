@@ -26,7 +26,7 @@ class AutoDialogTask(TriggerTask, SkipBaseTask):
             return
 
     def skip_message(self):
-        if self.find_one('message', horizontal_variance=0.15):
+        if self.find_one('message', horizontal_variance=0.15, vertical_variance=0.08):
             if message_dialog := self.find_one('message_dialog', vertical_variance=0.4, horizontal_variance=0.2):
                 click = message_dialog.copy(y_offset=2.5 * message_dialog.height)
                 click.width = self.width_of_screen(0.63)

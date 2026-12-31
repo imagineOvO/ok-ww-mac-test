@@ -56,6 +56,47 @@ class TestRedeemAllPacing(unittest.TestCase):
         task.open_redeem_row.assert_not_called()
         task.redeem.assert_not_called()
 
+    def test_open_redeem_row_clicks_top_anchored_tabs_on_16_10(self):
+        from types import SimpleNamespace
+        from ok import Box
+
+        task = RedeemCodeTask.__new__(RedeemCodeTask)
+        task._executor = SimpleNamespace(method=SimpleNamespace(width=2560, height=1607))
+        task.ensure_main = MagicMock()
+        task.send_key = MagicMock()
+        task.wait_click_feature = MagicMock()
+        task.click = MagicMock()
+        task.move = MagicMock()
+        task.sleep = MagicMock()
+        task.scroll_relative = MagicMock()
+        task.find_redeem_row = MagicMock(return_value=Box(300, 1100, 200, 40, name='兑换码'))
+
+        task.open_redeem_row()
+
+        task.click.assert_called_once_with(round(0.0396 * 2560), round(0.8019 * 1440), after_sleep=1.5)
+
+    def test_redeem_clicks_detected_row_pixel_without_double_scaling(self):
+        from types import SimpleNamespace
+        from ok import Box
+
+        task = RedeemCodeTask.__new__(RedeemCodeTask)
+        task._executor = SimpleNamespace(method=SimpleNamespace(width=2560, height=1607))
+        task.find_redeem_row = MagicMock(return_value=Box(300, 1150, 200, 40, name='兑换码'))
+        task.click = MagicMock()
+        task.wait_until = MagicMock(return_value=True)
+        task.input_text = MagicMock()
+        task.sleep = MagicMock()
+        task.dialog_buttons = MagicMock(return_value=(False, True))
+        task.log_info = MagicMock()
+
+        result = task.redeem('CODE123')
+
+        self.assertEqual(result, 'success')
+        self.assertEqual(task.click.call_args_list[0].args, (round(0.7198 * 2560), 1170))
+
+        task.find_redeem_row.return_value = None
+        self.assertEqual(task.find_redeem_button_y(), round(0.7407 * 1440))
+
 
 if __name__ == '__main__':
     unittest.main()

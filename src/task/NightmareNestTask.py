@@ -282,7 +282,8 @@ class NightmareNestTask(WWOneTimeTask, BaseCombatTask):
 
     def go_nightmare_scroll(self):
         self.open_boss_book('mengyan')
-        self.click(3737 / 3840, 0.54, after_sleep=1)
+        scroll_x, scroll_y = self._book_scroll_click_coords(0.54, rel_x=3737 / 3840)
+        self.click(scroll_x, scroll_y, after_sleep=1)
         self.log_info(self.tr('go nightmare scroll'))
 
     def go_nest(self):

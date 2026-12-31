@@ -38,7 +38,7 @@ class StoryHandover(QuestHandover):
         if x > self.width_of_screen(0.12) or y > self.height_of_screen(0.22):
             return None
         # Letterboxed dialogue shifts the toolbar down from the normal HUD.
-        toolbar = self.box_of_screen(0.82, 0.02, 0.99, 0.215)
+        toolbar = self.box_of_screen(0.82, 0.02, 0.99, 0.26)
         if any(self.find_one(name, box=toolbar, threshold=0.8)
                for name in ('btn_dialog_eye', 'btn_auto_play_dialog')):
             return skip

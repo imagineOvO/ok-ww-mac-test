@@ -446,7 +446,7 @@ class MainQuestTask(SoloFormCombat, WWOneTimeTask, SkipBaseTask, BaseCombatTask)
         else:
             clicks = 1
         for _ in range(clicks):
-            self.click_relative(0.82, 0.53, after_sleep=0.6)
+            self.click_relative(0.82, 0.53, vcenter=True, after_sleep=0.6)
 
         # Confirm time change button at bottom center.
         self.click_relative(0.52, 0.90, after_sleep=5.0)
@@ -542,7 +542,7 @@ class MainQuestTask(SoloFormCombat, WWOneTimeTask, SkipBaseTask, BaseCombatTask)
             return True
 
         # 2. Message / Feixun chat overlay (reuse AutoDialogTask.skip_message logic).
-        if self.find_one('message', horizontal_variance=0.15):
+        if self.find_one('message', horizontal_variance=0.15, vertical_variance=0.08):
             if msg_box := self.find_one('message_dialog', vertical_variance=0.4, horizontal_variance=0.2):
                 self._message_idle_since = 0.0
                 auto_dialog = self.get_task_by_class(AutoDialogTask)

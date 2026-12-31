@@ -180,7 +180,7 @@ class GardenTask(WWOneTimeTask, BaseWWTask):
         # click blessing botton
         self.click(965 / 1920, 860 / 1080, after_sleep=2)
         # choose blessing1(Add-on)
-        self.click(700 / 1920, 666 / 1080, after_sleep=2)
+        self.click(700 / 1920, 666 / 1080, vcenter=True, after_sleep=2)
         # confirm
         self.click(1600 / 1920, 900 / 1080, after_sleep=2)
 

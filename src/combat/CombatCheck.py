@@ -429,7 +429,7 @@ class CombatCheck(BaseWWTask):
             # 云游戏视频压缩会让少量血条像素偏离颜色范围, 放宽填充比例
             boxes = find_color_rectangles(self.frame, boss_health_color, min_width, min_height * 1.3,
                                           box=self.box_of_screen(1269 / 3840, 58 / 2160, 2533 / 3840, 200 / 2160,
-                                                                 hcenter=True, vcenter=True),
+                                                                 hcenter=True, vcenter=False),
                                           threshold=0.85 if self.is_browser() else 0.95)
             if len(boxes) == 1:
                 self.boss_health_box = boxes[0]

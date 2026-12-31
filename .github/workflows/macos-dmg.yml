@@ -87,6 +87,7 @@ jobs:
           set -e
           for suite in \
             tests/TestMacOSSupport.py \
+            tests/TestMacOS1610Parity.py \
             tests/TestAutoLogin.py \
             tests/TestCultivationTask.py \
             tests/TestDailyActivity.py \

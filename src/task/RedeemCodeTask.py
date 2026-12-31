@@ -93,8 +93,12 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
         self.wait_click_feature(Labels.esc_setting, time_out=10, raise_if_not_found=True,
                                 settle_time=0.5, after_sleep=2)
         # The Other Settings tab (wrench) moves with the tab list scroll: try its top and bottom positions.
+        scale_h = min(self.height, round(self.width * 9 / 16))
         for tab_y in (0.8019, 0.7000):
-            self.click(0.0396, tab_y, after_sleep=1.5)
+            if self.height > scale_h:
+                self.click(round(0.0396 * self.width), round(tab_y * scale_h), after_sleep=1.5)
+            else:
+                self.click(0.0396, tab_y, after_sleep=1.5)
             # The game scrolls the panel under its last mouse position, which is still the tab list.
             self.move(int(self.width * 0.5), int(self.height * 0.6))
             self.sleep(0.2)
@@ -111,17 +115,23 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
 
     def find_redeem_button_y(self):
         row = self.find_redeem_row()
-        return row.center()[1] / self.height if row else 0.7407
+        if row:
+            return round(row.center()[1])
+        scale_h = min(self.height, round(self.width * 9 / 16))
+        return round(0.7407 * scale_h)
 
     def dialog_buttons(self):
         """Return (cancel, confirm) presence for the centered dialog, by button text position."""
-        texts = self.ocr(box=self.box_of_screen(0.25, 0.57, 0.75, 0.68, hcenter=True, vcenter=True))
+        if getattr(self, '_executor', None) is not None:
+            texts = self.ocr(box=self.box_of_screen(0.25, 0.57, 0.75, 0.68, hcenter=True, vcenter=True))
+        else:
+            texts = self.ocr(0.25, 0.57, 0.75, 0.68)
         cancel = any(box.center()[0] < self.width * 0.45 for box in texts)
         confirm = any(box.center()[0] > self.width * 0.55 for box in texts)
         return cancel, confirm
 
     def redeem(self, code):
-        self.click(0.7198, self.find_redeem_button_y(), after_sleep=1)  # Redeem button opens the dialog
+        self.click(round(0.7198 * self.width), self.find_redeem_button_y(), after_sleep=1)  # Redeem button opens the dialog
         if not self.wait_until(lambda: self.dialog_buttons() == (True, True), time_out=5):
             self.screenshot('redeem_dialog_not_open')
             raise Exception(self.tr('Redemption code dialog did not open'))
@@ -136,7 +146,10 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
             cancel, confirm = self.dialog_buttons()
             if cancel:
                 # A rejected code keeps the input dialog open with an error line above the field.
-                errors = self.ocr(box=self.box_of_screen(0.25, 0.36, 0.75, 0.455, hcenter=True, vcenter=True))
+                if getattr(self, '_executor', None) is not None:
+                    errors = self.ocr(box=self.box_of_screen(0.25, 0.36, 0.75, 0.455, hcenter=True, vcenter=True))
+                else:
+                    errors = self.ocr(0.25, 0.36, 0.75, 0.455)
                 if errors:
                     result = errors[0].name
                     break

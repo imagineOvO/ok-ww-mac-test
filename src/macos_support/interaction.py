@@ -191,6 +191,45 @@ class QuartzInteraction(BaseInteraction):
         pt = Quartz.CGEventGetLocation(event)
         return float(pt.x), float(pt.y)
 
+    def _client_bounds(self):
+        hw = self.hwnd_window
+        if hw is None:
+            return None
+        cx = getattr(hw, 'x', None)
+        cy = getattr(hw, 'y', None)
+        cw = getattr(hw, 'client_width', None)
+        ch = getattr(hw, 'client_height', None)
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (cx, cy, cw, ch)):
+            return None
+        if cw <= 0 or ch <= 0:
+            return None
+        return float(cx), float(cy), float(cw), float(ch)
+
+    def _cursor_in_client_bounds(self, cur_x: float, cur_y: float) -> bool:
+        bounds = self._client_bounds()
+        if bounds is None:
+            return True
+        cx, cy, cw, ch = bounds
+        return cx <= cur_x < cx + cw and cy <= cur_y < cy + ch
+
+    def _ensure_cursor_in_window(self):
+        cur_x, cur_y = self._current_cursor_point()
+        bounds = self._client_bounds()
+        if bounds is not None:
+            cx, cy, cw, ch = bounds
+            if not (cx <= cur_x < cx + cw and cy <= cur_y < cy + ch):
+                center_x = cx + cw * 0.5
+                center_y = cy + ch * 0.5
+                self._move_cursor_to(center_x, center_y)
+                return center_x, center_y
+        return cur_x, cur_y
+
+    def _wait_activation_settle(self):
+        if self._last_activated_at > 0.0:
+            since_active = time.monotonic() - self._last_activated_at
+            if 0.0 <= since_active < 0.15:
+                time.sleep(min(0.12, 0.15 - since_active))
+
     def _post_event(self, event):
         if event is None:
             return
@@ -240,7 +279,7 @@ class QuartzInteraction(BaseInteraction):
             self._held_keys.discard(key_str)
 
         if key_str in ('mouse4', 'xbutton1', 'mouse5', 'xbutton2'):
-            px, py = self._current_cursor_point()
+            px, py = self._ensure_cursor_in_window() if is_down else self._current_cursor_point()
             btn, down_t, up_t, _ = _MOUSE_BUTTON_SPECS[key_str]
             self._post_mouse(down_t if is_down else up_t, px, py, btn)
             return
@@ -288,28 +327,46 @@ class QuartzInteraction(BaseInteraction):
             return
 
         positioned = x != -1 and y != -1
-        if positioned and self._last_activated_at > 0.0:
-            since_active = time.monotonic() - self._last_activated_at
-            if 0.0 <= since_active < 0.15:
-                time.sleep(min(0.12, 0.15 - since_active))
+        fast_click = (not positioned) or (not move and float(down_time) <= 0.02)
+        if not fast_click:
+            self._wait_activation_settle()
 
         prev_pos = self._current_cursor_point() if move_back else None
-        if positioned:
+        if fast_click:
+            if positioned:
+                abs_x, abs_y = self.capture.get_abs_cords(x, y)
+                try:
+                    cur_x, cur_y = self._current_cursor_point()
+                    if not self._cursor_in_client_bounds(cur_x, cur_y):
+                        self._move_cursor_to(abs_x, abs_y)
+                except Exception:
+                    pass
+            else:
+                abs_x, abs_y = self._ensure_cursor_in_window()
+            hold_time = max(0.005, float(down_time))
+        else:
             abs_x, abs_y = self.capture.get_abs_cords(x, y)
-            self._move_cursor_to(abs_x, abs_y)
-            time.sleep(0.05)
-            try:
-                cur_x, cur_y = self._current_cursor_point()
-                if abs(cur_x - abs_x) > 3.0 or abs(cur_y - abs_y) > 3.0:
-                    self._move_cursor_to(abs_x, abs_y)
-                    time.sleep(0.03)
-            except Exception:
-                pass
+            already_at_target = False
+            if not move:
+                try:
+                    cur_x, cur_y = self._current_cursor_point()
+                    already_at_target = abs(cur_x - abs_x) <= 3.0 and abs(cur_y - abs_y) <= 3.0
+                except Exception:
+                    already_at_target = False
+            if move or not already_at_target:
+                self._move_cursor_to(abs_x, abs_y)
+                time.sleep(0.05)
+                try:
+                    cur_x, cur_y = self._current_cursor_point()
+                    if abs(cur_x - abs_x) > 3.0 or abs(cur_y - abs_y) > 3.0:
+                        self._move_cursor_to(abs_x, abs_y)
+                        time.sleep(0.03)
+                except Exception:
+                    pass
             if not self.clickable():
                 logger.info("window lost focus before mouse down, skipping click")
                 return
-        else:
-            abs_x, abs_y = self._current_cursor_point()
+            hold_time = max(0.05, float(down_time))
 
         if not self._logged_first_input:
             self._logged_first_input = True
@@ -318,8 +375,7 @@ class QuartzInteraction(BaseInteraction):
         btn, down_t, up_t, _ = _MOUSE_BUTTON_SPECS.get(str(key).lower(), _MOUSE_BUTTON_SPECS['left'])
         event_num = self._next_mouse_event_number()
         self._post_mouse(down_t, abs_x, abs_y, btn, click_state=1, event_number=event_num)
-        min_hold = 0.05 if positioned else 0.03
-        time.sleep(max(min_hold, float(down_time)))
+        time.sleep(hold_time)
         self._post_mouse(up_t, abs_x, abs_y, btn, click_state=1, event_number=event_num)
 
         if prev_pos is not None:
@@ -333,7 +389,7 @@ class QuartzInteraction(BaseInteraction):
             self._move_cursor_to(abs_x, abs_y)
             time.sleep(0.015)
         else:
-            abs_x, abs_y = self._current_cursor_point()
+            abs_x, abs_y = self._ensure_cursor_in_window()
         key_l = str(key).lower()
         btn, down_t, _, _ = _MOUSE_BUTTON_SPECS.get(key_l, _MOUSE_BUTTON_SPECS['left'])
         self._held_buttons.add(key_l)
@@ -349,23 +405,25 @@ class QuartzInteraction(BaseInteraction):
     def swipe(self, x1, y1, x2, y2, duration, settle_time=0):
         if not self.clickable():
             return
+        self._wait_activation_settle()
         btn, down_t, up_t, drag_t = _MOUSE_BUTTON_SPECS['left']
+        event_num = self._next_mouse_event_number()
 
         def move_hover(px, py):
             ax, ay = self.capture.get_abs_cords(px, py)
-            self._post_mouse(Quartz.kCGEventMouseMoved, ax, ay, btn)
+            self._move_cursor_to(ax, ay)
 
         def move_held(px, py):
             ax, ay = self.capture.get_abs_cords(px, py)
-            self._post_mouse(drag_t, ax, ay, btn)
+            self._post_mouse(drag_t, ax, ay, btn, event_number=event_num)
 
         def down(px, py):
             ax, ay = self.capture.get_abs_cords(px, py)
-            self._post_mouse(down_t, ax, ay, btn)
+            self._post_mouse(down_t, ax, ay, btn, click_state=1, event_number=event_num)
 
         def up(px, py):
             ax, ay = self.capture.get_abs_cords(px, py)
-            self._post_mouse(up_t, ax, ay, btn)
+            self._post_mouse(up_t, ax, ay, btn, click_state=1, event_number=event_num)
 
         perform_drag(
             x1, y1, x2, y2, duration / 1000.0,
@@ -381,10 +439,10 @@ class QuartzInteraction(BaseInteraction):
             return
         if x != -1 and y != -1:
             self.move(x, y)
-            time.sleep(0.01)
+            time.sleep(0.04)
         if scroll_amount == 0:
             return
-        step = 1 if scroll_amount > 0 else -1
+        step = 3 if scroll_amount > 0 else -3
         for _ in range(abs(int(scroll_amount))):
             ev = Quartz.CGEventCreateScrollWheelEvent(
                 self._event_source, Quartz.kCGScrollEventUnitLine, 1, step
@@ -397,19 +455,24 @@ class QuartzInteraction(BaseInteraction):
         if not self.clickable() or not text:
             return
         for ch in str(text):
+            utf16_len = max(1, len(ch.encode('utf-16-le')) // 2)
             down = Quartz.CGEventCreateKeyboardEvent(self._event_source, 0, True)
             up = Quartz.CGEventCreateKeyboardEvent(self._event_source, 0, False)
             if down is not None:
-                Quartz.CGEventKeyboardSetUnicodeString(down, len(ch), ch)
+                Quartz.CGEventSetFlags(down, 0)
+                Quartz.CGEventKeyboardSetUnicodeString(down, utf16_len, ch)
                 Quartz.CGEventPost(Quartz.kCGHIDEventTap, down)
+            time.sleep(0.005)
             if up is not None:
-                Quartz.CGEventKeyboardSetUnicodeString(up, len(ch), ch)
+                Quartz.CGEventSetFlags(up, 0)
+                Quartz.CGEventKeyboardSetUnicodeString(up, utf16_len, ch)
                 Quartz.CGEventPost(Quartz.kCGHIDEventTap, up)
             time.sleep(0.01)
 
     def on_run(self):
         self._held_flags = 0
         self._held_keys.clear()
+        self._held_buttons.clear()
         if self.hwnd_window is not None:
             self._ensure_on_top()
 

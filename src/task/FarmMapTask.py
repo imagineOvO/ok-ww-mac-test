@@ -30,7 +30,7 @@ class BigMap(WWOneTimeTask, BaseCombatTask):
 
     def load_stars(self, wait_world=True):
         self.reset()
-        self.click_relative(0.94, 556 / 1080, after_sleep=1)
+        self.click_relative(0.94, 556 / 1080, vcenter=True, after_sleep=1)
         self.big_map_frame = self.frame
         self.diamond = self.find_one('big_map_diamond', threshold=0.7, frame=self.big_map_frame,
                                      box=Box(0, 0, self.big_map_frame.shape[1], self.big_map_frame.shape[0]))

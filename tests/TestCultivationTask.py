@@ -421,7 +421,7 @@ class TestCultivationTask(unittest.TestCase):
         self.assertEqual(2, self.task.claim_reward.call_count)
         self.task.restart_challenge.assert_not_called()
         self.assertEqual(120, self.task.info['used stamina'])
-        self.assertEqual([call.click(0.5878, 0.526, name='奖励槽5', after_sleep=0.4),
+        self.assertEqual([call.click(0.5878, 0.526, vcenter=True, name='奖励槽5', after_sleep=0.4),
                           call.screenshot('cultivation_reward_detail'),
                           call.click(0.5, 0.94, after_sleep=0.3)], events.mock_calls[:3])
 

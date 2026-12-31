@@ -30,7 +30,7 @@ def adjust_tall_span_box(box, y, to_y, height_arg, vcenter, screen_width, screen
         y2 = float(to_y)
     except (TypeError, ValueError):
         return box
-    if not (y1 < 0.5 < y2):
+    if not (y1 <= 0.5 < y2):
         return box
     scale = tall_viewport_scale(screen_width, screen_height, supported_ratio)
     if scale is None:

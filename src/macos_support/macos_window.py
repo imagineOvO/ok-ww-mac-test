@@ -1,5 +1,6 @@
 """macOS window discovery, geometry, focus, and resize backend for ok-script."""
 
+import contextlib
 import os
 import re
 import threading
@@ -15,7 +16,14 @@ from ok.core.notifications import alert_info
 from ok.device.capture_methods.base import BaseWindowsCaptureMethod
 from ok.util.GlobalConfig import basic_options
 from ok.util.logger import Logger
-from src.macos_support.aspect_ratio import candidate_height_ratios, get_configured_aspect_ratio
+from src.macos_support.aspect_ratio import (
+    ASPECT_RATIO_16_10,
+    ASPECT_RATIO_16_9,
+    candidate_height_ratios,
+    get_configured_aspect_ratio,
+    is_16_10_ratio,
+    is_16_9_ratio,
+)
 
 logger = Logger.get_logger(__name__)
 
@@ -164,12 +172,30 @@ def _display_scale_for_rect(win_x, win_y, win_w, win_h):
     return 1.0
 
 
-def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens):
+def _ax_window_is_fullscreen(pid, target_title=None):
+    if not pid or int(pid) <= 0:
+        return None
+    ax_win = _select_ax_window(int(pid), target_title)
+    if ax_win is None:
+        return None
+    try:
+        attr = getattr(ApplicationServices, 'kAXFullScreenAttribute', 'AXFullScreen')
+        err, val = ApplicationServices.AXUIElementCopyAttributeValue(ax_win, attr, None)
+        if err == 0 and val is not None:
+            return bool(val)
+    except Exception:
+        pass
+    return None
+
+
+def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens, ax_fullscreen=None):
     win_y_f = float(win_y or 0.0)
     win_w_f = float(win_w or 0.0)
     win_h_f = float(win_h or 0.0)
     if win_w_f <= 0 or win_h_f <= 0:
         return False
+    if ax_fullscreen is True:
+        return True
     for s_w, s_h, safe_top in screens:
         s_w_f = float(s_w or 0.0)
         s_h_f = float(s_h or 0.0)
@@ -177,7 +203,11 @@ def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens):
         if s_w_f <= 0 or s_h_f <= 0:
             continue
         if abs(win_w_f - s_w_f) <= 2.0 and abs(win_h_f - s_h_f) <= 2.0:
+            if ax_fullscreen is False and win_y_f > 2.0:
+                continue
             return True
+        if ax_fullscreen is False and win_y_f > 2.0:
+            continue
         if abs(win_w_f - s_w_f) <= 2.0 and safe_top_f > 0.0 and abs(win_h_f - (s_h_f - safe_top_f)) <= 4.0:
             return True
         if (abs(win_w_f - s_w_f) <= 2.0
@@ -188,7 +218,7 @@ def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens):
     return False
 
 
-def _is_fullscreen_rect(win_x, win_y, win_w, win_h):
+def _is_fullscreen_rect(win_x, win_y, win_w, win_h, ax_fullscreen=None):
     win_w_f = float(win_w or 0.0)
     win_h_f = float(win_h or 0.0)
     if win_w_f <= 0 or win_h_f <= 0:
@@ -206,19 +236,23 @@ def _is_fullscreen_rect(win_x, win_y, win_w, win_h):
                     except Exception:
                         safe_top = 0.0
                 screen_specs.append((float(frame.size.width), float(frame.size.height), safe_top))
-            return _is_fullscreen_for_screens(win_x, win_y, win_w_f, win_h_f, screen_specs)
+            return _is_fullscreen_for_screens(
+                win_x, win_y, win_w_f, win_h_f, screen_specs, ax_fullscreen=ax_fullscreen
+            )
     except Exception:
         pass
     try:
         rect = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
         return _is_fullscreen_for_screens(
-            win_x, win_y, win_w_f, win_h_f, [(float(rect.size.width), float(rect.size.height), 0.0)]
+            win_x, win_y, win_w_f, win_h_f, [(float(rect.size.width), float(rect.size.height), 0.0)],
+            ax_fullscreen=ax_fullscreen,
         )
     except Exception:
         return False
 
 
-def compute_client_geometry(win_x, win_y, win_w, win_h, detected_title_bar_pt=None, aspect_ratio=None):
+def compute_client_geometry(win_x, win_y, win_w, win_h, detected_title_bar_pt=None, aspect_ratio=None,
+                            ax_fullscreen=None):
     """Return ``(client_x, client_y, client_w, client_h, title_bar_pt)`` in logical points.
 
     In macOS windowed mode (e.g. 1280x832 for a 1280x800 16:10 client area, or
@@ -228,7 +262,10 @@ def compute_client_geometry(win_x, win_y, win_w, win_h, detected_title_bar_pt=No
     win_w_i = int(round(win_w))
     win_h_i = int(round(win_h))
     title_bar_pt = 0
-    if _is_fullscreen_rect(win_x, win_y, win_w, win_h):
+    is_fs = (_is_fullscreen_rect(win_x, win_y, win_w, win_h)
+             if ax_fullscreen is None
+             else _is_fullscreen_rect(win_x, win_y, win_w, win_h, ax_fullscreen=ax_fullscreen))
+    if is_fs:
         title_bar_pt = 0
     elif detected_title_bar_pt is not None and 0 <= float(detected_title_bar_pt) <= 56:
         title_bar_pt = int(round(float(detected_title_bar_pt)))
@@ -568,8 +605,9 @@ def find_hwnd(title, exe_names, frame_width, frame_height, player_id=-1, class_n
                 continue
             if title and not _match_text(win_title, title) and not _match_text(owner, title):
                 continue
+            ax_fs = _ax_window_is_fullscreen(pid, win_title)
             client_x, client_y, client_w, client_h, _ = compute_client_geometry(
-                win_x, win_y, win_w, win_h, aspect_ratio=aspect_ratio
+                win_x, win_y, win_w, win_h, aspect_ratio=aspect_ratio, ax_fullscreen=ax_fs
             )
             area = client_w * client_h
             candidates.append(
@@ -716,9 +754,24 @@ class MacHwndWindow:
         self.global_config = global_config
         self.mute_option = global_config.get_config(basic_options) if global_config else {}
         self.visible_monitors = []
+        self._geom_lock = threading.RLock()
         self.update_window(title, exe_name, frame_width, frame_height, player_id, hwnd_class, top_hwnd_class)
         self.thread = threading.Thread(target=self.update_window_size, name="update_window_size", daemon=True)
         self.thread.start()
+
+    def _state_lock(self):
+        lock = getattr(self, '_geom_lock', None)
+        return lock if lock is not None else contextlib.nullcontext()
+
+    def get_capture_geometry(self):
+        with self._state_lock():
+            return (
+                bool(getattr(self, 'is_fullscreen', False)),
+                float(getattr(self, 'window_width', 0) or 0),
+                float(getattr(self, 'window_height', 0) or 0),
+                float(getattr(self, 'title_bar_pt', 0) or 0),
+                float(getattr(self, 'scaling', 1.0) or 1.0),
+            )
 
     def stop(self):
         try:
@@ -756,8 +809,24 @@ class MacHwndWindow:
             return False
         screen_width, screen_height = _visible_screen_size()
         title_height = max(0, self.window_height - self.client_height)
-        for resolution in resize_to:
-            target_w, target_h = int(resolution[0]), int(resolution[1])
+        scale = max(1.0, float(getattr(self, 'scaling', 1.0) or 1.0))
+
+        candidates = list(resize_to)
+        if not force:
+            configured = get_configured_aspect_ratio(self.global_config)
+            if configured == ASPECT_RATIO_16_9:
+                preferred = [r for r in candidates if is_16_9_ratio(r[0], r[1])]
+                if preferred:
+                    candidates = preferred
+            elif configured == ASPECT_RATIO_16_10:
+                preferred = [r for r in candidates if is_16_10_ratio(r[0], r[1])]
+                if preferred:
+                    candidates = preferred
+
+        for resolution in candidates:
+            raw_w, raw_h = int(resolution[0]), int(resolution[1])
+            target_w = int(round(raw_w / scale))
+            target_h = int(round(raw_h / scale))
             if screen_width >= target_w and screen_height >= target_h + title_height:
                 if resize_window(self.hwnd, target_w, target_h + title_height):
                     self.do_update_window_size()
@@ -824,22 +893,23 @@ class MacHwndWindow:
         self.do_update_window_size()
 
     def report_title_bar_pt(self, title_bar_pt: float):
-        if self.is_fullscreen or self.hwnd <= 0 or self.window_width <= 0 or self.window_height <= 0:
-            return
-        pt = max(0, min(56, int(round(float(title_bar_pt)))))
-        self._detected_title_bar_map[(int(self.hwnd), int(self.window_width), int(self.window_height))] = pt
-        if pt != self.title_bar_pt:
-            self.title_bar_pt = pt
-            self.y = int(round(self._win_y)) + pt
-            self.client_height = max(0, int(self.window_height) - pt)
-            self._client_y = float(self._win_y) + pt
-            raw_h = getattr(self, '_raw_h', 0.0) or float(self.window_height)
-            self._client_h = max(0.0, raw_h - pt)
-            height = self.client_height
-            if self.frame_aspect_ratio != 0 and height != 0:
-                if self.client_width / height < self.frame_aspect_ratio:
-                    height = int(self.client_width / self.frame_aspect_ratio)
-            self.height = height
+        with self._state_lock():
+            if self.is_fullscreen or self.hwnd <= 0 or self.window_width <= 0 or self.window_height <= 0:
+                return
+            pt = max(0, min(56, int(round(float(title_bar_pt)))))
+            self._detected_title_bar_map[(int(self.hwnd), int(self.window_width), int(self.window_height))] = pt
+            if pt != self.title_bar_pt:
+                self.title_bar_pt = pt
+                self.y = int(round(self._win_y)) + pt
+                self.client_height = max(0, int(self.window_height) - pt)
+                self._client_y = float(self._win_y) + pt
+                raw_h = getattr(self, '_raw_h', 0.0) or float(self.window_height)
+                self._client_h = max(0.0, raw_h - pt)
+                height = self.client_height
+                if self.frame_aspect_ratio != 0 and height != 0:
+                    if self.client_width / height < self.frame_aspect_ratio:
+                        height = int(self.client_width / self.frame_aspect_ratio)
+                self.height = height
 
     def update_window_size(self):
         try:
@@ -855,22 +925,23 @@ class MacHwndWindow:
 
     def get_abs_cords(self, x, y):
         """Convert captured frame pixel coordinates (x, y) to macOS logical screen points."""
-        client_w = float(getattr(self, '_client_w', 0.0) or 0.0)
-        client_h = float(getattr(self, '_client_h', 0.0) or 0.0)
-        client_x = float(getattr(self, '_client_x', 0.0) or 0.0)
-        client_y = float(getattr(self, '_client_y', 0.0) or 0.0)
-        use_float = (
-            client_w > 0.0
-            and int(round(client_w)) == self.client_width
-            and int(round(client_h)) == self.client_height
-            and int(round(client_x)) == self.x
-            and int(round(client_y)) == self.y
-        )
-        cx = client_x if use_float else float(self.x)
-        cy = client_y if use_float else float(self.y)
-        cw = client_w if use_float else float(self.client_width)
-        ch = client_h if use_float else float(self.client_height)
-        frame_w, frame_h = self._frame_size or (cw, ch)
+        with self._state_lock():
+            client_w = float(getattr(self, '_client_w', 0.0) or 0.0)
+            client_h = float(getattr(self, '_client_h', 0.0) or 0.0)
+            client_x = float(getattr(self, '_client_x', 0.0) or 0.0)
+            client_y = float(getattr(self, '_client_y', 0.0) or 0.0)
+            use_float = (
+                client_w > 0.0
+                and int(round(client_w)) == self.client_width
+                and int(round(client_h)) == self.client_height
+                and int(round(client_x)) == self.x
+                and int(round(client_y)) == self.y
+            )
+            cx = client_x if use_float else float(self.x)
+            cy = client_y if use_float else float(self.y)
+            cw = client_w if use_float else float(self.client_width)
+            ch = client_h if use_float else float(self.client_height)
+            frame_w, frame_h = self._frame_size or (cw, ch)
         scale_x = (frame_w / cw) if (frame_w > 0 and cw > 0) else 1.0
         scale_y = (frame_h / ch) if (frame_h > 0 and ch > 0) else 1.0
         return int(round(cx + x / scale_x)), int(round(cy + y / scale_y))
@@ -885,14 +956,15 @@ class MacHwndWindow:
 
     @property
     def capture_target_signature(self):
-        return (
-            self.hwnd,
-            self.width,
-            self.height,
-            self.client_width,
-            self.client_height,
-            self.title_bar_pt,
-        )
+        with self._state_lock():
+            return (
+                self.hwnd,
+                self.width,
+                self.height,
+                self.client_width,
+                self.client_height,
+                self.title_bar_pt,
+            )
 
     def do_update_window_size(self):
         if self.device_manager and getattr(self.device_manager, 'capture_method', None):
@@ -935,37 +1007,42 @@ class MacHwndWindow:
                 if raw_w < 200 or raw_h < 200:
                     self.exists = True
                     return
-                self.pid = pid
-                self._win_x = win_x
-                self._win_y = win_y
-                self._raw_w = float(raw_w)
-                self._raw_h = float(raw_h)
-                self.is_fullscreen = _is_fullscreen_rect(win_x, win_y, raw_w, raw_h)
-                if win_title:
-                    self._hwnd_title = win_title
-                visible = self.is_foreground()
+                ax_fs = _ax_window_is_fullscreen(pid, win_title)
+                is_fs = _is_fullscreen_rect(win_x, win_y, raw_w, raw_h, ax_fullscreen=ax_fs)
+                visible = is_foreground_window(self.hwnd)
                 raw_w_i, raw_h_i = int(round(raw_w)), int(round(raw_h))
-                detected_pt = 0 if self.is_fullscreen else self._detected_title_bar_map.get(
+                detected_pt = 0 if is_fs else self._detected_title_bar_map.get(
                     (int(self.hwnd), raw_w_i, raw_h_i)
                 )
                 aspect_ratio = get_configured_aspect_ratio(self.global_config)
                 x, y, window_width, window_height, client_width, client_height, scaling = get_window_bounds(
-                    self.hwnd, detected_title_bar_pt=detected_pt, aspect_ratio=aspect_ratio
+                    self.hwnd, detected_title_bar_pt=detected_pt, aspect_ratio=aspect_ratio, ax_fullscreen=ax_fs
                 )
-                self.title_bar_pt = max(0, window_height - client_height)
-                self._client_x = float(win_x)
-                self._client_y = float(win_y) + float(self.title_bar_pt)
-                self._client_w = float(raw_w)
-                self._client_h = max(0.0, float(raw_h) - float(self.title_bar_pt))
+                new_title_bar_pt = max(0, window_height - client_height)
                 width, height = client_width, client_height
                 if self.frame_aspect_ratio != 0 and height != 0:
                     window_ratio = width / height
                     if window_ratio < self.frame_aspect_ratio:
                         height = int(width / self.frame_aspect_ratio)
-                self.monitors_bounds = get_monitors_bounds()
-                pos_valid = check_pos(x, y, width, height, self.monitors_bounds)
-                if pos_valid != self.pos_valid:
-                    self.pos_valid = pos_valid
+                monitors_bounds = get_monitors_bounds()
+                pos_valid = check_pos(x, y, width, height, monitors_bounds)
+                with self._state_lock():
+                    self.pid = pid
+                    if win_title:
+                        self._hwnd_title = win_title
+                    self._win_x = win_x
+                    self._win_y = win_y
+                    self._raw_w = float(raw_w)
+                    self._raw_h = float(raw_h)
+                    self.is_fullscreen = is_fs
+                    self.title_bar_pt = new_title_bar_pt
+                    self._client_x = float(win_x)
+                    self._client_y = float(win_y) + float(new_title_bar_pt)
+                    self._client_w = float(raw_w)
+                    self._client_h = max(0.0, float(raw_h) - float(new_title_bar_pt))
+                    self.monitors_bounds = monitors_bounds
+                    if pos_valid != self.pos_valid:
+                        self.pos_valid = pos_valid
             else:
                 if self.hwnd:
                     if (self.global_config
@@ -986,19 +1063,20 @@ class MacHwndWindow:
                     visible_monitor.on_visible(visible)
                 changed = True
 
-            if (window_width != self.window_width or window_height != self.window_height
-                    or client_width != self.client_width or client_height != self.client_height
-                    or x != self.x or y != self.y or width != self.width
-                    or height != self.height or scaling != self.scaling):
-                self.x, self.y = x, y
-                self.window_width, self.window_height = window_width, window_height
-                self.client_width, self.client_height = client_width, client_height
-                self.width, self.height, self.scaling = width, height, scaling
-                changed = True
+            with self._state_lock():
+                if (window_width != self.window_width or window_height != self.window_height
+                        or client_width != self.client_width or client_height != self.client_height
+                        or x != self.x or y != self.y or width != self.width
+                        or height != self.height or scaling != self.scaling):
+                    self.x, self.y = x, y
+                    self.window_width, self.window_height = window_width, window_height
+                    self.client_width, self.client_height = client_width, client_height
+                    self.width, self.height, self.scaling = width, height, scaling
+                    changed = True
 
-            if self.exists != exists:
-                self.exists = exists
-                changed = True
+                if self.exists != exists:
+                    self.exists = exists
+                    changed = True
 
             if changed and self.device_manager is not None:
                 device = self.device_manager.get_preferred_device()

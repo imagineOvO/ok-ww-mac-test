@@ -17,7 +17,10 @@ def bright_story_skip(task):
     h, w = frame.shape[:2]
     if frame[:h // 14].mean() > 12 or frame[-h // 14:, :w // 2].mean() > 12:
         return None
-    skip = task.find_one('skip_dialog_new', threshold=.80, frame_processor=bright_icon)
+    kwargs = {'threshold': .80, 'frame_processor': bright_icon}
+    if h > round(w * 9 / 16):
+        kwargs['vertical_variance'] = 0.08
+    skip = task.find_one('skip_dialog_new', **kwargs)
     if skip:
         x, y = skip.center()
         if x < .12 * w and has_dialogue_toolbar(frame, y):
