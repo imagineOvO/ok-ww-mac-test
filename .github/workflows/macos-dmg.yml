@@ -87,7 +87,6 @@ jobs:
           set -e
           for suite in \
             tests/TestMacOSSupport.py \
-            tests/TestFloatingPanel.py \
             tests/TestAutoLogin.py \
             tests/TestCultivationTask.py \
             tests/TestDailyActivity.py \
@@ -113,13 +112,12 @@ jobs:
           from src.macos_support.interaction import QuartzInteraction
           from src.macos_support.macos_window import MacHwndWindow
           from src.macos_support.qt_ui import install_macos_qt_ui_patches
-          from src.macos_support.floating_panel import FloatingHudController
+          from src.macos_support.trigger_shortcuts import MacOSTriggerShortcutsController, install_macos_trigger_shortcuts
           from src.macos_support.liquid_glass import apply_macos_liquid_glass
           from src.macos_support.permissions_ui import MacOSPermissionsDialog
           from src.macos_support.menu_bar import MacOSMenuBarController
           from src.macos_support.tray_menu import MacOSTrayMenuController
           from src.macos_support.notifications import MacOSSystemNotifier
-          from src.macos_support.shortcut_editor import ShortcutRecorderEditor
           from src.macos_support.updater import MacOSUpdateDialog, select_macos_dmg_release
           from src.macos_support.dmg_installer import is_running_from_dmg, maybe_install_from_dmg_and_relaunch
           print('macOS CI smoke check OK')

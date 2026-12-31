@@ -1,6 +1,5 @@
 """macOS runtime adapter wiring native windowing, capture, input, and UI into ok-script."""
 
-import collections
 import ctypes
 import ctypes.wintypes
 import os
@@ -39,8 +38,6 @@ _CARBON_HANDLER_REF = None
 _CARBON_HANDLER_PROC = None
 _HOTKEY_QUEUE = queue.Queue()
 _COCOA_MONITORS = []
-_EARLY_LOG_BUFFER = collections.deque(maxlen=50)
-_EARLY_LOG_CONNECTED = False
 _TASK_DONE_CONNECTED = False
 
 # Carbon HIToolbox constants
@@ -79,31 +76,6 @@ class _CarbonEventHotKeyID(ctypes.Structure):
         ('signature', ctypes.c_uint32),
         ('id', ctypes.c_uint32),
     ]
-
-
-def _record_early_log(levelno, message):
-    try:
-        _EARLY_LOG_BUFFER.append((int(levelno), str(message)))
-    except Exception:
-        pass
-
-
-def get_recent_macos_logs() -> list[tuple[int, str]]:
-    """Return a snapshot of recent log records captured during macOS startup."""
-    return list(_EARLY_LOG_BUFFER)
-
-
-def _install_early_log_capture():
-    global _EARLY_LOG_CONNECTED
-    if _EARLY_LOG_CONNECTED:
-        return
-    try:
-        from ok.core.events import communicate
-        if hasattr(communicate, 'log'):
-            communicate.log.connect(_record_early_log)
-            _EARLY_LOG_CONNECTED = True
-    except Exception as error:
-        logger.debug(f'Skipped early log capture hook: {error}')
 
 
 def _ensure_carbon_handler():
@@ -471,7 +443,6 @@ def apply_macos_config(config: dict) -> dict:
                 {
                     'Game Language': 'Auto',
                     'Screen Aspect Ratio': 'Auto',
-                    'Floating Panel Shortcut': 'Option+Space',
                 },
                 config_type={
                     'Game Language': {
@@ -482,14 +453,10 @@ def apply_macos_config(config: dict) -> dict:
                         'type': 'drop_down',
                         'options': ['Auto', '16:10', '16:9'],
                     },
-                    'Floating Panel Shortcut': {
-                        'type': 'macos_shortcut',
-                    },
                 },
                 config_description={
                     'Game Language': 'Override the detected in-game UI language when using the Mac App Store client (e.g. zh_CN for Simplified Chinese).',
                     'Screen Aspect Ratio': 'Screen aspect ratio profile: Auto adapts to MacBook 16:10 displays and external 16:9 monitors automatically; choose 16:10 for MacBook built-in screen or 16:9 when outputting to a 16:9 display.',
-                    'Floating Panel Shortcut': 'Global shortcut to show or hide the floating panel (even over full-screen Wuthering Waves).',
                 },
             ))
         config['global_configs'] = filtered
@@ -994,7 +961,6 @@ def install_macos_support(config=None):
 
     os.environ.setdefault('OK_DISABLE_PYAPPIFY', '1')
     _install_windll_shim()
-    _install_early_log_capture()
     _patch_screenshot_fonts()
     _patch_windows_schedule()
     _patch_process_helpers()
@@ -1005,4 +971,4 @@ def install_macos_support(config=None):
     _patch_notifications_and_task_completion()
     from src.macos_support.qt_ui import install_macos_qt_ui_patches
     install_macos_qt_ui_patches()
-    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Liquid Glass + Floating HUD)')
+    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Liquid Glass + Trigger Shortcuts)')

@@ -667,20 +667,6 @@ def _patch_flow_layout_and_editors():
 
         MSE.__init__ = mac_mse_init
 
-    if not getattr(ok_editors.config_editor, '_ok_ww_macos_editors_patched', False):
-        orig_config_editor = ok_editors.config_editor
-
-        def mac_config_editor(config_type, config_desc, config, key, value, task):
-            the_type = config_type.get(key) if isinstance(config_type, dict) else None
-            if isinstance(the_type, dict) and the_type.get('type') == 'macos_shortcut':
-                from src.macos_support.shortcut_editor import ShortcutRecorderEditor
-                return ShortcutRecorderEditor(config_desc, config, key)
-            return orig_config_editor(config_type, config_desc, config, key, value, task)
-
-        mac_config_editor._ok_ww_macos_editors_patched = True
-        ok_editors.config_editor = mac_config_editor
-        ok_config_form.config_editor = mac_config_editor
-
 
 def _patch_navigation_and_main_window():
     ok_nav = importlib.import_module('ok.ui.qt.kit.navigation')
@@ -827,11 +813,6 @@ def _patch_navigation_and_main_window():
         cur = getattr(self, '_macos_sidebar_target_visible', bool(nav is not None and nav.isVisible()))
         self._set_macos_sidebar_visible(not cur, animate=True)
 
-    def _switch_to_macos_floating_panel(self) -> None:
-        hud_ctrl = getattr(self, '_macos_floating_controller', None)
-        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'switch_to_floating_window', None)):
-            hud_ctrl.switch_to_floating_window()
-
     def _install_tahoe_toolbar(self) -> None:
         from PySide6.QtCore import QSize, Qt
         from PySide6.QtWidgets import QPushButton
@@ -866,25 +847,6 @@ def _patch_navigation_and_main_window():
         toggle_btn.clicked.connect(lambda _c=False: self._toggle_macos_sidebar())
         tb.layout().insertWidget(0, toggle_btn, 0, Qt.AlignmentFlag.AlignVCenter)
         self._macos_sidebar_toggle = toggle_btn
-
-        def _floating_switch_tooltip() -> str:
-            from src.macos_support.notifications import _locale_bucket, get_ui_locale_name
-            bucket = _locale_bucket(get_ui_locale_name())
-            if bucket == 'zh_TW':
-                return '切換至懸浮視窗'
-            if bucket == 'zh_CN':
-                return '切换至悬浮窗口'
-            return 'Switch to Floating Panel'
-
-        floating_btn = QPushButton('↙', tb)
-        floating_btn.setObjectName('macFloatingSwitchBtn')
-        floating_btn.setFixedSize(34, 34)
-        floating_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        floating_btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        floating_btn.setToolTip(_floating_switch_tooltip())
-        floating_btn.clicked.connect(lambda _c=False: self._switch_to_macos_floating_panel())
-        tb.layout().insertWidget(1, floating_btn, 0, Qt.AlignmentFlag.AlignVCenter)
-        self._macos_floating_switch_button = floating_btn
 
         nav = getattr(self, 'navigation', None)
         if nav is not None and getattr(nav, 'collapse_button', None) is not None:
@@ -928,15 +890,11 @@ def _patch_navigation_and_main_window():
         self._install_tahoe_toolbar()
         ensure_cocoa_hotkey_monitor()
         try:
-            global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
-            from src.macos_support.floating_panel import install_floating_hud
-            self._macos_floating_controller = install_floating_hud(self)
-            if _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD:
-                _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD = False
-                self._macos_floating_controller.panel.show_floating()
+            from src.macos_support.trigger_shortcuts import install_macos_trigger_shortcuts
+            self._macos_trigger_shortcuts = install_macos_trigger_shortcuts(self)
         except Exception as error:
-            logger.debug(f'Skipped floating HUD install: {error}')
-            self._macos_floating_controller = None
+            logger.debug(f'Skipped macOS trigger shortcuts install: {error}')
+            self._macos_trigger_shortcuts = None
         try:
             install_macos_quit_event_filter(self)
         except Exception as error:
@@ -956,7 +914,7 @@ def _patch_navigation_and_main_window():
             except Exception:
                 pass
         try:
-            from src.macos_support.floating_panel import set_macos_activation_policy
+            from src.macos_support.liquid_glass import set_macos_activation_policy
             set_macos_activation_policy(accessory=False)
         except Exception:
             pass
@@ -1049,7 +1007,6 @@ def _patch_navigation_and_main_window():
 
     MW._set_macos_sidebar_visible = _set_macos_sidebar_visible
     MW._toggle_macos_sidebar = _toggle_macos_sidebar
-    MW._switch_to_macos_floating_panel = _switch_to_macos_floating_panel
     MW._install_tahoe_toolbar = _install_tahoe_toolbar
     MW.__init__ = mac_mw_init
     MW.apply_navigation_state = mac_mw_apply_nav_state
@@ -1120,6 +1077,27 @@ def _patch_navigation_and_main_window():
 
     def mac_tp_refresh(self):
         orig_tp_refresh(self)
+        from src.macos_support.trigger_shortcuts import trigger_shortcut_badge
+        rows_map = getattr(self, 'rows', None) or {}
+        for idx, task in enumerate(getattr(self, 'trigger_tasks', ()) or ()):
+            row = rows_map.get(task)
+            if row is None:
+                continue
+            badge = trigger_shortcut_badge(idx)
+            pill = getattr(row, 'status_pill', None)
+            if pill is not None:
+                if badge:
+                    pill.setText(badge)
+                    pill.set_tone('neutral')
+                    pill.setToolTip(badge)
+                    pill.setVisible(True)
+                else:
+                    pill.setVisible(False)
+            sw = getattr(row, 'switch', None)
+            if sw is not None and badge:
+                base_tip = str(sw.toolTip() or getattr(row, '_name', '') or '')
+                if badge not in base_tip:
+                    sw.setToolTip(f'{base_tip} ({badge})' if base_tip else badge)
         win = self.window()
         mb = getattr(win, '_macos_menu_bar', None) if win is not None else None
         if mb is not None and hasattr(mb, 'rebuild_tasks_menu'):
@@ -1984,44 +1962,6 @@ def _patch_compact_help_ui():
         logger.debug(f'Skipped ConfigSection compact help patch: {error}')
 
 
-_MACOS_FLOATING_VISIBLE_BEFORE_REBUILD = False
-
-
-def bootstrap_runtime_without_showing_main_window(main_window) -> bool:
-    """Run ``MainWindow.showEvent``'s one-time runtime bootstrap while keeping ``MainWindow`` hidden."""
-    if main_window is None or getattr(main_window, 'shown', False):
-        return False
-    from PySide6.QtCore import QTimer
-    from ok import og
-
-    main_window.shown = True
-    runtime = getattr(og, 'ok', None)
-    if runtime is not None and callable(getattr(runtime, 'start_runtime', None)):
-        runtime.start_runtime()
-
-    basic_cfg = getattr(main_window, 'basic_global_config', None) or {}
-    if basic_cfg.get('Kill Launcher After Start'):
-        try:
-            from ok.util.process import request_pyappify_shutdown
-            request_pyappify_shutdown()
-        except Exception:
-            pass
-
-    check_args = getattr(main_window, '_check_okscript_args', None)
-    if callable(check_args):
-        check_args()
-
-    post_startup = getattr(main_window, '_post_show_startup', None)
-    if callable(post_startup):
-        try:
-            import ok.ui.qt.MainWindow as ok_mw
-            delay_ms = int(getattr(ok_mw, 'POST_SHOW_STARTUP_DELAY_MS', 500))
-        except Exception:
-            delay_ms = 500
-        QTimer.singleShot(delay_ms, post_startup)
-    return True
-
-
 _MACOS_QUIT_EVENT_FILTER = None
 _MACOS_ACTIVE_MAIN_WINDOW = None
 
@@ -2053,7 +1993,7 @@ def _set_object_dict_flag(obj, key: str, value: bool = True) -> None:
 
 
 def request_macos_full_quit(main_window=None, *, app_obj=None, close_main_window: bool = False) -> None:
-    """Idempotently trigger full shutdown of OK-WW windows, dialogs, floating panel, hotkeys, and executor."""
+    """Idempotently trigger full shutdown of OK-WW windows, dialogs, trigger shortcuts, and executor."""
     mw = main_window
     if mw is None:
         mw = _MACOS_ACTIVE_MAIN_WINDOW
@@ -2112,10 +2052,10 @@ def request_macos_full_quit(main_window=None, *, app_obj=None, close_main_window
                     pass
 
         if mw is not None:
-            hud_ctrl = getattr(mw, '_macos_floating_controller', None)
-            if hud_ctrl is not None and callable(getattr(hud_ctrl, 'dispose', None)):
+            shortcut_ctrl = getattr(mw, '_macos_trigger_shortcuts', None)
+            if shortcut_ctrl is not None and callable(getattr(shortcut_ctrl, 'dispose', None)):
                 try:
-                    hud_ctrl.dispose()
+                    shortcut_ctrl.dispose()
                 except Exception:
                     pass
 
@@ -2184,10 +2124,7 @@ def handle_macos_application_activate(main_window) -> bool:
     except Exception:
         return False
     if is_hidden or is_min:
-        hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
-        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'open_full_window', None)):
-            hud_ctrl.open_full_window()
-            return True
+        _activate_macos_full_window(main_window)
         if is_min and callable(getattr(main_window, 'showNormal', None)):
             main_window.showNormal()
         if callable(getattr(main_window, 'show', None)):
@@ -2243,7 +2180,7 @@ def install_macos_quit_event_filter(main_window=None):
 
 
 def handle_macos_main_window_close(main_window, event, orig_close) -> None:
-    """Hide Full Window back to Accessory mode on close unless OK-WW is quitting."""
+    """Hide Full Window to the Dock on close unless OK-WW is quitting."""
     app = getattr(main_window, 'app', None)
     app_exit_event = getattr(app, 'exit_event', None) if app is not None else None
     mw_exit_event = getattr(main_window, 'exit_event', None)
@@ -2251,34 +2188,25 @@ def handle_macos_main_window_close(main_window, event, orig_close) -> None:
         (app_exit_event is not None and app_exit_event.is_set() is True)
         or (mw_exit_event is not None and mw_exit_event.is_set() is True)
     )
-    hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
     if is_exiting:
         request_macos_full_quit(main_window, close_main_window=False)
         orig_close(main_window, event)
         return
-    if hud_ctrl is not None:
-        event.ignore()
-        main_window.hide()
-        if callable(getattr(hud_ctrl, 'on_full_window_hidden', None)):
-            hud_ctrl.on_full_window_hidden()
-        return
-    orig_close(main_window, event)
+    event.ignore()
+    main_window.hide()
+    try:
+        from src.macos_support.liquid_glass import set_macos_activation_policy
+        set_macos_activation_policy(accessory=False)
+    except Exception:
+        pass
 
 
 def _activate_macos_full_window(main_window) -> None:
-    """Switch macOS activation policy to regular, activate the app, and hide any visible floating panel."""
+    """Switch macOS activation policy to regular and activate the app."""
     if main_window is None:
         return
-    hud_ctrl = getattr(main_window, '_macos_floating_controller', None)
-    if hud_ctrl is not None:
-        panel = getattr(hud_ctrl, 'panel', None)
-        try:
-            if panel is not None and panel.isVisible():
-                panel.hide_floating()
-        except Exception:
-            pass
     try:
-        from src.macos_support.floating_panel import set_macos_activation_policy
+        from src.macos_support.liquid_glass import set_macos_activation_policy
         set_macos_activation_policy(accessory=False)
     except Exception:
         pass
@@ -2291,8 +2219,7 @@ def _activate_macos_full_window(main_window) -> None:
         pass
 
 
-def _patch_floating_hud_lifecycle():
-    global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
+def _patch_macos_window_lifecycle():
     try:
         import ok as ok_pkg
         ok_mw = importlib.import_module('ok.ui.qt.MainWindow')
@@ -2310,19 +2237,11 @@ def _patch_floating_hud_lifecycle():
 
         if orig_mw_show_event is not None:
             def mac_mw_show_event(self, event):
-                hud_ctrl = getattr(self, '_macos_floating_controller', None)
-                if hud_ctrl is not None:
-                    panel = getattr(hud_ctrl, 'panel', None)
-                    try:
-                        if panel is not None and panel.isVisible():
-                            panel.hide_floating()
-                    except Exception:
-                        pass
-                    try:
-                        from src.macos_support.floating_panel import set_macos_activation_policy
-                        set_macos_activation_policy(accessory=False)
-                    except Exception:
-                        pass
+                try:
+                    from src.macos_support.liquid_glass import set_macos_activation_policy
+                    set_macos_activation_policy(accessory=False)
+                except Exception:
+                    pass
                 return orig_mw_show_event(self, event)
 
             MW.showEvent = mac_mw_show_event
@@ -2336,13 +2255,9 @@ def _patch_floating_hud_lifecycle():
 
         if orig_mw_dispose is not None:
             def mac_mw_dispose(self):
-                global _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD
-                hud_ctrl = getattr(self, '_macos_floating_controller', None)
-                if hud_ctrl is not None:
-                    panel = getattr(hud_ctrl, 'panel', None)
-                    _MACOS_FLOATING_VISIBLE_BEFORE_REBUILD = bool(panel is not None and panel.isVisible())
-                    if callable(getattr(hud_ctrl, 'dispose', None)):
-                        hud_ctrl.dispose()
+                shortcut_ctrl = getattr(self, '_macos_trigger_shortcuts', None)
+                if shortcut_ctrl is not None and callable(getattr(shortcut_ctrl, 'dispose', None)):
+                    shortcut_ctrl.dispose()
                 return orig_mw_dispose(self)
 
             MW.dispose = mac_mw_dispose
@@ -2353,7 +2268,7 @@ def _patch_floating_hud_lifecycle():
 
             def mac_do_show_main(self):
                 try:
-                    from src.macos_support.floating_panel import set_macos_activation_policy
+                    from src.macos_support.liquid_glass import set_macos_activation_policy
                     set_macos_activation_policy(accessory=False)
                 except Exception:
                     pass
@@ -2379,7 +2294,7 @@ def _patch_floating_hud_lifecycle():
 
             app_cls.quit = mac_app_quit
     except Exception as error:
-        logger.debug(f'Skipped floating HUD lifecycle patch: {error}')
+        logger.debug(f'Skipped macOS window lifecycle patch: {error}')
 
 
 def install_macos_qt_ui_patches():
@@ -2396,10 +2311,10 @@ def install_macos_qt_ui_patches():
     _patch_flow_layout_and_editors()
     _patch_compact_help_ui()
     _patch_navigation_and_main_window()
-    _patch_floating_hud_lifecycle()
+    _patch_macos_window_lifecycle()
     _patch_apple_motion()
     _patch_main_window_notifications()
     _patch_connection_popover()
     _patch_settings_page_labels()
     _patch_minimal_page_headers()
-    logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, Floating HUD, FlowLayout anti-overlap)')
+    logger.info('Installed macOS Qt UI patches (Apple HIG, Tahoe Liquid Glass, Trigger Shortcuts, FlowLayout anti-overlap)')

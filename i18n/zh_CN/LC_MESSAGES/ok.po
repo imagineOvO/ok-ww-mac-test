@@ -2478,24 +2478,6 @@ msgstr "游戏语言"
 msgid "Screen Aspect Ratio"
 msgstr "屏幕比例"
 
-msgid "Floating Panel Shortcut"
-msgstr "悬浮窗口快捷键"
-
-msgid "Option+Space"
-msgstr "Option+Space (⌥Space)"
-
-msgid "Cmd+Shift+O"
-msgstr "Cmd+Shift+O (⌘⇧O)"
-
-msgid "Option+Backquote"
-msgstr "Option+` (⌥`)"
-
-msgid "Option+K"
-msgstr "Option+K (⌥K)"
-
-msgid "Disabled"
-msgstr "停用"
-
 msgid ""
 "Override the detected in-game UI language when using the Mac App Store "
 "client (e.g. zh_CN for Simplified Chinese)."
@@ -2506,8 +2488,3 @@ msgid ""
 "external 16:9 monitors automatically; choose 16:10 for MacBook built-in "
 "screen or 16:9 when outputting to a 16:9 display."
 msgstr "屏幕比例配置：Auto 自动适配 MacBook 16:10 屏幕与外接 16:9 显示器；也可手动指定 16:10 或 16:9。"
-
-msgid ""
-"Global shortcut to show or hide the floating panel (even over full-screen "
-"Wuthering Waves)."
-msgstr "用于显示或隐藏悬浮窗口的全局快捷键（即使在全屏鸣潮上方也能使用）。"

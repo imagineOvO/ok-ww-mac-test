@@ -29,7 +29,6 @@ _STRINGS = {
         'tag_running': '執行中',
         'tag_paused': '已暫停',
         'tag_queued': '排隊中',
-        'toggle_floating': '顯示／隱藏懸浮視窗',
         'show_window': '顯示主視窗',
         'check_permissions': '檢查權限…',
         'exit': '退出',
@@ -49,7 +48,6 @@ _STRINGS = {
         'tag_running': '运行中',
         'tag_paused': '已暂停',
         'tag_queued': '排队中',
-        'toggle_floating': '显示／隐藏悬浮窗口',
         'show_window': '显示主窗口',
         'check_permissions': '检查权限…',
         'exit': '退出',
@@ -69,7 +67,6 @@ _STRINGS = {
         'tag_running': 'Running',
         'tag_paused': 'Paused',
         'tag_queued': 'Queued',
-        'toggle_floating': 'Toggle Floating Panel',
         'show_window': 'Show OK-WW',
         'check_permissions': 'Check Permissions…',
         'exit': 'Exit',
@@ -505,19 +502,8 @@ class MacOSTrayMenuController(QObject):
 
         self.menu.addSeparator()
 
-        # Toggle Floating Panel, Show Window & Check Permissions
+        # Show Window & Check Permissions
         # (macOS Dock automatically appends Options / Show All Windows / Hide / Quit.)
-        hud_ctrl = getattr(self.main_window, '_macos_floating_controller', None)
-        if hud_ctrl is not None:
-            badge = ''
-            try:
-                badge = str(hud_ctrl.shortcut_badge() or '')
-            except Exception:
-                badge = ''
-            toggle_label = f"{s['toggle_floating']} ({badge})" if badge else s['toggle_floating']
-            toggle_action = self.menu.addAction(toggle_label)
-            toggle_action.triggered.connect(hud_ctrl.toggle_floating_panel)
-
         show_action = self.menu.addAction(s['show_window'])
         show_action.triggered.connect(self._show_main_window)
 
@@ -567,10 +553,6 @@ class MacOSTrayMenuController(QObject):
 
     def _show_main_window(self) -> None:
         if not shiboken6.isValid(self.main_window):
-            return
-        hud_ctrl = getattr(self.main_window, '_macos_floating_controller', None)
-        if hud_ctrl is not None and callable(getattr(hud_ctrl, 'open_full_window', None)):
-            hud_ctrl.open_full_window()
             return
         try:
             import AppKit

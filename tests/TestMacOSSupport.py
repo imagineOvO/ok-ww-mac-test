@@ -162,8 +162,9 @@ class TestMacOSRuntimeAdapter(unittest.TestCase):
         self.assertEqual(names.count('macOS Config'), 1)
         mac_opt = next(opt for opt in cfg['global_configs'] if opt.name == 'macOS Config')
         self.assertNotIn('Floating Mode on Launch', mac_opt.default_config)
-        self.assertEqual(mac_opt.default_config['Floating Panel Shortcut'], 'Option+Space')
-        self.assertEqual(mac_opt.config_type['Floating Panel Shortcut'], {'type': 'macos_shortcut'})
+        self.assertNotIn('Floating Panel Shortcut', mac_opt.default_config)
+        self.assertNotIn('Floating Panel Shortcut', mac_opt.config_type)
+        self.assertNotIn('Floating Panel Shortcut', mac_opt.config_description)
         self.assertEqual(cfg['window_size'], {
             'width': 920,
             'height': 620,
@@ -1000,6 +1001,589 @@ class TestSCKStreamStability(unittest.TestCase):
                 stop_spy.assert_called_once()
                 self.assertIsNot(method._stream, initial_stream)
                 self.assertEqual(method._stream_size, (640, 448))
+
+
+class TestGlobalShortcutAndActivationPolicy(unittest.TestCase):
+    def tearDown(self):
+        macos_support.unregister_macos_shortcut('trigger_task_test')
+        liquid_glass.reset_cached_activation_policy()
+
+    def test_custom_flags_match_checks_all_four_modifiers_strictly(self):
+        mod_bits = {'option': 1 << 19, 'control': 1 << 18, 'shift': 1 << 17, 'command': 1 << 20}
+        mask = mod_bits['option'] | mod_bits['control'] | mod_bits['shift'] | mod_bits['command']
+
+        combo = mod_bits['control'] | mod_bits['option'] | mod_bits['command']
+        self.assertTrue(
+            macos_support._mac_custom_flags_match(
+                {'control', 'option', 'command'}, combo | 0x0100, flags_mask=mask, mod_bits=mod_bits
+            )
+        )
+        # Missing or extra modifier must not match
+        self.assertFalse(
+            macos_support._mac_custom_flags_match(
+                {'control', 'option', 'command'}, combo | mod_bits['shift'], flags_mask=mask, mod_bits=mod_bits
+            )
+        )
+        self.assertFalse(
+            macos_support._mac_custom_flags_match(
+                {'control', 'option', 'command'}, mod_bits['option'] | mod_bits['command'], flags_mask=mask, mod_bits=mod_bits
+            )
+        )
+        self.assertFalse(macos_support._mac_custom_flags_match({'option'}, 0, flags_mask=mask, mod_bits=mod_bits))
+
+    def test_register_macos_shortcut_prefers_carbon_and_falls_back_to_nsevent(self):
+        cb = MagicMock()
+        with patch.object(macos_support, '_register_carbon_hotkey', return_value=object()) as mock_reg, \
+                patch.object(macos_support, '_unregister_carbon_hotkey') as mock_unreg:
+            backend = macos_support.register_macos_shortcut(
+                'trigger_task_test', 0x12, ('control', 'option', 'command'), cb
+            )
+            self.assertEqual(backend, 'carbon')
+            mock_reg.assert_called_once()
+            macos_support.unregister_macos_shortcut('trigger_task_test')
+            mock_unreg.assert_called_once()
+
+        fake_appkit = types.SimpleNamespace(
+            NSEventModifierFlagOption=1 << 19,
+            NSEventModifierFlagControl=1 << 18,
+            NSEventModifierFlagShift=1 << 17,
+            NSEventModifierFlagCommand=1 << 20,
+            NSEventModifierFlagDeviceIndependentFlagsMask=0xFFFF0000,
+        )
+        want_flags = (
+            fake_appkit.NSEventModifierFlagControl
+            | fake_appkit.NSEventModifierFlagOption
+            | fake_appkit.NSEventModifierFlagCommand
+        )
+        with patch.object(macos_support, '_register_carbon_hotkey', return_value=None), \
+                patch.object(macos_support, 'ensure_cocoa_hotkey_monitor'), \
+                patch.dict('sys.modules', {'AppKit': fake_appkit}):
+            backend = macos_support.register_macos_shortcut(
+                'trigger_task_test', 0x12, ('control', 'option', 'command'), cb
+            )
+            self.assertEqual(backend, 'nsevent')
+
+            matching_ev = types.SimpleNamespace(keyCode=lambda: 0x12, modifierFlags=lambda: want_flags)
+            self.assertTrue(macos_support._handle_cocoa_keydown(matching_ev))
+            cb.assert_called_once()
+
+            cb.reset_mock()
+            extra_shift_ev = types.SimpleNamespace(
+                keyCode=lambda: 0x12,
+                modifierFlags=lambda: want_flags | fake_appkit.NSEventModifierFlagShift,
+            )
+            self.assertFalse(macos_support._handle_cocoa_keydown(extra_shift_ev))
+            cb.assert_not_called()
+
+            macos_support.unregister_macos_shortcut('trigger_task_test')
+            self.assertFalse(macos_support._handle_cocoa_keydown(matching_ev))
+            cb.assert_not_called()
+
+    def test_set_macos_activation_policy_deduplicates_transitions(self):
+        ns_app = MagicMock()
+        fake_appkit = types.SimpleNamespace(
+            NSApplication=types.SimpleNamespace(sharedApplication=MagicMock(return_value=ns_app)),
+            NSApplicationActivationPolicyRegular=0,
+            NSApplicationActivationPolicyAccessory=1,
+        )
+        with patch.object(liquid_glass.sys, 'platform', 'darwin'), \
+                patch.dict('sys.modules', {'AppKit': fake_appkit}):
+            liquid_glass.reset_cached_activation_policy()
+            self.assertTrue(liquid_glass.set_macos_activation_policy(accessory=True))
+            self.assertTrue(liquid_glass.set_macos_activation_policy(accessory=True))
+            ns_app.setActivationPolicy_.assert_called_once_with(1)
+            self.assertTrue(liquid_glass.set_macos_activation_policy(accessory=False))
+            self.assertEqual(ns_app.setActivationPolicy_.call_count, 2)
+            ns_app.setActivationPolicy_.assert_called_with(0)
+
+
+class TestMacOSTriggerShortcuts(unittest.TestCase):
+    def test_slot_table_and_badges_match_macos_ansi_order(self):
+        from src.macos_support import trigger_shortcuts as ts
+
+        self.assertEqual(ts.TRIGGER_SHORTCUT_MODIFIERS, ('control', 'option', 'command'))
+        expected_keycodes = [0x12, 0x13, 0x14, 0x15, 0x17, 0x16, 0x1A, 0x1C, 0x19, 0x1D]
+        expected_badges = ['⌃⌥⌘1', '⌃⌥⌘2', '⌃⌥⌘3', '⌃⌥⌘4', '⌃⌥⌘5', '⌃⌥⌘6', '⌃⌥⌘7', '⌃⌥⌘8', '⌃⌥⌘9', '⌃⌥⌘0']
+        self.assertEqual(len(ts.TRIGGER_SHORTCUT_SLOTS), 10)
+        for i, (slot_idx, name, badge, kc) in enumerate(ts.TRIGGER_SHORTCUT_SLOTS):
+            self.assertEqual(slot_idx, i)
+            self.assertEqual(name, f'trigger_task_{i + 1}')
+            self.assertEqual(badge, expected_badges[i])
+            self.assertEqual(kc, expected_keycodes[i])
+            self.assertEqual(ts.trigger_shortcut_badge(i), expected_badges[i])
+        self.assertEqual(ts.trigger_shortcut_badge(-1), '')
+        self.assertEqual(ts.trigger_shortcut_badge(10), '')
+
+    def test_register_toggle_notify_auto_unpause_and_dispose(self):
+        from PySide6.QtWidgets import QApplication
+        from ok import og
+        from src.macos_support import trigger_shortcuts as ts
+
+        QApplication.instance() or QApplication([])
+
+        tasks = []
+        for i in range(10):
+            t = MagicMock()
+            t.name = f'Trigger {i + 1}'
+            t.visible = True
+            t.enabled = False
+            tasks.append(t)
+
+        executor = MagicMock(trigger_tasks=tasks, paused=True)
+        dm = MagicMock()
+        dm.get_preferred_device.return_value = {'connected': True, 'device': 'windows'}
+        start_ctrl = MagicMock()
+        notif_mgr = MagicMock()
+        fake_app = MagicMock(start_controller=start_ctrl, notification_manager=notif_mgr)
+        mw = MagicMock(executor=executor, app=fake_app)
+
+        mock_set = MagicMock(side_effect=lambda task, val: setattr(task, 'enabled', val))
+        fake_tp = types.SimpleNamespace(
+            visible_tasks=lambda ex, _tm=None: ([], list(ex.trigger_tasks)),
+            set_trigger_enabled=mock_set,
+            display_name=lambda task: task.name,
+        )
+
+        with patch('src.macos_support.register_macos_shortcut', return_value='carbon') as mock_reg, \
+                patch('src.macos_support.unregister_macos_shortcut') as mock_unreg, \
+                patch.dict('sys.modules', {'ok.ui.qt.tasks.tasks_page': fake_tp}), \
+                patch.multiple(og, executor=executor, device_manager=dm, app=fake_app, task_manager=None), \
+                patch.object(ts, 'get_ui_locale_name', return_value='zh_TW'):
+            ctrl = ts.install_macos_trigger_shortcuts(mw)
+            self.assertIsNotNone(ctrl)
+            self.assertEqual(mock_reg.call_count, 10)
+            for i, (_slot, name, _badge, kc) in enumerate(ts.TRIGGER_SHORTCUT_SLOTS):
+                call_args = mock_reg.call_args_list[i].args
+                self.assertEqual(call_args[:3], (name, kc, ('control', 'option', 'command')))
+
+            # Toggle slot 0 ON while paused & connected -> enables + auto-unpauses + zh_TW local notification
+            self.assertTrue(ctrl.toggle_slot(0))
+            mock_set.assert_called_with(tasks[0], True)
+            start_ctrl.start.assert_called_once()
+            notif_mgr.notify_system.assert_called_with('Trigger 1（⌃⌥⌘1）', '已開啟', error=False, tray=True)
+
+            # Toggle slot 0 OFF -> disables, does NOT start executor
+            start_ctrl.start.reset_mock()
+            notif_mgr.notify_system.reset_mock()
+            with patch.object(ts, 'get_ui_locale_name', return_value='zh_CN'):
+                self.assertTrue(ctrl.toggle_slot(0))
+            mock_set.assert_called_with(tasks[0], False)
+            start_ctrl.start.assert_not_called()
+            notif_mgr.notify_system.assert_called_with('Trigger 1（⌃⌥⌘1）', '已关闭', error=False, tray=True)
+
+            # Toggle slot 9 (⌃⌥⌘0) ON while disconnected -> enables, does NOT auto-unpause
+            start_ctrl.start.reset_mock()
+            notif_mgr.notify_system.reset_mock()
+            dm.get_preferred_device.return_value = {'connected': False, 'device': 'windows'}
+            with patch.object(ts, 'get_ui_locale_name', return_value='en_US'):
+                self.assertTrue(ctrl.toggle_slot(9))
+            mock_set.assert_called_with(tasks[9], True)
+            start_ctrl.start.assert_not_called()
+            notif_mgr.notify_system.assert_called_with('Trigger 10 (⌃⌥⌘0)', 'Enabled', error=False, tray=True)
+
+            # Out-of-range slot when fewer tasks exist returns False without error or notification
+            notif_mgr.notify_system.reset_mock()
+            mock_set.reset_mock()
+            executor.trigger_tasks = tasks[:5]
+            self.assertFalse(ctrl.toggle_slot(7))
+            mock_set.assert_not_called()
+            notif_mgr.notify_system.assert_not_called()
+
+            # Dispose unregisters all 10 shortcuts idempotently
+            ctrl.dispose()
+            self.assertEqual(mock_unreg.call_count, 10)
+            unreg_names = [c.args[0] for c in mock_unreg.call_args_list]
+            self.assertEqual(unreg_names, [slot[1] for slot in ts.TRIGGER_SHORTCUT_SLOTS])
+            ctrl.dispose()
+            self.assertEqual(mock_unreg.call_count, 10)
+
+
+class TestMacOSDockAndWindowLifecycle(unittest.TestCase):
+    def test_tray_menu_hides_icon_attaches_dock_menu_and_omits_floating_item(self):
+        from PySide6.QtWidgets import QApplication, QMainWindow
+        import src.macos_support.tray_menu as tm
+
+        QApplication.instance() or QApplication([])
+        mw = QMainWindow()
+        self.addCleanup(mw.deleteLater)
+        mw.executor = MagicMock(onetime_tasks=[], current_task=None)
+        tray_mock = MagicMock()
+        mw.tray = tray_mock
+
+        class _FakeNSMenuItem:
+            def __init__(self, title='', sep=False):
+                self.title = title
+                self.sep = sep
+                self.enabled = True
+                self.tag = None
+                self.target = None
+                self.action = None
+                self.submenu = None
+                self.state = 0
+
+            @classmethod
+            def separatorItem(cls):
+                return cls(sep=True)
+
+            @classmethod
+            def alloc(cls):
+                return cls()
+
+            def initWithTitle_action_keyEquivalent_(self, title, _action, _equiv):
+                self.title = title
+                return self
+
+            def setSubmenu_(self, sub):
+                self.submenu = sub
+
+            def setTag_(self, tag):
+                self.tag = tag
+
+            def setTarget_(self, target):
+                self.target = target
+
+            def setAction_(self, action):
+                self.action = action
+
+            def setEnabled_(self, enabled):
+                self.enabled = enabled
+
+            def setState_(self, state):
+                self.state = state
+
+        class _FakeNSMenu:
+            def __init__(self):
+                self.title = ''
+                self.items = []
+                self.delegate = None
+                self.autoenables = True
+
+            @classmethod
+            def alloc(cls):
+                return cls()
+
+            def initWithTitle_(self, title):
+                self.title = title
+                return self
+
+            def setAutoenablesItems_(self, val):
+                self.autoenables = val
+
+            def setDelegate_(self, dlg):
+                self.delegate = dlg
+
+            def removeAllItems(self):
+                self.items.clear()
+
+            def addItem_(self, item):
+                self.items.append(item)
+
+        class _FakeDelegate:
+            def __init__(self):
+                self._dock_menu = None
+
+            def respondsToSelector_(self, sel):
+                return sel in ('setDockMenu:', 'dockMenu')
+
+            def setDockMenu_(self, menu):
+                self._dock_menu = menu
+
+            def dockMenu(self):
+                return self._dock_menu
+
+        class _FakeBridge:
+            @classmethod
+            def alloc(cls):
+                return cls()
+
+            def init(self):
+                return self
+
+        delegate = _FakeDelegate()
+        fake_ns_app = MagicMock(delegate=MagicMock(return_value=delegate))
+        fake_appkit = types.SimpleNamespace(
+            NSApplication=types.SimpleNamespace(sharedApplication=MagicMock(return_value=fake_ns_app)),
+            NSMenu=_FakeNSMenu,
+            NSMenuItem=_FakeNSMenuItem,
+            NSControlStateValueOn=1,
+        )
+        env_without_offscreen = {k: v for k, v in os.environ.items() if k != 'QT_QPA_PLATFORM'}
+        with patch.dict('os.environ', env_without_offscreen, clear=True), \
+                patch.dict('sys.modules', {'AppKit': fake_appkit}), \
+                patch.object(tm.sys, 'platform', 'darwin'), \
+                patch.object(tm, '_get_dock_menu_bridge_class', return_value=_FakeBridge), \
+                patch('src.macos_support.tray_menu.get_ui_locale_name', return_value='en_US'), \
+                patch('src.macos_support.tray_menu.collect_on_demand_tasks', return_value=[]):
+            tray_ctrl = tm.install_macos_tray_menu(mw)
+            self.assertIsNotNone(tray_ctrl)
+            tray_mock.hide.assert_called_once()
+            tray_mock.setVisible.assert_called_once_with(False)
+
+            acts = [a for a in tray_ctrl.menu.actions() if not a.isSeparator()]
+            texts = [a.text() for a in acts]
+            self.assertNotIn('OK-WW', texts)
+            self.assertNotIn('Exit', texts)
+            self.assertFalse(any('Floating' in t for t in texts))
+            self.assertIn('Show OK-WW', texts)
+            self.assertIn('Check Permissions…', texts)
+            self.assertLess(texts.index('Show OK-WW'), texts.index('Check Permissions…'))
+
+            ns_menu = delegate.dockMenu()
+            self.assertIsNotNone(ns_menu)
+            self.assertEqual([it.title for it in ns_menu.items if not it.sep], texts)
+
+            by_text = {a.text(): a for a in acts}
+            with patch.object(mw, 'show') as mock_show, \
+                    patch.object(mw, 'raise_') as mock_raise, \
+                    patch.object(mw, 'activateWindow') as mock_activate:
+                by_text['Show OK-WW'].trigger()
+                mock_show.assert_called_once()
+                mock_raise.assert_called_once()
+                mock_activate.assert_called_once()
+
+            tray_ctrl.dispose()
+            self.assertIsNone(delegate.dockMenu())
+
+    def test_menu_bar_window_menu_omits_toggle_floating_panel(self):
+        from PySide6.QtWidgets import QApplication, QMainWindow, QMenuBar
+        from src.macos_support.menu_bar import MacOSMenuBarController
+
+        QApplication.instance() or QApplication([])
+        mw = QMainWindow()
+        self.addCleanup(mw.deleteLater)
+        mb = QMenuBar()
+        with patch('src.macos_support.menu_bar.get_ui_locale_name', return_value='en_US'):
+            ctrl = MacOSMenuBarController(mw, menu_bar=mb)
+            win_texts = [a.text() for a in ctrl._window_menu.actions() if not a.isSeparator()]
+            self.assertFalse(any('Floating' in t for t in win_texts))
+            self.assertIn('Bring OK-WW to Front', win_texts)
+
+    def test_toolbar_has_no_floating_button_and_tasks_page_shows_trigger_badges(self):
+        import ok.ui.qt.kit.navigation as real_nav_mod
+        from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QWidget
+
+        orig_real_nav_init = real_nav_mod.NavigationView.__init__
+        QApplication.instance() or QApplication([])
+
+        class DummyMW(QWidget):
+            def __init__(self):
+                super().__init__()
+                self.title_bar = QWidget(self)
+                self.title_bar.setLayout(QHBoxLayout(self.title_bar))
+                self.navigation = None
+                self.run_bar = None
+                self.ok_config = {}
+                self.tray = None
+
+            def apply_navigation_state(self):
+                pass
+
+            def switch_to(self, _w):
+                pass
+
+            def set_window_size(self, *args):
+                pass
+
+            def update_ok_config(self):
+                pass
+
+        trigger_tasks = [MagicMock(name=f't{i}') for i in range(11)]
+        rows = {}
+        for i, t in enumerate(trigger_tasks):
+            sw = MagicMock()
+            sw.toolTip.return_value = f'Trigger {i + 1}'
+            rows[t] = types.SimpleNamespace(status_pill=MagicMock(), switch=sw, _name=f'Trigger {i + 1}')
+
+        class DummyTP:
+            def __init__(self):
+                self.trigger_tasks = trigger_tasks
+                self.rows = rows
+
+            def window(self):
+                return None
+
+            def layout(self):
+                return None
+
+            def width(self):
+                return 800
+
+            def refresh_tasks(self):
+                pass
+
+            def select_task(self, _t=None):
+                pass
+
+            def resizeEvent(self, _e=None):
+                pass
+
+            def showEvent(self, _e=None):
+                pass
+
+        fake_mw_mod = types.SimpleNamespace(MainWindow=DummyMW)
+        fake_tp_mod = types.SimpleNamespace(TasksPage=DummyTP)
+        fake_nav_cls = type('DummyNav', (), {
+            '__init__': lambda self, parent=None: None,
+            'add_section': lambda self, key, title=None: None,
+            'add_item': lambda self, key, text, icon=None, section=None, bottom=False: None,
+        })
+        fake_nav_mod = types.SimpleNamespace(NavigationView=fake_nav_cls, EXPANDED_WIDTH=200, SIDEBAR_PADDING=8)
+        fake_sched_mod = types.SimpleNamespace(resolve_current_schedule_task=None)
+        shortcut_mock = MagicMock()
+        with patch.dict('sys.modules', {
+            'ok.ui.qt.MainWindow': fake_mw_mod,
+            'ok.ui.qt.tasks.tasks_page': fake_tp_mod,
+            'ok.ui.qt.kit.navigation': fake_nav_mod,
+            'ok.ui.qt.tasks.schedule_index_sync': fake_sched_mod,
+        }), patch('src.macos_support.qt_ui.ok_theme', MagicMock(), create=True), \
+                patch('src.macos_support.ensure_cocoa_hotkey_monitor'), \
+                patch('src.macos_support.trigger_shortcuts.install_macos_trigger_shortcuts', return_value=shortcut_mock), \
+                patch('src.macos_support.menu_bar.install_macos_menu_bar', return_value=None), \
+                patch('src.macos_support.tray_menu.install_macos_tray_menu', return_value=None), \
+                patch('PySide6.QtCore.QTimer.singleShot'):
+            qt_ui._patch_navigation_and_main_window()
+            mw = DummyMW()
+            self.addCleanup(mw.deleteLater)
+            self.assertIsNone(mw.title_bar.findChild(QPushButton, 'macFloatingSwitchBtn'))
+            self.assertIs(mw._macos_trigger_shortcuts, shortcut_mock)
+
+            tp = DummyTP()
+            tp.refresh_tasks()
+            rows[trigger_tasks[0]].status_pill.setText.assert_called_with('⌃⌥⌘1')
+            rows[trigger_tasks[0]].status_pill.setVisible.assert_called_with(True)
+            rows[trigger_tasks[0]].switch.setToolTip.assert_called_with('Trigger 1 (⌃⌥⌘1)')
+            rows[trigger_tasks[9]].status_pill.setText.assert_called_with('⌃⌥⌘0')
+            rows[trigger_tasks[9]].status_pill.setVisible.assert_called_with(True)
+            rows[trigger_tasks[10]].status_pill.setVisible.assert_called_with(False)
+
+        self.assertIs(real_nav_mod.NavigationView.__init__, orig_real_nav_init)
+
+    def test_window_close_activate_do_show_main_and_quit_lifecycle(self):
+        import threading
+        import ok as ok_pkg
+        from PySide6.QtCore import QEvent
+        from PySide6.QtWidgets import QApplication
+        from ok import og
+
+        qapp = QApplication.instance() or QApplication([])
+        prev_filter = qt_ui._MACOS_QUIT_EVENT_FILTER
+        prev_mw = qt_ui._MACOS_ACTIVE_MAIN_WINDOW
+        orig_do_show_main = ok_pkg.App.do_show_main
+        orig_app_quit_attr = ok_pkg.App.quit
+
+        def _cleanup():
+            flt_now = qt_ui._MACOS_QUIT_EVENT_FILTER
+            if flt_now is not None and flt_now is not prev_filter:
+                try:
+                    qapp.removeEventFilter(flt_now)
+                except Exception:
+                    pass
+                try:
+                    flt_now.deleteLater()
+                except Exception:
+                    pass
+            qt_ui._MACOS_QUIT_EVENT_FILTER = prev_filter
+            qt_ui._MACOS_ACTIVE_MAIN_WINDOW = prev_mw
+            ok_pkg.App.do_show_main = orig_do_show_main
+            ok_pkg.App.quit = orig_app_quit_attr
+
+        self.addCleanup(_cleanup)
+        qt_ui._MACOS_QUIT_EVENT_FILTER = None
+
+        # 1) Red-button close hides Full Window and keeps Regular Dock policy
+        mw = MagicMock()
+        shortcut_ctrl = MagicMock()
+        tray_ctrl = MagicMock()
+        perm_dlg = MagicMock()
+        upd_dlg = MagicMock()
+        tray = MagicMock()
+        executor = MagicMock()
+        exit_event = threading.Event()
+        ok_app = MagicMock(exit_event=exit_event)
+        mw.app = ok_app
+        mw.exit_event = exit_event
+        mw.executor = executor
+        mw._macos_trigger_shortcuts = shortcut_ctrl
+        mw._macos_tray_controller = tray_ctrl
+        mw._macos_permissions_dialog = perm_dlg
+        mw._macos_update_dialog = upd_dlg
+        mw.tray = tray
+        mw.shown = True
+        mw.isVisible.return_value = False
+        mw.isMinimized.return_value = False
+        mw.__dict__['_macos_full_quit_done'] = False
+
+        orig_close = MagicMock()
+        ev = MagicMock()
+        with patch.object(liquid_glass, 'set_macos_activation_policy') as mock_pol:
+            qt_ui.handle_macos_main_window_close(mw, ev, orig_close)
+        ev.ignore.assert_called_once()
+        mw.hide.assert_called_once()
+        mock_pol.assert_called_once_with(accessory=False)
+        shortcut_ctrl.dispose.assert_not_called()
+        orig_close.assert_not_called()
+
+        # 2) ApplicationActivate reopens hidden/minimized MainWindow
+        ns_app = MagicMock()
+        fake_appkit = types.SimpleNamespace(
+            NSApplication=types.SimpleNamespace(sharedApplication=MagicMock(return_value=ns_app)),
+        )
+        with patch.dict('sys.modules', {'AppKit': fake_appkit}), \
+                patch.object(liquid_glass, 'set_macos_activation_policy') as mock_pol:
+            flt = qt_ui.install_macos_quit_event_filter(mw)
+            mw._macos_permissions_dialog = None
+            mw._macos_update_dialog = None
+            flt.eventFilter(qapp, QEvent(QEvent.Type.ApplicationActivate))
+        mw.show.assert_called()
+        mw.bring_to_front.assert_called()
+        mock_pol.assert_called_with(accessory=False)
+        mw._macos_permissions_dialog = perm_dlg
+        mw._macos_update_dialog = upd_dlg
+
+        # 3) do_show_main activates Full Window on launch
+        class DummyMW:
+            def closeEvent(self, _e):
+                pass
+
+            def showEvent(self, _e):
+                pass
+
+            def dispose(self):
+                pass
+
+            def bring_to_front(self):
+                pass
+
+        launch_mw = MagicMock()
+        fake_launch_app = types.SimpleNamespace(main_window=launch_mw, exit_event=exit_event, _close_device_manager=MagicMock())
+        ok_pkg.App.do_show_main = MagicMock(return_value='shown')
+        ok_pkg.App.quit = MagicMock()
+        with patch.dict('sys.modules', {'ok.ui.qt.MainWindow': types.SimpleNamespace(MainWindow=DummyMW), 'AppKit': fake_appkit}), \
+                patch.object(liquid_glass, 'set_macos_activation_policy') as mock_pol:
+            qt_ui._patch_macos_window_lifecycle()
+            self.assertEqual(ok_pkg.App.do_show_main(fake_launch_app), 'shown')
+        mock_pol.assert_called_with(accessory=False)
+        launch_mw.raise_.assert_called_once()
+        launch_mw.activateWindow.assert_called_once()
+
+        # 4) QEvent.Quit sets exit_event and disposes trigger shortcuts, Dock menu, dialogs, and executor idempotently
+        with patch.object(og, 'app', ok_app), \
+                patch.object(og, 'executor', executor), \
+                patch.object(og, 'exit_event', exit_event, create=True):
+            flt.eventFilter(qapp, QEvent(QEvent.Type.Quit))
+            self.assertTrue(exit_event.is_set())
+            executor.request_destroy.assert_called_once()
+            shortcut_ctrl.dispose.assert_called_once()
+            tray_ctrl.dispose.assert_called_once()
+            perm_dlg.close.assert_called_once()
+            upd_dlg.close.assert_called_once()
+            tray.hide.assert_called_once()
+            ok_app._close_device_manager.assert_called_once()
+
+            close_ev = MagicMock()
+            qt_ui.handle_macos_main_window_close(mw, close_ev, orig_close)
+            orig_close.assert_called_once_with(mw, close_ev)
+            shortcut_ctrl.dispose.assert_called_once()
 
 
 if __name__ == '__main__':
