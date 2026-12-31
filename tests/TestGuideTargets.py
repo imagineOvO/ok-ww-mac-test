@@ -147,3 +147,39 @@ class TestGuideTargets(unittest.TestCase):
         with patch.object(NightmareNestTask, 'game_lang', 'en_US'):
             task._init_queue()
         self.assertEqual([], task.queues)
+
+    def test_2560x1607_tall_screen_guide_rows_and_thumb(self):
+        self.assertTrue(guide.is_supported_guide_ratio(2560, 1607))
+        self.assertTrue(guide.is_supported_guide_ratio(2000, 1253))
+        self.assertTrue(guide.is_supported_guide_ratio(1920, 1080))
+        self.assertFalse(guide.is_supported_guide_ratio(2560, 1080))
+
+        # Build a tall 2560x1607 frame with a 16:9 top slice (1440px) plus 167px bottom extension.
+        top_16_9 = cv2.resize(page(guide.TACET, {1: 355, 2: 575, 3: 728, 4: 881}), (2560, 1440))
+        tall = np.zeros((1607, 2560, 3), np.uint8)
+        tall[:1440, :, :] = top_16_9
+        # Draw a bright scrollbar thumb in the extended track (y=283..540 on 1607px height).
+        x0, x1 = round(1867 / 1920 * 2560), round(1871 / 1920 * 2560)
+        tall[283:540, x0:x1, :] = 220
+
+        parsed = guide.GuideRows(tall, guide.TACET)
+        self.assertEqual(parsed.scale_h, 1440)
+        self.assertEqual(parsed.rows, {1: 355, 2: 575, 3: 728, 4: 881})
+        self.assertIsNotNone(parsed.thumb)
+        self.assertIsNotNone(parsed.track_bounds)
+        self.assertEqual(parsed.track_bounds, (round(212 / 1080 * 1440), 1607 - round((1080 - 952) / 1080 * 1440)))
+
+        # Verify GuideRows.select clicks exact pixel coordinates inside the top 1440px slice.
+        task = TacetTask.__new__(TacetTask)
+        task._executor = SimpleNamespace(frame=tall)
+        task.next_frame = lambda: tall
+        task.sleep = Mock()
+        task.log_info = Mock()
+        task.screenshot = Mock()
+        task.click = Mock()
+        task.click_relative = Mock()
+        task.wait_feature = Mock(return_value=SimpleNamespace(name='team_start_challenge'))
+        self.assertTrue(guide.GuideRows.select(task, 2))
+        task.click_relative.assert_not_called()
+        task.click.assert_called_once_with(round(0.94 * 2560), round(575 * 1440 / 1080), after_sleep=1)
+

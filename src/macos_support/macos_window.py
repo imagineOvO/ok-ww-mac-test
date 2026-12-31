@@ -165,6 +165,7 @@ def _display_scale_for_rect(win_x, win_y, win_w, win_h):
 
 
 def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens):
+    win_y_f = float(win_y or 0.0)
     win_w_f = float(win_w or 0.0)
     win_h_f = float(win_h or 0.0)
     if win_w_f <= 0 or win_h_f <= 0:
@@ -179,10 +180,10 @@ def _is_fullscreen_for_screens(win_x, win_y, win_w, win_h, screens):
             return True
         if abs(win_w_f - s_w_f) <= 2.0 and safe_top_f > 0.0 and abs(win_h_f - (s_h_f - safe_top_f)) <= 4.0:
             return True
-        if (safe_top_f <= 0.0 and abs(win_w_f - s_w_f) <= 2.0
-                and 20.0 <= (s_h_f - win_h_f) <= 44.0
+        if (abs(win_w_f - s_w_f) <= 2.0
+                and 18.0 <= (s_h_f - win_h_f) <= 44.0
                 and (s_w_f / s_h_f) < 1.56
-                and abs((win_w_f / win_h_f) - 1.6) <= 0.015):
+                and 1.57 <= (win_w_f / win_h_f) <= 1.63):
             return True
     return False
 
@@ -333,7 +334,15 @@ def is_foreground_window(hwnd):
         return False
     top_hwnd, top_pid = _frontmost_layer0_window()
     if top_hwnd:
-        return top_hwnd == int(hwnd) or top_pid == pid
+        if not (top_hwnd == int(hwnd) or top_pid == pid):
+            return False
+        try:
+            app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(int(pid))
+            if app is not None:
+                return bool(app.isActive())
+        except Exception:
+            pass
+        return True
     try:
         app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(int(pid))
         if app is not None:
@@ -666,6 +675,12 @@ class MacHwndWindow:
         self.y = 0
         self._win_x = 0
         self._win_y = 0
+        self._raw_w = 0.0
+        self._raw_h = 0.0
+        self._client_x = 0.0
+        self._client_y = 0.0
+        self._client_w = 0.0
+        self._client_h = 0.0
         self.is_fullscreen = False
         self._detected_title_bar_map = {}
         self.width = 0
@@ -817,6 +832,9 @@ class MacHwndWindow:
             self.title_bar_pt = pt
             self.y = int(round(self._win_y)) + pt
             self.client_height = max(0, int(self.window_height) - pt)
+            self._client_y = float(self._win_y) + pt
+            raw_h = getattr(self, '_raw_h', 0.0) or float(self.window_height)
+            self._client_h = max(0.0, raw_h - pt)
             height = self.client_height
             if self.frame_aspect_ratio != 0 and height != 0:
                 if self.client_width / height < self.frame_aspect_ratio:
@@ -837,10 +855,25 @@ class MacHwndWindow:
 
     def get_abs_cords(self, x, y):
         """Convert captured frame pixel coordinates (x, y) to macOS logical screen points."""
-        frame_w, frame_h = self._frame_size or (self.client_width, self.client_height)
-        scale_x = (frame_w / self.client_width) if (frame_w > 0 and self.client_width > 0) else 1.0
-        scale_y = (frame_h / self.client_height) if (frame_h > 0 and self.client_height > 0) else 1.0
-        return int(round(self.x + x / scale_x)), int(round(self.y + y / scale_y))
+        client_w = float(getattr(self, '_client_w', 0.0) or 0.0)
+        client_h = float(getattr(self, '_client_h', 0.0) or 0.0)
+        client_x = float(getattr(self, '_client_x', 0.0) or 0.0)
+        client_y = float(getattr(self, '_client_y', 0.0) or 0.0)
+        use_float = (
+            client_w > 0.0
+            and int(round(client_w)) == self.client_width
+            and int(round(client_h)) == self.client_height
+            and int(round(client_x)) == self.x
+            and int(round(client_y)) == self.y
+        )
+        cx = client_x if use_float else float(self.x)
+        cy = client_y if use_float else float(self.y)
+        cw = client_w if use_float else float(self.client_width)
+        ch = client_h if use_float else float(self.client_height)
+        frame_w, frame_h = self._frame_size or (cw, ch)
+        scale_x = (frame_w / cw) if (frame_w > 0 and cw > 0) else 1.0
+        scale_y = (frame_h / ch) if (frame_h > 0 and ch > 0) else 1.0
+        return int(round(cx + x / scale_x)), int(round(cy + y / scale_y))
 
     def get_capture_origin(self):
         offset_x = max(0, (self.client_width - self.width) // 2)
@@ -905,6 +938,8 @@ class MacHwndWindow:
                 self.pid = pid
                 self._win_x = win_x
                 self._win_y = win_y
+                self._raw_w = float(raw_w)
+                self._raw_h = float(raw_h)
                 self.is_fullscreen = _is_fullscreen_rect(win_x, win_y, raw_w, raw_h)
                 if win_title:
                     self._hwnd_title = win_title
@@ -918,6 +953,10 @@ class MacHwndWindow:
                     self.hwnd, detected_title_bar_pt=detected_pt, aspect_ratio=aspect_ratio
                 )
                 self.title_bar_pt = max(0, window_height - client_height)
+                self._client_x = float(win_x)
+                self._client_y = float(win_y) + float(self.title_bar_pt)
+                self._client_w = float(raw_w)
+                self._client_h = max(0.0, float(raw_h) - float(self.title_bar_pt))
                 width, height = client_width, client_height
                 if self.frame_aspect_ratio != 0 and height != 0:
                     window_ratio = width / height

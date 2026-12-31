@@ -1057,6 +1057,10 @@ def install_macos_support(config=None):
     _patch_start_controller()
     _patch_resolution_check()
     _patch_notifications_and_task_completion()
+    from src.macos_support.tall_viewport import install_macos_tall_viewport_patches
+    from src.macos_support.click_guard import install_macos_click_guard
+    install_macos_tall_viewport_patches()
+    install_macos_click_guard()
     from src.macos_support.qt_ui import install_macos_qt_ui_patches
     install_macos_qt_ui_patches()
-    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Trigger Shortcuts)')
+    logger.info('Installed macOS support backend (SCK/CGWindow + QuartzInteraction + Click Guard + Trigger Shortcuts)')

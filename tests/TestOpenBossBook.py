@@ -102,6 +102,29 @@ class TestOpenBossBook(unittest.TestCase):
             task.open_boss_book('wuyin')
         task.click.assert_not_called()
 
+    def test_highlight_verification_retries_once_when_tab_stays_dark(self):
+        import numpy as np
+
+        task = self._make_task(2000, 1253)
+        task.log_warning = Mock()
+        box = Box(280, 800, 150, 36, name='无音清剿')
+        task.ocr.return_value = [box]
+
+        # Bright selected card -> clicked once
+        bright_frame = np.full((1253, 2000, 3), 220, dtype=np.uint8)
+        task.executor.frame = bright_frame
+        task.open_boss_book('wuyin')
+        task.click.assert_called_once_with(box, after_sleep=2)
+        task.log_warning.assert_not_called()
+
+        # Dark unselected card -> retries once and logs warning
+        task.click.reset_mock()
+        dark_frame = np.full((1253, 2000, 3), 43, dtype=np.uint8)
+        task.executor.frame = dark_frame
+        task.open_boss_book('wuyin')
+        self.assertEqual(task.click.call_count, 2)
+        task.log_warning.assert_called_once()
+
 
 if __name__ == '__main__':
     unittest.main()

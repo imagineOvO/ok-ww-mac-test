@@ -86,18 +86,18 @@ class FiveToOneTask(BaseCombatTask):
         if step == 1:
             self.click_relative(0.62, 0.82, after_sleep=0.01)  # 重置
 
-        self.click_relative(0.20, 0.71, after_sleep=0.01)  # 1c
-        self.click_relative(0.47, 0.71, after_sleep=0.01)  # 3c
+        self.click_relative(0.20, 0.71, vcenter=True, after_sleep=0.01)  # 1c
+        self.click_relative(0.47, 0.71, vcenter=True, after_sleep=0.01)  # 3c
         if step == 1:
-            self.click_relative(0.71, 0.71, after_sleep=0.01)  # 4c
+            self.click_relative(0.71, 0.71, vcenter=True, after_sleep=0.01)  # 4c
         if step == 1:
-            self.click_relative(0.895, 0.55, after_sleep=0.5)  # 滚动
+            self.click_relative(0.895, 0.55, vcenter=True, after_sleep=0.5)  # 滚动
             # self.log_debug('wait click set {}'.format(set_name))
             # self.ocr(box=name_box, threshold=0.1, log=True)
             self.wait_click_ocr(box=name_box, match=re.compile(set_name), raise_if_not_found=True,
                                 after_sleep=0.2)
             self.wait_feature("merge_echo_check", box=name_box, raise_if_not_found=True)
-        self.click_relative(0.895, 0.74, after_sleep=0.5)  # 滚动
+        self.click_relative(0.895, 0.74, vcenter=True, after_sleep=0.5)  # 滚动
         choices = self.ocr(box=name_box, match=self.all_stats)
         if step == 1:
             if len(choices) != 16:
@@ -130,7 +130,7 @@ class FiveToOneTask(BaseCombatTask):
             self.click_relative(0.78, 0.9, after_sleep=1)
             if not self.claim_handled:
                 if confirm := self.ocr(match="确认", box="bottom_right"):
-                    self.click_relative(0.49, 0.55, after_sleep=0.1)
+                    self.click_relative(0.49, 0.55, vcenter=True, after_sleep=0.1)
                     self.click_box(confirm, after_sleep=0.5)
                     self.claim_handled = True
             if self.ocr(match="批量融合", box="bottom_right"):

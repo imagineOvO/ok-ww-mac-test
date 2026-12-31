@@ -129,7 +129,10 @@ def _should_accept_detected_title_bar(frame_w: int, frame_h: int, crop_px: int, 
         targets = (RATIO_16_9,)
     else:
         targets = (RATIO_16_10, RATIO_16_9)
-    return min(abs(new_ratio - t) for t in targets) < min(abs(old_ratio - t) for t in targets)
+    old_dist = min(abs(old_ratio - t) for t in targets)
+    if old_dist <= 0.015:
+        return False
+    return min(abs(new_ratio - t) for t in targets) < old_dist
 
 
 def _crop_frame_for_window(frame: np.ndarray, hwnd_window) -> np.ndarray:

@@ -115,6 +115,7 @@ class QuartzInteraction(BaseInteraction):
         self.keep_on_top = bool(keep_on_top)
         self.check_clickable = True
         self._last_bring_to_front = -self.BRING_TO_FRONT_COOLDOWN
+        self._last_activated_at = 0.0
         self._held_flags = 0
         self._held_keys = set()
         self._held_buttons = set()
@@ -158,7 +159,8 @@ class QuartzInteraction(BaseInteraction):
             deadline = time.monotonic() + 0.8
             while time.monotonic() < deadline:
                 if self.hwnd_window.is_foreground():
-                    time.sleep(0.05)
+                    self._last_activated_at = time.monotonic()
+                    time.sleep(0.12)
                     return True
                 time.sleep(0.02)
             from src.macos_support.permissions import has_accessibility_permission
@@ -219,6 +221,12 @@ class QuartzInteraction(BaseInteraction):
             Quartz.CGAssociateMouseAndMouseCursorPosition(True)
         except Exception:
             pass
+        warp = getattr(Quartz, 'CGWarpMouseCursorPosition', None)
+        if callable(warp):
+            try:
+                warp((float(x), float(y)))
+            except Exception:
+                pass
         self._post_mouse(Quartz.kCGEventMouseMoved, x, y)
 
     def _post_key(self, key, is_down: bool):
@@ -279,11 +287,27 @@ class QuartzInteraction(BaseInteraction):
             logger.info("window in background, not clickable")
             return
 
+        positioned = x != -1 and y != -1
+        if positioned and self._last_activated_at > 0.0:
+            since_active = time.monotonic() - self._last_activated_at
+            if 0.0 <= since_active < 0.15:
+                time.sleep(min(0.12, 0.15 - since_active))
+
         prev_pos = self._current_cursor_point() if move_back else None
-        if x != -1 and y != -1:
+        if positioned:
             abs_x, abs_y = self.capture.get_abs_cords(x, y)
             self._move_cursor_to(abs_x, abs_y)
-            time.sleep(0.025)
+            time.sleep(0.05)
+            try:
+                cur_x, cur_y = self._current_cursor_point()
+                if abs(cur_x - abs_x) > 3.0 or abs(cur_y - abs_y) > 3.0:
+                    self._move_cursor_to(abs_x, abs_y)
+                    time.sleep(0.03)
+            except Exception:
+                pass
+            if not self.clickable():
+                logger.info("window lost focus before mouse down, skipping click")
+                return
         else:
             abs_x, abs_y = self._current_cursor_point()
 
@@ -294,7 +318,8 @@ class QuartzInteraction(BaseInteraction):
         btn, down_t, up_t, _ = _MOUSE_BUTTON_SPECS.get(str(key).lower(), _MOUSE_BUTTON_SPECS['left'])
         event_num = self._next_mouse_event_number()
         self._post_mouse(down_t, abs_x, abs_y, btn, click_state=1, event_number=event_num)
-        time.sleep(max(0.03, float(down_time)))
+        min_hold = 0.05 if positioned else 0.03
+        time.sleep(max(min_hold, float(down_time)))
         self._post_mouse(up_t, abs_x, abs_y, btn, click_state=1, event_number=event_num)
 
         if prev_pos is not None:
@@ -383,6 +408,8 @@ class QuartzInteraction(BaseInteraction):
             time.sleep(0.01)
 
     def on_run(self):
+        self._held_flags = 0
+        self._held_keys.clear()
         if self.hwnd_window is not None:
             self._ensure_on_top()
 

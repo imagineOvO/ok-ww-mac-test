@@ -526,8 +526,8 @@ class BaseWWTask(BaseTask):
             btn = self.click_dialog_left_button()
         if self.wait_feature('gem_add_stamina', horizontal_variance=0.4, vertical_variance=0.05,
                              time_out=2, settle_time=0.5):  # 看是否需要使用备用体力
-            self.click_relative(0.70, 0.71, hcenter=True, after_sleep=1)  # 点击确认
-            self.click_relative(0.70, 0.71, hcenter=True, after_sleep=1)
+            self.click_relative(0.70, 0.71, hcenter=True, vcenter=True, after_sleep=1)  # 点击确认
+            self.click_relative(0.70, 0.71, hcenter=True, vcenter=True, after_sleep=1)
             self.back(after_sleep=1)
             self.click(btn, after_sleep=1)
 
@@ -739,7 +739,7 @@ class BaseWWTask(BaseTask):
             if cloud_input.middle_click_in_place(self, down_time=0.2):
                 self.sleep(1)
                 return
-        self.click(0.5, 0.5, down_time=0.2, key='middle')
+        self.click(0.5, 0.5, down_time=0.2, key='middle', hcenter=True, vcenter=True)
         self.sleep(1)
 
     def turn_direction(self, direction):
@@ -1238,6 +1238,37 @@ class BaseWWTask(BaseTask):
             return None
         return self.width / (ratio * self.height)
 
+    def _is_boss_book_tab_selected(self, click_y):
+        frame = getattr(self, 'frame', None)
+        if not isinstance(frame, np.ndarray) or frame.ndim not in (2, 3) or frame.size == 0:
+            return None
+        h, w = frame.shape[:2]
+        if h <= 0 or w <= 0:
+            return None
+        y0 = max(0, int(click_y) - 16)
+        y1 = min(h, int(click_y) + 16)
+        x0 = max(0, int(0.11 * w))
+        x1 = min(w, int(0.33 * w))
+        if y1 <= y0 or x1 <= x0:
+            return None
+        strip = frame[y0:y1, x0:x1]
+        gray = strip if strip.ndim == 2 else cv2.cvtColor(strip[:, :, :3], cv2.COLOR_BGR2GRAY)
+        return float(gray.mean()) >= 140.0
+
+    def _click_boss_book_and_verify(self, target_or_x, y=None, *, after_sleep=2, name=None):
+        if y is None:
+            click_y = target_or_x.center()[1]
+            self.click(target_or_x, after_sleep=after_sleep)
+        else:
+            click_y = y
+            self.click(target_or_x, y, after_sleep=after_sleep, name=name)
+        if self._is_boss_book_tab_selected(click_y) is False:
+            self.log_warning(f'open_boss_book {name or target_or_x}: tab highlight not active, retrying once')
+            if y is None:
+                self.click(target_or_x, after_sleep=after_sleep)
+            else:
+                self.click(target_or_x, y, after_sleep=after_sleep, name=name)
+
     def open_boss_book(self, name, after_sleep=2):
         self.log_info(self.tr('open_boss_book {name}').format(name=name))
         if name not in BOSS_BOOK_COORDS:
@@ -1245,19 +1276,24 @@ class BaseWWTask(BaseTask):
         self.sleep(0.4)
         tab = self._find_boss_book_tab(name)
         if tab is not None:
-            self.click(tab, after_sleep=after_sleep)
+            self._click_boss_book_and_verify(tab, after_sleep=after_sleep, name=name)
             return
         tall_scale = self._boss_book_tall_scale()
         if name == 'mengyan' and (tall_scale is None or tall_scale >= 0.93):
             self.click_relative(0.356, 0.882, after_sleep=after_sleep)
             tab = self._find_boss_book_tab(name)
             if tab is not None:
-                self.click(tab, after_sleep=after_sleep)
+                self._click_boss_book_and_verify(tab, after_sleep=after_sleep, name=name)
                 return
         x = 0.24
         y = 0.945 if (name == 'mengyan' and tall_scale is not None and tall_scale < 0.93) else BOSS_BOOK_COORDS[name]
         if tall_scale is not None:
-            self.click(round(x * self.width), round(y * self.height * tall_scale), after_sleep=after_sleep, name=name)
+            self._click_boss_book_and_verify(
+                round(x * self.width),
+                round(y * self.height * tall_scale),
+                after_sleep=after_sleep,
+                name=name,
+            )
         else:
             self.click_relative(x, y, after_sleep=after_sleep, name=name)
 
@@ -1301,7 +1337,7 @@ class BaseWWTask(BaseTask):
                             raise_if_not_found=False,
                             threshold=0.6,
                             time_out=2):
-                        self.click(0.49, 0.55, after_sleep=0.5)  # 点击不再提醒
+                        self.click(0.49, 0.55, vcenter=True, after_sleep=0.5)  # 点击不再提醒
                         self.click(confirm, after_sleep=0.5)
                         self.click_confirm()
                 if feature.name != 'remove_custom':
@@ -1567,7 +1603,7 @@ class BaseWWTask(BaseTask):
 
         # 调整时间到晚上
         for _ in range(3):
-            self.click_relative(0.82, 0.53)
+            self.click_relative(0.82, 0.53, vcenter=True)
             self.sleep(1)
 
         self.click_relative(0.52, 0.90)

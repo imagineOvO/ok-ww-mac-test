@@ -94,7 +94,7 @@ class TacetTask(WWOneTimeTask, BaseCombatTask):
             if enter_tacet is None:
                 self.open_boss_book('wuyin')
                 number = config.get(guide.TACET, 1)
-                if self.game_lang == 'zh_CN' and abs(self.width / max(1, self.height) - 16/9) <= .02:
+                if self.game_lang == 'zh_CN' and guide.is_supported_guide_ratio(self.width, self.height):
                     if not self._enter_guide_target(number):
                         return stamina_spent
                 else:

@@ -77,21 +77,58 @@ class TargetNotFound(WaitFailedException):
     """The guide is still open. No travel button has been clicked."""
 
 
+def is_supported_guide_ratio(width, height) -> bool:
+    if not width or not height or height <= 0:
+        return False
+    ratio = float(width) / float(height)
+    return abs(ratio - 16 / 9) <= .02 or 1.52 <= ratio <= 1.65
+
+
 class GuideRows:
     """Identify the label next to a complete arrow, independent of row count or scroll position."""
 
     def __init__(self, frame, group):
         self.rows = {}
         self.thumb = None
-        if frame is None or abs(frame.shape[1] / frame.shape[0] - 16/9) > .02:
+        self.track_bounds = None
+        self.scale_h = 0
+        self.frame_h = 0
+        self.frame_w = 0
+        if frame is None:
             return
-        image = cv2.resize(frame[:, :, :3], (1920, 1080))
+        fh, fw = frame.shape[:2]
+        if not is_supported_guide_ratio(fw, fh):
+            return
+        self.frame_h = fh
+        self.frame_w = fw
+        is_tall = (fw / fh) < (16 / 9 - .02)
+        if is_tall:
+            scale_h = min(fh, round(fw * 9 / 16))
+            image = cv2.resize(frame[:scale_h, :, :3], (1920, 1080))
+        else:
+            scale_h = fh
+            image = cv2.resize(frame[:, :, :3], (1920, 1080))
+        self.scale_h = scale_h
         gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         if group == TACET:
-            track = image[212:952, 1867:1871].min(axis=2).mean(axis=1)
-            bright = np.flatnonzero(track > 165)
-            if 105 <= len(bright) <= 190 and bright[-1] - bright[0] < len(bright) + 5:
-                self.thumb = (int(bright[0]) + 212, int(bright[-1]) + 212)
+            if is_tall:
+                track_top = round(212 / 1080 * scale_h)
+                track_bottom = fh - round((1080 - 952) / 1080 * scale_h)
+                x0 = round(1867 / 1920 * fw)
+                x1 = max(x0 + 1, round(1871 / 1920 * fw))
+                strip = frame[track_top:track_bottom, x0:x1, :3]
+                if strip.size:
+                    track_img = cv2.resize(strip, (4, 740))
+                    track = track_img.min(axis=2).mean(axis=1)
+                    bright = np.flatnonzero(track > 165)
+                    if 105 <= len(bright) <= 190 and bright[-1] - bright[0] < len(bright) + 5:
+                        self.thumb = (int(bright[0]) + 212, int(bright[-1]) + 212)
+                        self.track_bounds = (track_top, track_bottom)
+            else:
+                track = image[212:952, 1867:1871].min(axis=2).mean(axis=1)
+                bright = np.flatnonzero(track > 165)
+                if 105 <= len(bright) <= 190 and bright[-1] - bright[0] < len(bright) + 5:
+                    self.thumb = (int(bright[0]) + 212, int(bright[-1]) + 212)
         arrow = cv2.cvtColor(template('boss_proceed'), cv2.COLOR_BGR2GRAY)
         scores = cv2.matchTemplate(gray[195:971, 1788:1870], arrow, cv2.TM_CCOEFF_NORMED)
         peaks = np.flatnonzero(scores.max(axis=1) >= .8)
@@ -151,7 +188,10 @@ class GuideRows:
                 checked = cls(again, TACET).rows.get(number)
                 if checked is not None and again.shape == frame.shape and abs(y-checked) <= 3:
                     task.log_info('无音区已核对名称和套装图标 ' + label(TACET, number))
-                    task.click_relative(.94, checked / 1080, after_sleep=1)
+                    if page.scale_h == again.shape[0]:
+                        task.click_relative(.94, checked / 1080, after_sleep=1)
+                    else:
+                        task.click(round(.94 * again.shape[1]), round(checked * page.scale_h / 1080), after_sleep=1)
                     feature = task.wait_feature(['fast_travel_custom', 'gray_teleport', 'remove_custom',
                                                  *TEAM_SCREEN_FEATURES], time_out=10, settle_time=.5,
                                                 raise_if_not_found=True)
@@ -171,16 +211,25 @@ class GuideRows:
                 break
             edge = end + 2 if goal > mid else start - 2
             target = min(950, max(214, round(edge + goal - mid)))
-            task.click_relative(.973, target / 1080, after_sleep=.45)
+            if page.track_bounds is None:
+                task.click_relative(.973, target / 1080, after_sleep=.45)
+            else:
+                t = (target - 212) / (952 - 212)
+                ty = round(page.track_bounds[0] + t * (page.track_bounds[1] - page.track_bounds[0]))
+                task.click(round(.973 * frame.shape[1]), ty, after_sleep=.45)
         task.screenshot(f'Tacet_{number}_not_found')
         raise TargetNotFound('未找到指定无音区 ' + label(TACET, number))
 
 
 def find_selected_nest(task, group, target_type):
     wanted = task.config.get(TARGETS, {}).get(group, range(1, len(NAMES[group])+1))
+    page = None
+    rows = {}
+    frame = None
     for _ in range(2):
         frame = task.frame
-        rows = GuideRows(frame, group).rows
+        page = GuideRows(frame, group)
+        rows = page.rows
         if rows:
             break
         task.sleep(.35)
@@ -200,10 +249,11 @@ def find_selected_nest(task, group, target_type):
         task.log_warning(f'{LABELS[group]}未识别到击败进度，跳过本页')
         task.screenshot('Nest_progress_not_found')
         return
+    scale_h = page.scale_h if (page is not None and page.scale_h > 0) else frame.shape[0]
     for number in candidates:
         y = rows[number]
         for box in counts:
-            if abs((box.y + box.height/2) * 1080 / frame.shape[0] - (y + 33)) > 26:
+            if abs((box.y + box.height/2) * 1080 / scale_h - (y + 33)) > 26:
                 continue
             match = task.count_re.search(box.name)
             if not match or match[1] != '0' or match[2] not in ('24', '36', '41', '48'):
@@ -222,7 +272,10 @@ def find_selected_nest(task, group, target_type):
             task._nest_visits[key] = visits + 1
             task.log_info('前往 ' + label(group, number))
             box.x = task.width_of_screen(.9)
-            box.y = task.height_of_screen(checked / 1080)
+            if scale_h == frame.shape[0]:
+                box.y = task.height_of_screen(checked / 1080)
+            else:
+                box.y = round(checked * scale_h / 1080)
             box.width = box.height = 1
             return target_type(box, key)
 

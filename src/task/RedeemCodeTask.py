@@ -128,7 +128,7 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
         self.click(0.45, 0.4722, after_sleep=0.8)  # input field
         self.input_text(code)
         self.sleep(0.5)
-        self.click(0.6563, 0.6287, after_sleep=0.5)  # Confirm
+        self.click(0.6563, 0.6287, vcenter=True, after_sleep=0.5)  # Confirm
 
         result = 'no response'
         start = time.time()
@@ -147,7 +147,7 @@ class RedeemCodeTask(WWOneTimeTask, BaseWWTask):
             self.sleep(0.5)
         self.log_info(f'redeem {code}: {result}')
         if result == 'success':
-            self.click(0.6375, 0.6046, after_sleep=1)  # Confirm on the result popup
+            self.click(0.6375, 0.6046, vcenter=True, after_sleep=1)  # Confirm on the result popup
         else:
-            self.click(0.3167, 0.6046, after_sleep=1)  # Cancel the input dialog
+            self.click(0.3167, 0.6046, vcenter=True, after_sleep=1)  # Cancel the input dialog
         return result

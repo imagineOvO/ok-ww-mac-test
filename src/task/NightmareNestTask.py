@@ -261,7 +261,7 @@ class NightmareNestTask(WWOneTimeTask, BaseCombatTask):
     def _init_queue(self):
         self._nest_visits = {}
         self._use_named_nests = (guide.TARGETS in self.config and self.game_lang == 'zh_CN'
-                                 and abs(self.width / max(1, self.height) - 16/9) <= .02)
+                                 and guide.is_supported_guide_ratio(self.width, self.height))
         if self.config.get(guide.TARGETS) and not self._use_named_nests:
             self.log_warning('Selected nests require the Simplified Chinese 16:9 guidebook')
             self.queues = []

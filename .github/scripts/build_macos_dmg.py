@@ -1152,6 +1152,8 @@ def verify_dmg(dmg_path: Path, expected_version: str) -> None:
                 "from ok.ui.qt.MainWindow import MainWindow\n"
                 "from src.macos_support import install_macos_support, find_macos_game_app\n"
                 "from src.macos_support.capture import MacSCKCaptureMethod, MacCGWindowCaptureMethod\n"
+                "from src.macos_support.click_guard import install_macos_click_guard\n"
+                "from src.macos_support.tall_viewport import install_macos_tall_viewport_patches\n"
                 "from src.macos_support.interaction import QuartzInteraction\n"
                 "from src.macos_support.macos_window import MacHwndWindow\n"
                 "from src.macos_support.qt_ui import install_macos_qt_ui_patches\n"

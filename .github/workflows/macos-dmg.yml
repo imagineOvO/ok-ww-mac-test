@@ -109,6 +109,8 @@ jobs:
           from ok.ui.qt.MainWindow import MainWindow
           from src.macos_support import install_macos_support, find_macos_game_app
           from src.macos_support.capture import MacSCKCaptureMethod, MacCGWindowCaptureMethod
+          from src.macos_support.click_guard import install_macos_click_guard
+          from src.macos_support.tall_viewport import install_macos_tall_viewport_patches
           from src.macos_support.interaction import QuartzInteraction
           from src.macos_support.macos_window import MacHwndWindow
           from src.macos_support.qt_ui import install_macos_qt_ui_patches
