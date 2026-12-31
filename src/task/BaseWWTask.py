@@ -939,13 +939,13 @@ class BaseWWTask(BaseTask):
                     return False
             if switch_login := self.find_one(Labels.switch_account, vertical_variance=0.1, threshold=0.7):
                 if boxes := self.find_boxes(texts, boundary=self.box_of_screen(0.37, 0.63, 0.63, 0.99, hcenter=True,
-                                                                               vcenter=True)):
+                                                                               vcenter=False)):
                     self.login_screen_visible = bool(self.find_boxes(boxes, match=CONNECT_TEXT))
                     # The side template may also match a HUD icon. Never click unrelated lower text.
                     if not self.login_screen_visible:
                         return False
                     self.log_info(self.tr('wait_login {switch_login} {boxes}').format(switch_login=switch_login, boxes=boxes))
-                    self.click_relative(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
+                    self.click_relative(0.503, 0.926, hcenter=True, vcenter=False, after_sleep=3)
                     return False
 
     def in_team_and_world(self):

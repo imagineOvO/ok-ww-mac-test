@@ -279,8 +279,63 @@ class TestWaitLogin(unittest.TestCase):
             with self.subTest(prompt=prompt):
                 task = self.switch_screen(prompt)
                 self.assertFalse(BaseWWTask.is_main(task))
-                task.click_relative.assert_called_once_with(0.503, 0.926, hcenter=True, vcenter=True, after_sleep=3)
+                task.click_relative.assert_called_once_with(0.503, 0.926, hcenter=True, vcenter=False, after_sleep=3)
                 task.back.assert_not_called()
+
+    def test_connect_screen_detected_on_16_10_display(self):
+        cases = (
+            (2000, 1254, 940, 1167, 119, 27),
+            (1280, 832, 600, 775, 80, 18),
+        )
+        for width, height, bx, by, bw, bh in cases:
+            with self.subTest(size=f'{width}x{height}'):
+                task = FakeLoginTask(frames=[[Box(bx, by, bw, bh, name='点击连接')]])
+                task.in_team = lambda: BaseWWTask.in_team(task)
+                task.in_team_and_world = lambda: BaseWWTask.in_team_and_world(task)
+                task.find_one = lambda label, **kwargs: True if label == Labels.switch_account else None
+                task.get_box_by_name = lambda name, w=width, h=height: Box(
+                    int(w * 0.72), int(h * 0.72), int(w * 0.28), int(h * 0.28), name=name
+                )
+                task.width = task.screen_width = width
+                task.height = task.screen_height = height
+                task.executor = SimpleNamespace(
+                    method=SimpleNamespace(width=width, height=height),
+                    device_manager=SimpleNamespace(supported_ratio=16.0 / 9.0),
+                )
+                task.out_of_ratio = BaseWWTask.out_of_ratio.__get__(task)
+                task.box_of_screen_scaled = BaseWWTask.box_of_screen_scaled.__get__(task)
+                task.box_of_screen = BaseWWTask.box_of_screen.__get__(task)
+                task.find_boxes = BaseWWTask.find_boxes.__get__(task)
+                task.wait_login = lambda: BaseWWTask.wait_login(task)
+                task.click_relative = Mock()
+                task.back = Mock()
+                self.assertTrue(task.out_of_ratio())
+                self.assertFalse(BaseWWTask.is_main(task))
+                self.assertTrue(task.login_screen_visible)
+                task.click_relative.assert_called_once_with(0.503, 0.926, hcenter=True, vcenter=False, after_sleep=3)
+                task.back.assert_not_called()
+
+        # Upper-screen prompt must still be rejected on 2000x1254
+        task = FakeLoginTask(frames=[[Box(940, 110, 119, 27, name='点击连接')]])
+        task.in_team = lambda: BaseWWTask.in_team(task)
+        task.in_team_and_world = lambda: BaseWWTask.in_team_and_world(task)
+        task.find_one = lambda label, **kwargs: True if label == Labels.switch_account else None
+        task.get_box_by_name = lambda name: Box(1440, 902, 560, 352, name=name)
+        task.width = task.screen_width = 2000
+        task.height = task.screen_height = 1254
+        task.executor = SimpleNamespace(
+            method=SimpleNamespace(width=2000, height=1254),
+            device_manager=SimpleNamespace(supported_ratio=16.0 / 9.0),
+        )
+        task.out_of_ratio = BaseWWTask.out_of_ratio.__get__(task)
+        task.box_of_screen_scaled = BaseWWTask.box_of_screen_scaled.__get__(task)
+        task.box_of_screen = BaseWWTask.box_of_screen.__get__(task)
+        task.find_boxes = BaseWWTask.find_boxes.__get__(task)
+        task.wait_login = lambda: BaseWWTask.wait_login(task)
+        task.click_relative = Mock()
+        self.assertFalse(task.wait_login())
+        self.assertFalse(task.login_screen_visible)
+        task.click_relative.assert_not_called()
 
     def test_login_timeout_only_queues_exit_for_exit_after_task(self):
         for exit_after in (True, False):
