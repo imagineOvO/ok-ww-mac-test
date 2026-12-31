@@ -8,7 +8,7 @@ from typing import List
 import numpy as np
 
 from ok import BaseTask, Logger, find_boxes_by_name, og, find_color_rectangles, mask_white, Box
-from ok import CannotFindException, WaitFailedException
+from ok import CannotFindException, TaskDisabledException, WaitFailedException
 from ok.core.events import communicate
 import cv2
 
@@ -41,6 +41,24 @@ CONTINUE_PROMPT_PATTERN = re.compile(
     r'(?:click|tap)\s+to\s+continue',
     re.IGNORECASE,
 )
+BOSS_BOOK_COORDS = {
+    'moni': 0.3,
+    'ningsu': 0.4,
+    'qiangdi': 0.49,
+    'zhange': 0.61,
+    'wuyin': 0.73,
+    'canxiang': 0.83,
+    'mengyan': 0.86,
+}
+BOSS_BOOK_PATTERNS = {
+    'moni': re.compile(r'^(?:模拟领域|模擬領域|Simulation\s*(?:Training|Challenge)|仮想訓練|시뮬레이션\s*영역)$', re.I),
+    'ningsu': re.compile(r'^(?:凝素领域|凝素領域|Forgery\s*Challenge|응소의?\s*영역)$', re.I),
+    'qiangdi': re.compile(r'^(?:讨伐强敌|討伐強敵|Boss\s*Challenge|強敵討伐|강적\s*토벌)$', re.I),
+    'zhange': re.compile(r'^(?:战歌重奏|戰歌重奏|Weekly\s*Challenge|戦歌重奏|전가\s*중주)$', re.I),
+    'wuyin': re.compile(r'^(?:无音清剿|無音清剿|Tacet\s*Suppression|無音掃討|무음\s*소탕|Supresi[oó]n\s*T[aá]cita)$', re.I),
+    'canxiang': re.compile(r'^(?:残象聚落|殘象聚落|Tacet\s*Discord\s*Nest|残像集落|잔상\s*군락)$', re.I),
+    'mengyan': re.compile(r'^(?:梦魇[祓拔]除|夢魘[祓拔]除|Nightmare\s*Purification|悪夢浄化|악몽\s*정화)$', re.I),
+}
 # 云游戏网页弹窗, 如 【云服务错误：1020】检测到您已长时间未进行操作，已和服务器断开连接。
 # 1020 弹窗按钮是"退出游戏", 4012 只有"确定"; 两者都会回到云游戏首页。
 CLOUD_DISCONNECT_TEXTS = re.compile(r'云服务错误|服务器断开|断开连接')
@@ -1190,28 +1208,58 @@ class BaseWWTask(BaseTask):
         self.send_key_up('alt')
         self.sleep(0.5)
 
+    def _boss_book_sidebar_box(self):
+        top = self.box_of_screen(0.09, 0.10, 0.35, 0.95)
+        bottom = self.box_of_screen(0.09, 0.94, 0.35, 0.95)
+        bottom_y = bottom.y + bottom.height
+        if bottom_y > top.y + top.height:
+            return Box(top.x, top.y, top.width, bottom_y - top.y, name='boss_book_sidebar')
+        return top
+
+    def _find_boss_book_tab(self, name):
+        pattern = BOSS_BOOK_PATTERNS.get(name)
+        if pattern is None:
+            return None
+        try:
+            boxes = self.ocr(box=self._boss_book_sidebar_box(), match=pattern, log=False)
+        except TaskDisabledException:
+            raise
+        except Exception:
+            return None
+        if boxes and len(boxes) == 1:
+            return boxes[0]
+        return None
+
+    def _boss_book_tall_scale(self):
+        if not self.out_of_ratio() or self.height <= 0:
+            return None
+        ratio = self.executor.device_manager.supported_ratio
+        if not ratio or self.width / self.height >= ratio:
+            return None
+        return self.width / (ratio * self.height)
+
     def open_boss_book(self, name, after_sleep=2):
         self.log_info(self.tr('open_boss_book {name}').format(name=name))
-        x = 0.24
-        self.sleep(0.4)
-        if name == 'ningsu':
-            y = 0.4
-        elif name == 'moni':
-            y = 0.3
-        elif name == 'qiangdi':
-            y = 0.49
-        elif name == 'wuyin':
-            y = 0.73
-        elif name == 'zhange':
-            y = 0.61
-        elif name == 'canxiang':
-            y = 0.83
-        elif name == 'mengyan':
-            self.click_relative(0.356, 0.882, after_sleep=after_sleep)
-            y = 0.86
-        else:
+        if name not in BOSS_BOOK_COORDS:
             raise Exception(self.tr('unknown_lang {name}').format(name=name))
-        self.click_relative(x, y, after_sleep=after_sleep, name=name)
+        self.sleep(0.4)
+        tab = self._find_boss_book_tab(name)
+        if tab is not None:
+            self.click(tab, after_sleep=after_sleep)
+            return
+        tall_scale = self._boss_book_tall_scale()
+        if name == 'mengyan' and (tall_scale is None or tall_scale >= 0.93):
+            self.click_relative(0.356, 0.882, after_sleep=after_sleep)
+            tab = self._find_boss_book_tab(name)
+            if tab is not None:
+                self.click(tab, after_sleep=after_sleep)
+                return
+        x = 0.24
+        y = 0.945 if (name == 'mengyan' and tall_scale is not None and tall_scale < 0.93) else BOSS_BOOK_COORDS[name]
+        if tall_scale is not None:
+            self.click(round(x * self.width), round(y * self.height * tall_scale), after_sleep=after_sleep, name=name)
+        else:
+            self.click_relative(x, y, after_sleep=after_sleep, name=name)
 
     def openF2Book(self, feature="gray_book_all_monsters", *, select_tab=True):
         if hasattr(self, 'reset_to_false'):
