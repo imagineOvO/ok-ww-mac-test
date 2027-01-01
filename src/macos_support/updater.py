@@ -558,6 +558,8 @@ def extract_app_from_dmg(dmg_path: Path, stage_app_path: Path) -> Path:
                 raise FileNotFoundError("No .app bundle found inside downloaded DMG")
             src_app = candidates[0]
         subprocess.run(["/usr/bin/ditto", str(src_app), str(stage_app_path)], check=True)
+        for attr in ("com.apple.quarantine", "com.apple.FinderInfo", "com.apple.ResourceFork"):
+            subprocess.run(["/usr/bin/xattr", "-dr", attr, str(stage_app_path)], check=False, capture_output=True)
         _resign_with_local_identity_if_needed(stage_app_path)
         return stage_app_path
     finally:
@@ -597,6 +599,8 @@ def build_replace_relaunch_script(
         "if mv \"$STAGED\" \"$TARGET\"; then\n"
         "  rm -rf \"$BACKUP\"\n"
         "  /usr/bin/xattr -dr com.apple.quarantine \"$TARGET\" 2>/dev/null || true\n"
+        "  /usr/bin/xattr -dr com.apple.FinderInfo \"$TARGET\" 2>/dev/null || true\n"
+        "  /usr/bin/xattr -dr com.apple.ResourceFork \"$TARGET\" 2>/dev/null || true\n"
         "  rm -rf \"$CLEANUP\"\n"
         "  /usr/bin/open -n \"$TARGET\"\n"
         "else\n"

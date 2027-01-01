@@ -2572,5 +2572,77 @@ class TestMacOSClickGuardAndTallViewport(unittest.TestCase):
         task.click.assert_any_call(0.49, 0.55, hcenter=True, vcenter=True, after_sleep=0.5)
 
 
+class TestCodeSignatureXattrHygiene(unittest.TestCase):
+    def test_build_macos_dmg_strips_xattrs_and_never_runs_setfile_on_bundle(self):
+        import importlib.util
+        from pathlib import Path
+
+        script_path = Path('.github/scripts/build_macos_dmg.py')
+        src = script_path.read_text(encoding='utf-8')
+        self.assertNotIn('"-a", "E"', src)
+        self.assertIn('_strip_bundle_xattrs(app_path)', src)
+        self.assertIn('_strip_bundle_xattrs(mount_path / BUNDLE_NAME)', src)
+
+        spec = importlib.util.spec_from_file_location('build_macos_dmg', script_path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        calls = []
+        with patch.object(mod.subprocess, 'run', side_effect=lambda cmd, **kw: calls.append(cmd)):
+            mod._strip_bundle_xattrs(Path('/tmp/OK-WW.app'))
+
+        self.assertEqual(
+            calls,
+            [
+                ['/usr/bin/xattr', '-dr', 'com.apple.FinderInfo', '/tmp/OK-WW.app'],
+                ['/usr/bin/xattr', '-dr', 'com.apple.ResourceFork', '/tmp/OK-WW.app'],
+                ['/usr/bin/xattr', '-dr', 'com.apple.quarantine', '/tmp/OK-WW.app'],
+            ],
+        )
+
+    def test_dmg_installer_strips_disallowed_xattrs_on_darwin(self):
+        import tempfile
+        from pathlib import Path
+        from src.macos_support import dmg_installer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src_app = Path(tmp) / 'src' / 'OK-WW.app'
+            dst_app = Path(tmp) / 'Applications' / 'OK-WW.app'
+            src_app.mkdir(parents=True)
+
+            calls = []
+
+            def fake_copy(s, d):
+                Path(d).mkdir(parents=True, exist_ok=True)
+
+            with (
+                patch.object(dmg_installer.sys, 'platform', 'darwin'),
+                patch.object(dmg_installer.subprocess, 'run', side_effect=lambda cmd, **kw: calls.append(cmd)),
+                patch.object(dmg_installer, '_terminate_other_instances'),
+                patch('src.macos_support.updater._resign_with_local_identity_if_needed') as mock_resign,
+            ):
+                dmg_installer.install_bundle_to_applications(src_app, dst_app, copy_fn=fake_copy)
+
+            mock_resign.assert_called_once()
+            stripped = [(c[2], c[3]) for c in calls if c[:2] == ['/usr/bin/xattr', '-dr']]
+            self.assertEqual(
+                [attr for attr, _ in stripped],
+                ['com.apple.quarantine', 'com.apple.FinderInfo', 'com.apple.ResourceFork'],
+            )
+
+    def test_updater_relaunch_script_strips_disallowed_xattrs(self):
+        from pathlib import Path
+        from src.macos_support import updater
+
+        script = updater.build_replace_relaunch_script(
+            Path('/tmp/stage/OK-WW.app'),
+            Path('/Applications/OK-WW.app'),
+            current_pid=1234,
+            cleanup_dir=Path('/tmp/stage'),
+        )
+        for attr in ('com.apple.quarantine', 'com.apple.FinderInfo', 'com.apple.ResourceFork'):
+            self.assertIn(f'/usr/bin/xattr -dr {attr} "$TARGET" 2>/dev/null || true', script)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -752,8 +752,19 @@ def _extract_cert_sha1(identity: str) -> str | None:
     return None
 
 
+def _strip_bundle_xattrs(app_path: Path) -> None:
+    """Strip extended attributes that invalidate macOS code signatures and break TCC."""
+    for attr in ("com.apple.FinderInfo", "com.apple.ResourceFork", "com.apple.quarantine"):
+        subprocess.run(
+            ["/usr/bin/xattr", "-dr", attr, str(app_path)],
+            check=False,
+            capture_output=True,
+        )
+
+
 def codesign_app(app_path: Path) -> None:
     """Sign OK-WW.app using persistent certificate identity (stable TCC requirement) or ad-hoc fallback."""
+    _strip_bundle_xattrs(app_path)
     identity = _resolve_signing_identity()
     sign_cmd = ["/usr/bin/codesign", "--force", "--deep", "--sign", identity]
     cert_sha1 = None
@@ -1070,9 +1081,9 @@ def create_dmg(app_path: Path, out_dmg: Path, version: str = "") -> str:
                     print(f"Warning: Finder DMG styling skipped ({error})", flush=True)
                 time.sleep(1.0)
             subprocess.run(["/usr/bin/chflags", "hidden", str(mount_path / DMG_BG_DIRNAME)], check=False)
-            setfile = Path("/usr/bin/SetFile")
-            if setfile.is_file():
-                subprocess.run([str(setfile), "-a", "E", str(mount_path / BUNDLE_NAME)], check=False)
+            # Finder hides .app extensions automatically; SetFile -a E writes
+            # com.apple.FinderInfo onto OK-WW.app and invalidates its code signature.
+            _strip_bundle_xattrs(mount_path / BUNDLE_NAME)
             _set_custom_volume_icon_flag(mount_path)
             for leftover in (".Trashes", ".fseventsd"):
                 shutil.rmtree(mount_path / leftover, ignore_errors=True)

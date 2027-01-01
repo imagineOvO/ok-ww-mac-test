@@ -213,11 +213,12 @@ def install_bundle_to_applications(
             shutil.copytree(source_app, staging, symlinks=True)
 
         if sys.platform == "darwin":
-            subprocess.run(
-                ["/usr/bin/xattr", "-dr", "com.apple.quarantine", str(staging)],
-                check=False,
-                capture_output=True,
-            )
+            for attr in ("com.apple.quarantine", "com.apple.FinderInfo", "com.apple.ResourceFork"):
+                subprocess.run(
+                    ["/usr/bin/xattr", "-dr", attr, str(staging)],
+                    check=False,
+                    capture_output=True,
+                )
             try:
                 from src.macos_support.updater import _resign_with_local_identity_if_needed
 
