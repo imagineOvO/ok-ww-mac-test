@@ -115,17 +115,26 @@ class DomainTask(WWOneTimeTask, BaseCombatTask):
                 return self.recover_domain_rechallenge(must_use)
             rechallenging = True
 
-        self.click(0.42, 0.84, after_sleep=2)  # back to world
+        self.click(0.42, 0.84, hcenter=True, vcenter=True, after_sleep=2)  # back to world
         self.make_sure_in_world()
         return True, must_use
 
     def rechallenge_domain(self):
-        buttons = self.wait_ocr(0.54, 0.79, 0.82, 0.92, match=RECHALLENGE_TEXT,
-                                time_out=2, raise_if_not_found=False)
+        executor = getattr(self, '_executor', None)
+        dm = getattr(executor, 'device_manager', None) if executor is not None else None
+        supported_ratio = getattr(dm, 'supported_ratio', None)
+        if isinstance(supported_ratio, (int, float)) and supported_ratio > 0 and self.out_of_ratio():
+            buttons = self.wait_ocr(
+                box=self.box_of_screen(0.54, 0.79, 0.82, 0.92, hcenter=True, vcenter=True),
+                match=RECHALLENGE_TEXT, time_out=2, raise_if_not_found=False,
+            )
+        else:
+            buttons = self.wait_ocr(0.54, 0.79, 0.82, 0.92, match=RECHALLENGE_TEXT,
+                                    time_out=2, raise_if_not_found=False)
         if buttons:
             self.click(buttons[0], after_sleep=1)
         else:
-            self.click(0.68, 0.84, after_sleep=1)
+            self.click(0.68, 0.84, hcenter=True, vcenter=True, after_sleep=1)
         confirm_features = ['confirm_btn_hcenter_vcenter', 'confirm_btn_highlight_hcenter_vcenter']
         if confirm := self.wait_feature(confirm_features, threshold=0.6, time_out=2, raise_if_not_found=False):
             self.click(0.49, 0.55, hcenter=True, vcenter=True, after_sleep=0.5)  # 点击不再提醒

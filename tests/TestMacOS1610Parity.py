@@ -520,6 +520,137 @@ class TestMacOS1610Parity(unittest.TestCase):
                                     )
         self.assertEqual(mismatches, [], f'Local function keyword mismatches: {mismatches}')
 
+    def test_result_screen_clicks_and_ocr_are_vcentered_on_16_10(self):
+        from unittest.mock import Mock
+        from ok.feature.FeatureSet import adjust_coordinates
+        from src.task.CultivationTask import CultivationTask
+        from src.task.DomainTask import DomainTask
+        from src.task.TacetTask import TacetTask
+
+        # Measured from real 2000x1257 (2560x1607 aspect) Tacet Suppression 挑战成功 screenshot:
+        # 退出副本 pill: x=[585..893], y=[998..1057]
+        # 重新挑战 pill: x=[1107..1415], y=[998..1057]
+        # "剩余0" label: y=[1079..1118]
+        def mapped_point(w, h, xf, yf, *, hcenter, vcenter):
+            should_w = (16 / 9) * h
+            ax, ay, _, _, _ = adjust_coordinates(
+                xf * should_w, yf * h, 0, 0, w, h, should_w, h,
+                hcenter=hcenter, vcenter=vcenter,
+            )
+            return ax, ay
+
+        def make_ratio_executor(w, h):
+            return types.SimpleNamespace(
+                method=types.SimpleNamespace(width=w, height=h),
+                device_manager=types.SimpleNamespace(supported_ratio=16 / 9),
+            )
+
+        # 1. TacetTask & DomainTask click coordinates hit the actual pills at 2000x1257 and 2560x1607,
+        #    and match vcenter=False with 0-px difference at 1920x1080 and 2560x1080.
+        click_cases = (
+            ('tacet_exit', 0.365, 0.853, (585, 893)),
+            ('tacet_rechallenge', 0.640, 0.851, (1107, 1415)),
+            ('domain_exit', 0.42, 0.84, (585, 893)),
+            ('domain_rechallenge', 0.68, 0.84, (1107, 1415)),
+        )
+        for label, xf, yf, (x_lo, x_hi) in click_cases:
+            with self.subTest(click=label):
+                ax, ay = mapped_point(2000, 1257, xf, yf, hcenter=True, vcenter=True)
+                self.assertTrue(x_lo <= ax <= x_hi, f'{label} x={ax} outside [{x_lo}..{x_hi}]')
+                self.assertTrue(998 <= ay <= 1057, f'{label} y={ay} outside pill [998..1057]')
+
+                ax_mac, ay_mac = mapped_point(2560, 1607, xf, yf, hcenter=True, vcenter=True)
+                self.assertTrue(
+                    round(x_lo * 2560 / 2000) <= ax_mac <= round(x_hi * 2560 / 2000),
+                    f'{label} 2560x1607 x={ax_mac} out of range',
+                )
+                self.assertTrue(
+                    round(998 * 1607 / 1257) <= ay_mac <= round(1057 * 1607 / 1257),
+                    f'{label} 2560x1607 y={ay_mac} out of range',
+                )
+
+                for pw, ph in ((1920, 1080), (2560, 1080)):
+                    self.assertEqual(
+                        mapped_point(pw, ph, xf, yf, hcenter=True, vcenter=True),
+                        mapped_point(pw, ph, xf, yf, hcenter=True, vcenter=False),
+                        f'{label} diverged on {pw}x{ph}',
+                    )
+
+        # 2. DomainTask.farm_in_domain and rechallenge_domain pass hcenter=True, vcenter=True.
+        domain_exit_task = DomainTask.__new__(DomainTask)
+        domain_exit_task.stamina_once = 40
+        domain_exit_task.info_incr = Mock()
+        domain_exit_task.walk_until_f = Mock(return_value=True)
+        domain_exit_task.pick_f = Mock()
+        domain_exit_task.combat_once = Mock()
+        domain_exit_task.sleep = Mock()
+        domain_exit_task.walk_to_treasure = Mock()
+        domain_exit_task.use_stamina = Mock(return_value=(False, 40))
+        domain_exit_task.log_info = Mock()
+        domain_exit_task.tr = str
+        domain_exit_task.click = Mock()
+        domain_exit_task.make_sure_in_world = Mock()
+        self.assertEqual((True, 0), domain_exit_task.farm_in_domain(must_use=40))
+        domain_exit_task.click.assert_called_once_with(0.42, 0.84, hcenter=True, vcenter=True, after_sleep=2)
+
+        domain_rech_task = DomainTask.__new__(DomainTask)
+        domain_rech_task._executor = make_ratio_executor(2000, 1257)
+        domain_rech_task.teleport_timeout = 100
+        seen_domain_boxes = []
+        domain_rech_task.wait_ocr = Mock(side_effect=lambda *a, **kw: seen_domain_boxes.append(kw.get('box')) or [])
+        domain_rech_task.click = Mock()
+        domain_rech_task.wait_feature = Mock(return_value=None)
+        domain_rech_task.wait_in_team_and_world = Mock()
+        domain_rech_task.sleep = Mock()
+        domain_rech_task.rechallenge_domain()
+        domain_rech_task.click.assert_called_once_with(0.68, 0.84, hcenter=True, vcenter=True, after_sleep=1)
+        self.assertEqual(len(seen_domain_boxes), 1)
+        self.assertIsNotNone(seen_domain_boxes[0])
+        self.assertLessEqual(seen_domain_boxes[0].y, 998)
+        self.assertGreaterEqual(seen_domain_boxes[0].y + seen_domain_boxes[0].height, 1057)
+
+        # 3. TacetTask.find_rechallenge_button and rechallenge_tacet use hcenter=True, vcenter=True.
+        tacet_task = TacetTask.__new__(TacetTask)
+        tacet_task._executor = make_ratio_executor(2000, 1257)
+        seen_tacet_boxes = []
+        tacet_task.ocr = Mock(side_effect=lambda *a, **kw: seen_tacet_boxes.append(kw.get('box')) or [])
+        tacet_task.wait_until = Mock(side_effect=lambda cond, **kw: cond())
+        tacet_task.click_relative = Mock()
+        tacet_task.wait_click_skip_dialog_confirm = Mock()
+        tacet_task.rechallenge_tacet()
+        tacet_task.click_relative.assert_called_once_with(0.640, 0.851, hcenter=True, vcenter=True, after_sleep=0.2)
+        self.assertEqual(len(seen_tacet_boxes), 1)
+        self.assertIsNotNone(seen_tacet_boxes[0])
+        self.assertLessEqual(seen_tacet_boxes[0].y, 998)
+        self.assertGreaterEqual(seen_tacet_boxes[0].y + seen_tacet_boxes[0].height, 1057)
+
+        # 4. CultivationTask.result_buttons and read_remaining_stamina use hcenter=True, vcenter=True boxes.
+        cult_task = CultivationTask.__new__(CultivationTask)
+        cult_task._executor = make_ratio_executor(2000, 1257)
+        cult_task.tr = str
+        cult_task.info = {}
+        cult_task.logger = Mock()
+        cult_task.read_stable = lambda reader, label: reader()
+        seen_cult_boxes = []
+
+        def fake_cult_ocr(*args, **kwargs):
+            seen_cult_boxes.append(kwargs.get('box'))
+            if len(seen_cult_boxes) == 1:
+                return []
+            return [types.SimpleNamespace(name='剩余0')]
+
+        cult_task.ocr = Mock(side_effect=fake_cult_ocr)
+        self.assertIsNone(cult_task.result_buttons())
+        self.assertEqual(0, cult_task.read_remaining_stamina())
+        self.assertEqual(len(seen_cult_boxes), 2)
+        buttons_box, rem_box = seen_cult_boxes
+        self.assertIsNotNone(buttons_box)
+        self.assertLessEqual(buttons_box.y, 998)
+        self.assertGreaterEqual(buttons_box.y + buttons_box.height, 1057)
+        self.assertIsNotNone(rem_box)
+        self.assertLessEqual(rem_box.y, 1079)
+        self.assertGreaterEqual(rem_box.y + rem_box.height, 1118)
+
 
 if __name__ == '__main__':
     unittest.main()

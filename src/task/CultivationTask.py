@@ -196,7 +196,7 @@ class CultivationTask(DomainTask):
     def read_remaining_stamina(self):
         def read():
             values = []
-            for box in self.ocr(0.48, 0.87, 0.75, 0.97):
+            for box in self._reward_slot_ocr((0.48, 0.87, 0.75, 0.97)):
                 if match := re.fullmatch(r'剩余(\d{1,7})', compact_text(box.name)):
                     values.append(int(match[1]))
             return values[0] if len(values) == 1 else None
@@ -404,7 +404,7 @@ class CultivationTask(DomainTask):
                 self.send_key_up(key)
 
     def result_buttons(self):
-        buttons = {compact_text(b.name): b for b in self.ocr(0.25, 0.78, 0.76, 0.90)}
+        buttons = {compact_text(b.name): b for b in self._reward_slot_ocr((0.25, 0.78, 0.76, 0.90))}
         if '退出副本' in buttons and '重新挑战' in buttons:
             return buttons
         return None
@@ -463,7 +463,7 @@ class CultivationTask(DomainTask):
         dm = getattr(executor, 'device_manager', None) if executor is not None else None
         supported_ratio = getattr(dm, 'supported_ratio', None)
         if isinstance(supported_ratio, (int, float)) and supported_ratio > 0 and self.out_of_ratio():
-            return self.ocr(box=self.box_of_screen(*region, vcenter=True))
+            return self.ocr(box=self.box_of_screen(*region, hcenter=True, vcenter=True))
         return self.ocr(*region)
 
     def read_reward_slot(self):
