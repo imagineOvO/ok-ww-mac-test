@@ -1,4 +1,5 @@
 import re
+import sys
 
 
 from ok import Box, Logger, TaskDisabledException
@@ -23,6 +24,11 @@ logger = Logger.get_logger(__name__)
 BATTLE_PASS_TITLE = re.compile(r'^(?:先[约約][电電][台臺]|Pioneer\s*Podcast|先駆ラジオ)$', re.I)
 BATTLE_PASS_UNLOCK = re.compile(r'^(?:立即解[锁鎖]|Unlock Now)$', re.I)
 BATTLE_PASS_CONFIRM = re.compile(r'^(?:确定|確定|Confirm|OK)$', re.I)
+# macOS ESC Terminal (16:10 only): raw client fractions for the first-row caption band,
+# the 3rd icon (先约电台) and the icon-center-above-caption offset.
+MAC_TERMINAL_CAPTION_BOX = (0.40, 0.18, 0.96, 0.34)
+MAC_TERMINAL_BATTLE_PASS_ICON = (0.747, 0.167)
+MAC_TERMINAL_ICON_ABOVE_CAPTION = 0.096
 CHECK_WEEKLY_GARDEN = 'Check Weekly Garden'
 AUTO_FARM_NIGHTMARE_NEST = 'Auto Farm all Nightmare Nest'
 MERGE_ECHO_IF_DISCARDED_OVER_1000 = 'Merge Echo If discarded > 1000'
@@ -349,6 +355,12 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
                 return False
             # The level badge sits to the left of the XP fraction.
             return len(self.ocr(0.12, 0.17, 0.20, 0.26, match=re.compile(r'^(?:Lv\.?\s*)?\d{1,3}$', re.I))) == 1
+        if sys.platform == 'darwin':
+            # The Terminal grid also shows numbers, so make sure it has closed first.
+            if self.find_one(Labels.esc_setting) or self._mac_terminal_battle_pass():
+                return False
+            if self.ocr(0.048, 0.03, 0.23, 0.095, match=BATTLE_PASS_TITLE):
+                return True
         return bool(self.ocr(box=self.box_of_screen(0.2, 0.13, 0.32, 0.22), match=re.compile(r'\d+')))
 
     def _terminal_battle_pass(self):
@@ -356,6 +368,34 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
             return None
         entries = self.ocr(0.40, 0.20, 0.94, 0.36, match=BATTLE_PASS_TITLE)
         return entries[0] if len(entries) == 1 else None
+
+    def _mac_terminal_battle_pass(self):
+        # Raw screen fractions: the macOS Terminal grid scales with the full
+        # 16:10 client, the 先约电台 caption sits near (0.747, 0.263).
+        w, h = self.width, self.height
+        box = Box(round(w * MAC_TERMINAL_CAPTION_BOX[0]), round(h * MAC_TERMINAL_CAPTION_BOX[1]),
+                  round(w * (MAC_TERMINAL_CAPTION_BOX[2] - MAC_TERMINAL_CAPTION_BOX[0])),
+                  round(h * (MAC_TERMINAL_CAPTION_BOX[3] - MAC_TERMINAL_CAPTION_BOX[1])),
+                  name='mac_terminal_first_row')
+        entries = self.ocr(box=box, match=BATTLE_PASS_TITLE)
+        return entries[0] if len(entries) == 1 else None
+
+    def _open_battle_pass_from_mac_terminal(self):
+        # The macOS client has no Alt shortcut: ESC opens the Terminal, where
+        # 先约电台 is the third icon in the first row.
+        self.send_key('esc')
+        entry = self.wait_until(self._mac_terminal_battle_pass, time_out=5, settle_time=0.5)
+        if entry:
+            # The icon sits directly above its caption.
+            x = entry.center()[0]
+            y = entry.center()[1] - round(self.height * MAC_TERMINAL_ICON_ABOVE_CAPTION)
+        elif self.find_one(Labels.esc_setting):
+            x = round(self.width * MAC_TERMINAL_BATTLE_PASS_ICON[0])
+            y = round(self.height * MAC_TERMINAL_BATTLE_PASS_ICON[1])
+        else:
+            return False
+        self.click(x, y, after_sleep=0.5)
+        return True
 
     def _open_battle_pass(self):
         if self.is_browser():
@@ -366,6 +406,9 @@ class DailyTask(EchoBoxMixin, WWOneTimeTask, BaseCombatTask):
                 return False
             # The icon is directly above its caption in the first row.
             self.click(entry.center()[0], round(self.height * 0.19))
+        elif sys.platform == 'darwin':
+            if not self._open_battle_pass_from_mac_terminal():
+                return False
         else:
             try:
                 self.send_key_down('alt')

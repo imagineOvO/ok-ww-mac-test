@@ -651,6 +651,42 @@ class TestMacOS1610Parity(unittest.TestCase):
         self.assertLessEqual(rem_box.y, 1079)
         self.assertGreaterEqual(rem_box.y + rem_box.height, 1118)
 
+    def test_macos_battle_pass_opens_from_esc_terminal_third_icon(self):
+        from unittest.mock import Mock
+        from src.task import DailyTask as daily_module
+        from src.task.DailyTask import DailyTask
+
+        # Measured on real 2000x1257 ESC Terminal: 先约电台 icon x=[1455..1530], y=[170..250],
+        # caption center (1493, 331).
+        for with_caption in (True, False):
+            with self.subTest(with_caption=with_caption):
+                class _MacDaily(DailyTask):
+                    width = 2000
+                    height = 1257
+
+                task = _MacDaily.__new__(_MacDaily)
+                task.send_key = Mock()
+                task.click = Mock()
+                caption = Box(1433, 312, 120, 38, name='先约电台')
+                seen = []
+
+                def fake_ocr(*args, **kwargs):
+                    seen.append(kwargs.get('box'))
+                    return [caption] if with_caption else []
+
+                task.ocr = Mock(side_effect=fake_ocr)
+                task.find_one = Mock(return_value=object())
+                task.wait_until = Mock(side_effect=lambda cond, **kw: cond())
+                with patch.object(daily_module.sys, 'platform', 'darwin'):
+                    self.assertTrue(task._open_battle_pass_from_mac_terminal())
+                task.send_key.assert_called_once_with('esc')
+                x, y = task.click.call_args[0][:2]
+                self.assertTrue(1455 <= x <= 1530, x)
+                self.assertTrue(170 <= y <= 250, y)
+                box = seen[0]
+                self.assertLessEqual(box.y, 312)
+                self.assertGreaterEqual(box.y + box.height, 350)
+
 
 if __name__ == '__main__':
     unittest.main()
