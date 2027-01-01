@@ -336,13 +336,16 @@ def get_exe_by_hwnd(hwnd):
     return title, exe_name or owner, exe_path
 
 
-def get_window_bounds(hwnd, detected_title_bar_pt=None, aspect_ratio=None):
+def get_window_bounds(hwnd, detected_title_bar_pt=None, aspect_ratio=None, ax_fullscreen=None):
     entry = _find_window_dict(hwnd, on_screen_only=False)
     if entry is None:
         return 0, 0, 0, 0, 0, 0, 1.0
     _, _, _, _, win_x, win_y, win_w, win_h = _window_entry_meta(entry)
     client_x, client_y, client_w, client_h, _ = compute_client_geometry(
-        win_x, win_y, win_w, win_h, detected_title_bar_pt=detected_title_bar_pt, aspect_ratio=aspect_ratio
+        win_x, win_y, win_w, win_h,
+        detected_title_bar_pt=detected_title_bar_pt,
+        aspect_ratio=aspect_ratio,
+        ax_fullscreen=ax_fullscreen,
     )
     scaling = _display_scale_for_rect(win_x, win_y, win_w, win_h)
     return client_x, client_y, int(round(win_w)), int(round(win_h)), client_w, client_h, scaling

@@ -2316,8 +2316,8 @@ class Test2560x1607MacOSWindowAndInput(unittest.TestCase):
             win.global_config = types.SimpleNamespace(
                 get_config=lambda name: {'Screen Aspect Ratio': '16:9'} if name == 'macOS Config' else {'Auto Resize Game Window': True}
             )
-            win.do_update_window_size = MagicMock()
-            with patch.object(mw_mod, '_visible_screen_size', return_value=(1470, 923)), \
+            with patch.object(win, 'do_update_window_size'), \
+                    patch.object(mw_mod, '_visible_screen_size', return_value=(1470, 923)), \
                     patch.object(mw_mod, 'resize_window', return_value=True) as mock_resize:
                 ok = win.try_resize_to([(2560, 1600), (1920, 1200), (2560, 1440), (1920, 1080)])
                 self.assertTrue(ok)
@@ -2329,6 +2329,49 @@ class Test2560x1607MacOSWindowAndInput(unittest.TestCase):
             win_frame = np.full((832, 1280, 3), 200, dtype=np.uint8)
             cropped = cap_mod._crop_frame_for_window(win_frame, win)
             self.assertEqual(cropped.shape, (800, 1280, 3))
+
+            # End-to-end do_update_window_size exercising real get_window_bounds(..., ax_fullscreen=...)
+            win.device_manager = None
+            win.title = 'Wuthering Waves'
+            win.exe_names = ['Client-Mac-Shipping']
+            win.frame_width = 0
+            win.frame_height = 0
+            win.frame_aspect_ratio = 0
+            win.player_id = -1
+            win.hwnd_class = None
+            win.top_hwnd_class = None
+            win.visible = False
+            win.exists = False
+            win.pos_valid = True
+            win.x = 0
+            win.y = 0
+            win.width = 0
+            win.height = 0
+            win.client_width = 0
+            win.client_height = 0
+            win.window_width = 0
+            win.window_height = 0
+            win.hwnd = 0
+            win.exe_full_path = ''
+            win._hwnd_title = ''
+            win._detected_title_bar_map = {}
+            win.visible_monitors = []
+            fake_entry = {
+                fq.kCGWindowNumber: 101,
+                fq.kCGWindowOwnerPID: 4242,
+                fq.kCGWindowOwnerName: 'Client-Mac-Shipping',
+                fq.kCGWindowName: 'Wuthering Waves',
+                fq.kCGWindowLayer: 0,
+                fq.kCGWindowBounds: {'X': 0.0, 'Y': 0.0, 'Width': 1280.0, 'Height': 804.0},
+            }
+            with patch.object(mw_mod, '_list_windows', return_value=[fake_entry]), \
+                    patch.object(mw_mod, '_pid_app_info', return_value=('Client-Mac-Shipping', '/Applications/WutheringWaves.app', 'com.kurogame.wutheringwaves.global')), \
+                    patch.object(mw_mod, '_display_scale_for_rect', return_value=2.0), \
+                    patch.object(mw_mod, 'get_monitors_bounds', return_value=[(0, 0, 1280, 804)]):
+                win.do_update_window_size()
+            self.assertTrue(win.exists)
+            self.assertEqual(win.hwnd, 101)
+            self.assertEqual((win.client_width, win.client_height), (1280, 804))
 
 
 class TestMacOSClickGuardAndTallViewport(unittest.TestCase):

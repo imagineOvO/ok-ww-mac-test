@@ -496,6 +496,30 @@ class TestMacOS1610Parity(unittest.TestCase):
         self.assertEqual(app_config.config['template_matching']['vcenter_features'], ['monthly_card', 'skip_dialog_check'])
         self.assertNotIn('macOS Config', [opt.name for opt in app_config.config['global_configs']])
 
+    def test_no_local_function_keyword_mismatches_in_src(self):
+        mismatches = []
+        for py_file in sorted(SRC_DIR.rglob('*.py')):
+            tree = ast.parse(py_file.read_text(encoding='utf-8', errors='replace'), filename=str(py_file))
+            mod_defs = {}
+            for node in tree.body:
+                if isinstance(node, ast.FunctionDef):
+                    args = node.args
+                    arg_names = {a.arg for a in (args.posonlyargs + args.args + args.kwonlyargs)}
+                    mod_defs[node.name] = (arg_names, args.kwarg is not None, node.lineno)
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    fn = node.func.id
+                    if fn in mod_defs:
+                        arg_names, has_kw, def_line = mod_defs[fn]
+                        if not has_kw:
+                            for kw in node.keywords:
+                                if kw.arg is not None and kw.arg not in arg_names:
+                                    mismatches.append(
+                                        f'{py_file.relative_to(REPO_ROOT)}:{node.lineno}: '
+                                        f'{fn}(..., {kw.arg}=...) not in def at line {def_line}'
+                                    )
+        self.assertEqual(mismatches, [], f'Local function keyword mismatches: {mismatches}')
+
 
 if __name__ == '__main__':
     unittest.main()
